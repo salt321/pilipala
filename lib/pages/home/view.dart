@@ -71,7 +71,7 @@ class _HomePageState extends State<HomePage>
           CustomAppBar(
             stream: _homeController.hideSearchBar
                 ? stream
-                : StreamController<bool>.broadcast().stream,
+                : const Stream<bool>.empty(),
             ctr: _homeController,
             callback: showUserBottomSheet,
           ),
@@ -189,9 +189,9 @@ class UserInfoWidget extends StatelessWidget {
       children: [
         NetworkImgLayer(
           type: 'avatar',
-          width: 34,
-          height: 34,
-          src: userFace,
+          width: 38,
+          height: 38,
+          src: ctr?.userFace.value ?? userFace,
         ),
         Positioned.fill(
           child: Material(
@@ -214,26 +214,36 @@ class UserInfoWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        SearchBar(ctr: ctr),
-        if (userLogin.value) ...[
-          const SizedBox(width: 4),
-          ClipRect(
-            child: IconButton(
-              onPressed: () => Get.toNamed('/whisper'),
-              icon: const Icon(Icons.notifications_none),
+    return Obx(() => Row(
+          children: [
+            SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(
+                  child: Tooltip(
+                message: userLogin.value ? '账号' : '登录',
+                child: userLogin.value &&
+                        (ctr?.userFace.value ?? userFace ?? '').isNotEmpty
+                    ? buildLoggedInWidget(context)
+                    : DefaultUser(callback: () => callback?.call()),
+              )),
             ),
-          )
-        ],
-        const SizedBox(width: 8),
-        Obx(
-          () => userLogin.value
-              ? buildLoggedInWidget(context)
-              : DefaultUser(callback: () => callback!()),
-        ),
-      ],
-    );
+            const SizedBox(width: 8),
+            SearchBar(ctr: ctr),
+            const SizedBox(width: 4),
+            IconButton(
+              tooltip: userLogin.value ? '消息' : '登录查看消息',
+              onPressed: () {
+                if (userLogin.value) {
+                  Get.toNamed('/whisper');
+                } else {
+                  callback?.call();
+                }
+              },
+              icon: const Icon(Icons.mail_outline, size: 26),
+            ),
+          ],
+        ));
   }
 }
 
@@ -373,11 +383,11 @@ class SearchBar extends StatelessWidget {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return Expanded(
       child: Container(
-        width: 250,
-        height: 44,
+        height: 38,
         clipBehavior: Clip.hardEdge,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(25),
+          border: Border.all(color: colorScheme.outlineVariant),
         ),
         child: Material(
           color: colorScheme.onSecondaryContainer.withOpacity(0.05),
@@ -394,14 +404,17 @@ class SearchBar extends StatelessWidget {
                     color: colorScheme.onSecondaryContainer,
                   ),
                   const SizedBox(width: 10),
-                  Obx(
+                  Expanded(
+                      child: Obx(
                     () => Text(
-                      ctr!.defaultSearch.value,
+                      ctr!.defaultSearch.value.isEmpty
+                          ? '搜索视频、UP主'
+                          : ctr!.defaultSearch.value,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: colorScheme.outline),
                     ),
-                  ),
+                  )),
                 ],
               ),
             ),
