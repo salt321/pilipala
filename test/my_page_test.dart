@@ -13,16 +13,12 @@ import 'package:pilipala/utils/storage.dart';
 
 class TestMediaController extends MediaController {
   @override
-  void onInit() {}
-  @override
   Future<dynamic> queryFavFolder() async {
     return {'status': true, 'data': favFolderData.value};
   }
 }
 
 class TestMineController extends MineController {
-  @override
-  void onInit() {}
   @override
   Future queryUserInfo() async => {'status': true};
 }
