@@ -21,9 +21,9 @@ class _NavigationbarSetPageState extends State<NavigationBarSetPage> {
   @override
   void initState() {
     super.initState();
-    defaultNavTabs = defaultNavigationBars;
-    navBarSort = settingStorage
-        .get(SettingBoxKey.navBarSort, defaultValue: [0, 1, 2, 3]);
+    defaultNavTabs = [...defaultNavigationBars];
+    navBarSort = resolveNavigationOrder(
+        settingStorage.get(SettingBoxKey.navBarSort));
     // 对 tabData 进行排序
     defaultNavTabs.sort((a, b) {
       int indexA = navBarSort.indexOf(a['id']);
