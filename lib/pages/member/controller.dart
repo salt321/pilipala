@@ -104,12 +104,12 @@ class MemberController extends GetxController {
 
   // 关注/取关up
   Future actionRelationMod() async {
-    if (userInfo == null) {
-      SmartDialog.showToast('账号未登录');
+    if (isUserBlocked) {
+      await blockUser();
       return;
     }
-    if (attribute.value == 128) {
-      blockUser();
+    if (userInfo == null) {
+      SmartDialog.showToast('账号未登录');
       return;
     }
     SmartDialog.show(
@@ -172,6 +172,9 @@ class MemberController extends GetxController {
   }
 
   bool get isUserBlocked => BlackHttp.isBlocked(mid) || attribute.value == 128;
+
+  // 本地屏蔽只改变按钮动作，不覆盖服务器关注关系。
+  String get relationButtonText => isUserBlocked ? '解除屏蔽' : attributeText.value;
 
   // 本地与服务器屏蔽共享入口，但解除范围由用户确认。
   Future blockUser() async {

@@ -184,16 +184,16 @@ class ProfilePanel extends StatelessWidget {
                                     ? null
                                     : ctr.actionRelationMod(),
                                 style: TextButton.styleFrom(
-                                  foregroundColor: ctr.attribute.value == -1
+                                  foregroundColor: !ctr.isUserBlocked && ctr.attribute.value == -1
                                       ? Colors.transparent
-                                      : ctr.attribute.value != 0
+                                      : ctr.isUserBlocked || ctr.attribute.value != 0
                                           ? Theme.of(context)
                                               .colorScheme
                                               .outline
                                           : Theme.of(context)
                                               .colorScheme
                                               .onPrimary,
-                                  backgroundColor: ctr.attribute.value != 0
+                                  backgroundColor: ctr.isUserBlocked || ctr.attribute.value != 0
                                       ? Theme.of(context)
                                           .colorScheme
                                           .onInverseSurface
@@ -201,7 +201,7 @@ class ProfilePanel extends StatelessWidget {
                                           .colorScheme
                                           .primary, // 设置按钮背景色
                                 ),
-                                child: Obx(() => Text(ctr.attributeText.value)),
+                                child: Text(ctr.relationButtonText),
                               ),
                             ),
                           ),
