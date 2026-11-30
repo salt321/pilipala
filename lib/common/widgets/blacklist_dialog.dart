@@ -45,7 +45,9 @@ class _BlacklistDialogState extends State<BlacklistDialog> {
       if (_account != BlackHttp.account) throw StateError('Account changed');
       if (_choice != 1) {
         try {
-          if (!_localDone) await BlackHttp.setLocal(widget.mid, !widget.removing);
+          if (!_localDone) {
+            await BlackHttp.setLocal(widget.mid, !widget.removing);
+          }
           _localDone = true;
           results.add(widget.removing ? '本地屏蔽已解除' : '本地屏蔽成功');
         } catch (_) {
@@ -58,8 +60,10 @@ class _BlacklistDialogState extends State<BlacklistDialog> {
           success = false;
           results.add('B站操作未执行：请确认当前登录账号');
         } else {
-          final result = _serverDone ? {'status': true} : await VideoHttp.relationMod(
-              mid: widget.mid, act: widget.removing ? 6 : 5, reSrc: 11);
+          final result = _serverDone
+              ? {'status': true}
+              : await VideoHttp.relationMod(
+                  mid: widget.mid, act: widget.removing ? 6 : 5, reSrc: 11);
           final ok = result['status'] == true;
           _serverDone = ok;
           success = success && ok;
@@ -93,7 +97,9 @@ class _BlacklistDialogState extends State<BlacklistDialog> {
               RadioListTile<int>(
                 value: i,
                 groupValue: _choice,
-                title: Text(['仅本地屏蔽', '仅 B站拉黑', '本地屏蔽 + B站拉黑'][i]),
+                title: Text(widget.removing
+                    ? ['解除本地屏蔽', '解除 B站拉黑', '同时解除两种屏蔽'][i]
+                    : ['仅本地屏蔽', '仅 B站拉黑', '本地屏蔽 + B站拉黑'][i]),
                 subtitle: Text(widget.removing
                     ? '只解除所选范围，另一份名单不变'
                     : [

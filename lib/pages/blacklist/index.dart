@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
+import 'package:pilipala/common/widgets/blacklist_dialog.dart';
 import 'package:pilipala/common/widgets/http_error.dart';
 import 'package:pilipala/common/widgets/network_img_layer.dart';
 import 'package:pilipala/http/black.dart';
 import 'package:pilipala/models/user/black.dart';
-import 'package:pilipala/utils/utils.dart';
 
 class BlackListPage extends StatefulWidget {
   const BlackListPage({super.key});
@@ -72,7 +72,8 @@ class _BlackListPageState extends State<BlackListPage> {
           future: _futureBuilderFuture,
           builder: (BuildContext context, AsyncSnapshot snapshot) {
             if (snapshot.connectionState == ConnectionState.done) {
-              var data = snapshot.data;
+              var data =
+                  snapshot.data ?? {'status': false, 'msg': '名单加载失败，请重试'};
               if (data['status']) {
                 List<BlackListItem> list = _blackListController.blackList;
                 return Obx(
@@ -88,12 +89,15 @@ class _BlackListPageState extends State<BlackListPage> {
                           itemBuilder: (BuildContext context, int index) {
                             return ListTile(
                               onTap: () {},
-                              leading: NetworkImgLayer(
-                                width: 45,
-                                height: 45,
-                                type: 'avatar',
-                                src: list[index].face,
-                              ),
+                              leading: (list[index].face?.isNotEmpty ?? false)
+                                  ? NetworkImgLayer(
+                                      width: 45,
+                                      height: 45,
+                                      type: 'avatar',
+                                      src: list[index].face,
+                                    )
+                                  : const CircleAvatar(
+                                      child: Icon(Icons.person_outline)),
                               title: Text(
                                 list[index].uname!,
                                 maxLines: 1,
@@ -101,7 +105,8 @@ class _BlackListPageState extends State<BlackListPage> {
                                 style: const TextStyle(fontSize: 14),
                               ),
                               subtitle: Text(
-                                Utils.dateFormat(list[index].mtime),
+                                _blackListController
+                                    .sourceLabel(list[index].mid!),
                                 maxLines: 1,
                                 style: TextStyle(
                                     color:
@@ -144,37 +149,90 @@ class BlackListController extends GetxController {
   int pageSize = 50;
   RxInt total = 0.obs;
   RxList<BlackListItem> blackList = <BlackListItem>[].obs;
+  final Map<int, BlackListItem> _details = {};
+  bool _loading = false;
+  bool _hasMore = true;
+  late final Worker _revisionWorker;
 
-  Future queryBlacklist({type = 'init'}) async {
-    if (type == 'init') {
-      if (!await BlackHttp.ensureSynced(force: true)) {
-        SmartDialog.showToast('黑名单同步失败，已保留原缓存，请重试');
-        return {'status': false, 'msg': '黑名单同步失败，请重试'};
-      }
-      currentPage = 1;
-    }
-    var result = await BlackHttp.blackList(pn: currentPage, ps: pageSize);
-    if (result['status']) {
-      if (type == 'init') {
-        blackList.value = result['data'].list;
-        total.value = result['data'].total;
-      } else {
-        blackList.addAll(result['data'].list);
-      }
-
-      currentPage += 1;
-    }
-    return result;
+  @override
+  void onInit() {
+    super.onInit();
+    _revisionWorker = ever(BlackHttp.revision, (_) => _rebuildList());
   }
 
-  Future removeBlack(mid) async {
-    var result = await BlackHttp.removeBlack(fid: mid);
-    if (result['status']) {
-      blackList.removeWhere((e) => e.mid == mid);
-      total.value = total.value - 1;
-      SmartDialog.showToast(result['msg']);
-    } else {
-      SmartDialog.showToast(result['msg'] ?? '解除拉黑失败');
+  @override
+  void onClose() {
+    _revisionWorker.dispose();
+    super.onClose();
+  }
+
+  // 本地名单没有远端资料时使用 UID，不额外逐用户发起请求。
+  void _rebuildList() {
+    final ids = BlackHttp.blockedIds;
+    blackList.assignAll(ids
+        .map((id) => _details[id] ?? BlackListItem(mid: id, uname: 'UID $id')));
+    total.value = ids.length;
+  }
+
+  String sourceLabel(int mid) {
+    final local = BlackHttp.localIds.contains(mid);
+    final server = BlackHttp.serverIds.contains(mid);
+    return local && server ? '本地屏蔽 + B站拉黑' : (local ? '本地屏蔽' : 'B站拉黑');
+  }
+
+  Future queryBlacklist({type = 'init'}) async {
+    if (_loading || (type != 'init' && !_hasMore)) return {'status': true};
+    _loading = true;
+    final account = BlackHttp.account;
+    try {
+      if (type == 'init') {
+        currentPage = 1;
+        _hasMore = true;
+        _details.clear();
+        _rebuildList();
+        if (account > 0 && !await BlackHttp.ensureSynced(force: true)) {
+          SmartDialog.showToast('B站同步失败，当前显示本地名单和已缓存的B站名单');
+        }
+      }
+      if (account != BlackHttp.account || isClosed) {
+        return {'status': false, 'msg': '账号已变化，请刷新'};
+      }
+      if (account > 0) {
+        final result = await BlackHttp.blackList(pn: currentPage, ps: pageSize);
+        if (account != BlackHttp.account || isClosed) {
+          return {'status': false, 'msg': '账号已变化，请刷新'};
+        }
+        if (result['status'] == true) {
+          final items =
+              (result['data'] as BlackListDataModel).list ?? <BlackListItem>[];
+          for (final item in items) {
+            if (item.mid != null) _details[item.mid!] = item;
+          }
+          _hasMore = items.length == pageSize;
+          currentPage++;
+        } else {
+          _hasMore = false;
+          SmartDialog.showToast('B站用户资料加载失败，未加载资料的用户以UID显示；可下拉重试');
+        }
+      } else {
+        _hasMore = false;
+      }
+      _rebuildList();
+      return {'status': true};
+    } catch (_) {
+      _hasMore = false;
+      SmartDialog.showToast('名单加载异常，已保留本地数据，请下拉重试');
+      if (!isClosed) _rebuildList();
+      return {'status': true};
+    } finally {
+      _loading = false;
     }
+  }
+
+  Future removeBlack(int? mid) async {
+    if (mid == null) return;
+    await BlacklistDialog.open(
+        mid: mid, name: _details[mid]?.uname ?? 'UID $mid', removing: true);
+    if (!isClosed) _rebuildList();
   }
 }
