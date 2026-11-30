@@ -5,6 +5,7 @@ import 'package:hive/hive.dart';
 import 'package:pilipala/http/black.dart';
 import 'package:pilipala/models/dynamics/result.dart';
 import 'package:pilipala/models/dynamics/up.dart';
+import 'package:pilipala/models/follow/result.dart';
 import 'package:pilipala/pages/dynamics/widgets/author_panel.dart';
 import 'package:pilipala/pages/dynamics/widgets/up_panel.dart';
 import 'package:pilipala/utils/storage.dart';
@@ -20,6 +21,38 @@ void main() {
   tearDownAll(() async {
     await Hive.close();
     await directory.delete(recursive: true);
+  });
+
+  testWidgets('最常访问成功及空状态使用真实加载状态', (tester) async {
+    final data = FollowUpModel()
+      ..applyFrequentUsers([
+        FollowItemModel(mid: 90, uname: '常访问用户', face: ''),
+      ]);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: CustomScrollView(slivers: [UpPanel(upData: data)]))));
+    await tester.pumpAndSettle();
+    expect(find.text('最常访问'), findsOneWidget);
+    expect(find.text('常访问用户'), findsOneWidget);
+    data.applyFrequentUsers([]);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: CustomScrollView(slivers: [UpPanel(upData: data)]))));
+    await tester.pumpAndSettle();
+    expect(find.text('暂无可显示的最常访问用户'), findsOneWidget);
+  });
+
+  testWidgets('失败保留关注列表并明确提示下拉重试', (tester) async {
+    final data =
+        FollowUpModel(upList: [UpItem(mid: 91, uname: '关注用户', face: '')])
+          ..frequentFailed = true;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: CustomScrollView(slivers: [UpPanel(upData: data)]))));
+    await tester.pumpAndSettle();
+    expect(find.text('关注动态'), findsOneWidget);
+    expect(find.text('最常访问'), findsNothing);
+    expect(find.text('最常访问加载失败，暂显示关注动态；下拉可重试'), findsOneWidget);
   });
 
   testWidgets('文字动态也有底部菜单，取消不会改变关注', (tester) async {
