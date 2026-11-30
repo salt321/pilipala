@@ -1,53 +1,165 @@
 import '../models/user/black.dart';
 import 'index.dart';
+import 'package:get/get.dart';
+import '../utils/storage.dart';
+import '../utils/blacklist_filter.dart';
 
 class BlackHttp {
-  static Future blackList({required int pn, int? ps}) async {
-    var res = await Request().get(Api.blackLst, data: {
-      'pn': pn,
-      'ps': ps ?? 50,
-      're_version': 0,
-      'jsonp': 'jsonp',
-      'csrf': await Request.getCsrf(),
+  static final revision = 0.obs;
+  static final Map<int, Set<int>> _cache = {};
+  static final Map<int, Future<bool>> _pending = {};
+  static final Map<int, DateTime> _synced = {};
+  static final Map<int, int> _versions = {};
+  static int get account => GStrorage.userInfo.get('userInfoCache')?.mid ?? 0;
+
+  static Set<int> get blockedIds {
+    final id = account;
+    if (id <= 0) return <int>{};
+    return _cache.putIfAbsent(id, () {
+      final raw = GStrorage.setting.get('blacklist.v2.$id', defaultValue: []);
+      return raw is List
+          ? raw
+              .map(BlacklistFilter.uid)
+              .whereType<int>()
+              .where((id) => id > 0)
+              .toSet()
+          : <int>{};
     });
-    if (res.data['code'] == 0) {
-      return {
-        'status': true,
-        'data': BlackListDataModel.fromJson(res.data['data'])
-      };
+  }
+
+  static bool isBlocked(Object? mid) {
+    revision.value;
+    return blockedIds.contains(BlacklistFilter.uid(mid));
+  }
+
+  static Future<bool> ensureSynced(
+      {bool force = false,
+      Future<Map<String, dynamic>> Function(int)? pageLoader}) async {
+    final id = account;
+    if (id <= 0) return true;
+    if (!force &&
+        _synced[id] != null &&
+        DateTime.now().difference(_synced[id]!) < const Duration(minutes: 1))
+      return true;
+    if (_pending[id] != null) return _pending[id]!;
+    final task = _sync(id, pageLoader);
+    _pending[id] = task;
+    try {
+      return await task;
+    } finally {
+      _pending.remove(id);
+    }
+  }
+
+  static Future<bool> _sync(
+      int id, Future<Map<String, dynamic>> Function(int)? pageLoader) async {
+    final version = _versions[id] ?? 0;
+    final collected = <int>{};
+    try {
+      for (var page = 1; page <= 1000; page++) {
+        final result = pageLoader == null
+            ? await blackList(pn: page, ps: 50)
+            : await pageLoader(page);
+        if (account != id || result['status'] != true) return false;
+        final data = result['data'] as BlackListDataModel;
+        final items = data.list ?? [];
+        final before = collected.length;
+        collected.addAll(items.map((item) => item.mid).whereType<int>());
+        if (collected.length >= (data.total ?? 0)) {
+          if ((_versions[id] ?? 0) != version) return false;
+          await GStrorage.setting.put('blacklist.v2.$id', collected.toList());
+          if (account != id || (_versions[id] ?? 0) != version) return false;
+          _cache[id] = collected;
+          _synced[id] = DateTime.now();
+          revision.value++;
+          return true;
+        }
+        if (items.isEmpty || collected.length == before) return false;
+      }
+    } catch (_) {
+      // Caller reports failure; a partial page set is never published.
+      return false;
+    }
+    return false;
+  }
+
+  static Future<void> recordRelation(
+      int accountId, int mid, bool blocked) async {
+    if (account != accountId) throw StateError('Account changed');
+    final next = Set<int>.of(blockedIds);
+    if (blocked) {
+      next.add(mid);
     } else {
-      return {
-        'status': false,
-        'data': [],
-        'msg': res.data['message'],
-      };
+      next.remove(mid);
+    }
+    _versions[accountId] = (_versions[accountId] ?? 0) + 1;
+    _cache[accountId] = next;
+    _synced.remove(accountId);
+    revision.value++;
+    await GStrorage.setting.put('blacklist.v2.$accountId', next.toList());
+  }
+
+  static Future blackList({required int pn, int? ps}) async {
+    try {
+      var res = await Request().get(Api.blackLst, data: {
+        'pn': pn,
+        'ps': ps ?? 50,
+        're_version': 0,
+        'jsonp': 'jsonp',
+        'csrf': await Request.getCsrf(),
+      });
+      if (res.data is Map && res.data['code'] == 0 && res.data['data'] is Map) {
+        final raw = res.data['data'];
+        if (raw['total'] == 0 && raw['list'] == null) raw['list'] = [];
+        if (raw['list'] is! List || raw['total'] is! int) {
+          throw const FormatException('Invalid blacklist page');
+        }
+        return {
+          'status': true,
+          'data': BlackListDataModel.fromJson(res.data['data'])
+        };
+      } else {
+        return {
+          'status': false,
+          'data': [],
+          'msg': '黑名单同步失败，请检查登录状态后重试',
+        };
+      }
+    } catch (_) {
+      return {'status': false, 'msg': '黑名单请求异常，请稍后重试'};
     }
   }
 
   // 移除黑名单
   static Future removeBlack({required int fid}) async {
-    var res = await Request().post(
-      Api.removeBlack,
-      data: {
-        'act': 6,
-        'csrf': await Request.getCsrf(),
-        'fid': fid,
-        'jsonp': 'jsonp',
-        're_src': 116,
-      },
-    );
-    if (res.data['code'] == 0) {
-      return {
-        'status': true,
-        'data': [],
-        'msg': '操作成功',
-      };
-    } else {
-      return {
-        'status': false,
-        'data': [],
-        'msg': res.data['message'],
-      };
+    final id = account;
+    try {
+      var res = await Request().post(
+        Api.removeBlack,
+        data: {
+          'act': 6,
+          'csrf': await Request.getCsrf(),
+          'fid': fid,
+          'jsonp': 'jsonp',
+          're_src': 116,
+        },
+      );
+      if (res.data['code'] == 0) {
+        await recordRelation(id, fid, false);
+        return {
+          'status': true,
+          'data': [],
+          'msg': '操作成功',
+        };
+      } else {
+        return {
+          'status': false,
+          'data': [],
+          'msg': res.data['message'],
+        };
+      }
+    } catch (_) {
+      return {'status': false, 'msg': '解除拉黑状态未确认，请刷新后重试'};
     }
   }
 }
