@@ -130,34 +130,30 @@ class _DynamicsPageState extends State<DynamicsPage>
               future: _futureBuilderFutureUp,
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.done) {
-                  if (snapshot.hasError) {
-                    return const SliverToBoxAdapter(child: SizedBox());
-                  }
-                  if (snapshot.data == null) {
-                    return const SliverToBoxAdapter(child: SizedBox());
-                  }
-                  Map data = snapshot.data;
-                  if (data['status']) {
-                    return Obx(
-                      () => UpPanel(
-                        upData: _dynamicsController.upData.value,
-                        onClickUpCb: (data) {
-                          // _dynamicsController.onTapUp(data);
-                          Navigator.push(
-                            context,
-                            PlPopupRoute(
-                              child: OverlayPanel(
-                                  ctr: _dynamicsController, upInfo: data),
-                            ),
-                          );
-                        },
-                      ),
-                    );
-                  } else {
-                    return const SliverToBoxAdapter(
-                      child: SizedBox(height: 80),
-                    );
-                  }
+                  return Obx(() => SliverMainAxisGroup(slivers: [
+                        if (snapshot.hasError ||
+                            _dynamicsController.headerError.value.isNotEmpty)
+                          SliverToBoxAdapter(
+                              child: ListTile(
+                            title: Text(snapshot.hasError
+                                ? '顶部用户列表加载异常'
+                                : _dynamicsController.headerError.value),
+                            trailing: TextButton(
+                                onPressed: () => setState(() {
+                                      _futureBuilderFutureUp =
+                                          _dynamicsController.queryFollowUp();
+                                    }),
+                                child: const Text('重试')),
+                          )),
+                        UpPanel(
+                          upData: _dynamicsController.upData.value,
+                          onClickUpCb: (data) => Navigator.push(
+                              context,
+                              PlPopupRoute(
+                                  child: OverlayPanel(
+                                      ctr: _dynamicsController, upInfo: data))),
+                        ),
+                      ]));
                 } else {
                   return const SliverToBoxAdapter(
                       child: SizedBox(

@@ -6,6 +6,8 @@ import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:pilipala/http/dynamics.dart';
 import 'package:pilipala/http/follow.dart';
+import 'package:pilipala/http/live.dart';
+import 'package:pilipala/models/live/follow.dart';
 import 'package:pilipala/models/follow/result.dart';
 import 'package:pilipala/http/search.dart';
 import 'package:pilipala/models/common/dynamics_type.dart';
@@ -26,6 +28,7 @@ class DynamicsController extends GetxController {
   final ScrollController scrollController = ScrollController();
   Rx<FollowUpModel> upData = FollowUpModel().obs;
   int _upRequestVersion = 0;
+  final RxString headerError = ''.obs;
   // 默认获取全部动态
   RxInt mid = (-1).obs;
   Rx<UpItem> upInfo = UpItem().obs;
@@ -261,49 +264,77 @@ class DynamicsController extends GetxController {
     }
   }
 
-  Future queryFollowUp({type = 'init'}) async {
+  Future<Map<String, dynamic>> _loadHeaderPart(
+      Future<dynamic> Function() loader) async {
+    try {
+      return Map<String, dynamic>.from(await loader() as Map);
+    } catch (_) {
+      return {'status': false, 'msg': '请求或数据解析失败'};
+    }
+  }
+
+  Future queryFollowUp(
+      {type = 'init',
+      Future<dynamic> Function()? portalLoader,
+      Future<dynamic> Function()? frequentLoader,
+      Future<dynamic> Function()? liveLoader}) async {
     final requestVersion = ++_upRequestVersion;
     final account = GStrorage.userInfo.get('userInfoCache')?.mid;
-    if (!userLogin.value) {
+    if (!userLogin.value || account == null) {
+      headerError.value = '登录后查看最常访问与关注直播';
+      upData.value = FollowUpModel();
       return {'status': false, 'msg': '账号未登录', 'code': -101};
     }
-    var res = await DynamicsHttp.followUp();
-    if (isClosed || requestVersion != _upRequestVersion ||
+    // 独立请求，旧 portal 失败不能阻止排序和直播接口执行。
+    final results = await Future.wait([
+      _loadHeaderPart(portalLoader ?? DynamicsHttp.followUp),
+      _loadHeaderPart(frequentLoader ??
+          () => FollowHttp.followings(
+              vmid: account, pn: 1, ps: 20, orderType: 'attention')),
+      _loadHeaderPart(
+          liveLoader ?? () => LiveHttp.liveFollowing(pn: 1, ps: 20)),
+    ]);
+    if (isClosed ||
+        requestVersion != _upRequestVersion ||
         account != GStrorage.userInfo.get('userInfoCache')?.mid) {
       return {'status': false, 'msg': '账号或请求已变化，请刷新'};
     }
-    if (res['status']) {
-      final data = res['data'] as FollowUpModel;
-      try {
-        final frequent = await FollowHttp.followings(
-            vmid: account, pn: 1, ps: 20, orderType: 'attention');
-        if (frequent['status'] == true) {
-          data.applyFrequentUsers(
-              (frequent['data'] as FollowDataModel).list ?? <FollowItemModel>[]);
-        } else {
-          data.frequentFailed = true;
-        }
-      } catch (_) {
-        // 保留动态接口原始关注列表，界面明确标注降级而非冒充排行。
-        data.frequentFailed = true;
-      }
-      if (isClosed || requestVersion != _upRequestVersion ||
-          account != GStrorage.userInfo.get('userInfoCache')?.mid) {
-        return {'status': false, 'msg': '账号或请求已变化，请刷新'};
-      }
-      if (data.upList?.isEmpty ?? true) {
-        mid.value = -1;
-      }
-      if (!data.frequentLoaded) {
-        data.upList = [
-          UpItem(face: '', uname: '全部动态', mid: -1),
-          UpItem(face: userInfo.face, uname: '我', mid: userInfo.mid),
-          ...?data.upList,
-        ];
-      }
-      upData.value = data;
+    final portal = results[0];
+    final frequent = results[1];
+    final live = results[2];
+    final data = portal['status'] == true && portal['data'] is FollowUpModel
+        ? portal['data'] as FollowUpModel
+        : FollowUpModel();
+    data.myInfo ??= MyInfo(mid: account);
+    final errors = <String>[];
+    if (frequent['status'] == true && frequent['data'] is FollowDataModel) {
+      data.applyFrequentUsers(
+          (frequent['data'] as FollowDataModel).list ?? <FollowItemModel>[]);
+    } else {
+      data.frequentFailed = true;
+      errors.add('最常访问加载失败');
     }
-    return res;
+    if (live['status'] == true && live['data'] is LiveFollowingModel) {
+      data.liveList = [
+        for (final user in (live['data'] as LiveFollowingModel).list ??
+            <LiveFollowingItemModel>[])
+          if (user.liveStatus == 1 && user.uid != null && user.roomId != null)
+            LiveUserItem(
+                mid: user.uid,
+                roomId: user.roomId,
+                uname: user.uname,
+                face: user.face,
+                title: user.title),
+      ];
+    } else {
+      errors.add('关注直播加载失败');
+    }
+    if (portal['status'] != true && !data.frequentLoaded) {
+      errors.add('关注头像加载失败');
+    }
+    headerError.value = errors.join('；');
+    upData.value = data;
+    return {'status': true, 'data': data};
   }
 
   onSelectUp(mid) async {
