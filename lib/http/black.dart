@@ -10,9 +10,11 @@ class BlackHttp {
   static final Map<int, Future<bool>> _pending = {};
   static final Map<int, DateTime> _synced = {};
   static final Map<int, int> _versions = {};
+  static final Map<int, Set<int>> _local = {};
+  static Future<void> _localTail = Future.value();
   static int get account => GStrorage.userInfo.get('userInfoCache')?.mid ?? 0;
 
-  static Set<int> get blockedIds {
+  static Set<int> get serverIds {
     final id = account;
     if (id <= 0) return <int>{};
     return _cache.putIfAbsent(id, () {
@@ -27,9 +29,43 @@ class BlackHttp {
     });
   }
 
+  static Set<int> get localIds => _local.putIfAbsent(account, () {
+        final raw = GStrorage.setting
+            .get('blacklist.local.v1.$account', defaultValue: []);
+        return raw is List
+            ? raw
+                .map(BlacklistFilter.uid)
+                .whereType<int>()
+                .where((id) => id > 0)
+                .toSet()
+            : <int>{};
+      });
+
+  static Set<int> get blockedIds => {...serverIds, ...localIds};
+
+  static Future<void> setLocal(int mid, bool blocked) {
+    final id = account;
+    final operation = _localTail.then((_) async {
+      if (mid <= 0 || account != id) throw StateError('Invalid account or UID');
+      final next = Set<int>.of(localIds);
+      if (blocked) {
+        next.add(mid);
+      } else {
+        next.remove(mid);
+      }
+      await GStrorage.setting.put('blacklist.local.v1.$id', next.toList());
+      _local[id] = next;
+      revision.value++;
+    });
+    _localTail =
+        operation.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return operation;
+  }
+
   static bool isBlocked(Object? mid) {
     revision.value;
-    return blockedIds.contains(BlacklistFilter.uid(mid));
+    final uid = BlacklistFilter.uid(mid);
+    return serverIds.contains(uid) || localIds.contains(uid);
   }
 
   static Future<bool> ensureSynced(
@@ -86,7 +122,7 @@ class BlackHttp {
   static Future<void> recordRelation(
       int accountId, int mid, bool blocked) async {
     if (account != accountId) throw StateError('Account changed');
-    final next = Set<int>.of(blockedIds);
+    final next = Set<int>.of(serverIds);
     if (blocked) {
       next.add(mid);
     } else {
