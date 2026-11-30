@@ -1,3 +1,5 @@
+import '../follow/result.dart';
+
 class FollowUpModel {
   FollowUpModel({
     this.liveUsers,
@@ -10,6 +12,26 @@ class FollowUpModel {
   List<UpItem>? upList;
   List<LiveUserItem>? liveList;
   MyInfo? myInfo;
+
+  // 客户端加载状态，不参与远端 JSON 或本地持久化。
+  bool frequentLoaded = false;
+  bool frequentFailed = false;
+
+  void applyFrequentUsers(List<FollowItemModel> users) {
+    final updates = {for (final up in upList ?? <UpItem>[]) up.mid: up};
+    final seen = <int>{};
+    upList = [
+      for (final user in users)
+        if (user.mid != null && user.mid! > 0 && seen.add(user.mid!))
+          UpItem(
+              mid: user.mid,
+              uname: user.uname,
+              face: user.face,
+              hasUpdate: updates[user.mid]?.hasUpdate ?? false),
+    ];
+    frequentLoaded = true;
+    frequentFailed = false;
+  }
 
   FollowUpModel.fromJson(Map<String, dynamic> json) {
     liveUsers = json['live_users'] != null

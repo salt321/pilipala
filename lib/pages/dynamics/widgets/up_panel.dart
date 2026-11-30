@@ -76,7 +76,10 @@ class _UpPanelState extends State<UpPanel> {
 
   Widget _buildPanel(BuildContext context) {
     listFormat();
-    if (liveList.isEmpty && upList.isEmpty) {
+    if (liveList.isEmpty &&
+        upList.isEmpty &&
+        !widget.upData.frequentLoaded &&
+        !widget.upData.frequentFailed) {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
     return SliverToBoxAdapter(
@@ -86,9 +89,9 @@ class _UpPanelState extends State<UpPanel> {
         Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
             child: Row(children: [
-              const Expanded(
-                  child: Text('关注动态',
-                      style: TextStyle(
+              Expanded(
+                  child: Text(widget.upData.frequentLoaded ? '最常访问' : '关注动态',
+                      style: const TextStyle(
                           fontSize: 17, fontWeight: FontWeight.w600))),
               TextButton(
                   onPressed: userInfo?.mid == null
@@ -98,6 +101,16 @@ class _UpPanelState extends State<UpPanel> {
                       ? '更多 ›'
                       : '${liveList.length}人直播中 · 更多 ›')),
             ])),
+        if (widget.upData.frequentFailed)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text('最常访问加载失败，暂显示关注动态；下拉可重试'),
+          ),
+        if (widget.upData.frequentLoaded && upList.isEmpty)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Text('暂无可显示的最常访问用户'),
+          ),
         if (upList.isNotEmpty) _avatarRow(upList, controller: scrollController),
         if (liveList.isNotEmpty) _avatarRow(liveList),
         Container(

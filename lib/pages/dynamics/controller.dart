@@ -5,6 +5,8 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:pilipala/http/dynamics.dart';
+import 'package:pilipala/http/follow.dart';
+import 'package:pilipala/models/follow/result.dart';
 import 'package:pilipala/http/search.dart';
 import 'package:pilipala/models/common/dynamics_type.dart';
 import 'package:pilipala/models/dynamics/result.dart';
@@ -23,6 +25,7 @@ class DynamicsController extends GetxController {
   RxString dynamicsTypeLabel = '全部'.obs;
   final ScrollController scrollController = ScrollController();
   Rx<FollowUpModel> upData = FollowUpModel().obs;
+  int _upRequestVersion = 0;
   // 默认获取全部动态
   RxInt mid = (-1).obs;
   Rx<UpItem> upInfo = UpItem().obs;
@@ -259,23 +262,46 @@ class DynamicsController extends GetxController {
   }
 
   Future queryFollowUp({type = 'init'}) async {
+    final requestVersion = ++_upRequestVersion;
+    final account = GStrorage.userInfo.get('userInfoCache')?.mid;
     if (!userLogin.value) {
       return {'status': false, 'msg': '账号未登录', 'code': -101};
     }
-    if (type == 'init') {
-      upData.value.upList = <UpItem>[];
-      upData.value.liveList = <LiveUserItem>[];
-    }
     var res = await DynamicsHttp.followUp();
+    if (isClosed || requestVersion != _upRequestVersion ||
+        account != GStrorage.userInfo.get('userInfoCache')?.mid) {
+      return {'status': false, 'msg': '账号或请求已变化，请刷新'};
+    }
     if (res['status']) {
-      upData.value = res['data'];
-      if (upData.value.upList!.isEmpty) {
+      final data = res['data'] as FollowUpModel;
+      try {
+        final frequent = await FollowHttp.followings(
+            vmid: account, pn: 1, ps: 20, orderType: 'attention');
+        if (frequent['status'] == true) {
+          data.applyFrequentUsers(
+              (frequent['data'] as FollowDataModel).list ?? <FollowItemModel>[]);
+        } else {
+          data.frequentFailed = true;
+        }
+      } catch (_) {
+        // 保留动态接口原始关注列表，界面明确标注降级而非冒充排行。
+        data.frequentFailed = true;
+      }
+      if (isClosed || requestVersion != _upRequestVersion ||
+          account != GStrorage.userInfo.get('userInfoCache')?.mid) {
+        return {'status': false, 'msg': '账号或请求已变化，请刷新'};
+      }
+      if (data.upList?.isEmpty ?? true) {
         mid.value = -1;
       }
-      upData.value.upList!.insertAll(0, [
-        UpItem(face: '', uname: '全部动态', mid: -1),
-        UpItem(face: userInfo.face, uname: '我', mid: userInfo.mid),
-      ]);
+      if (!data.frequentLoaded) {
+        data.upList = [
+          UpItem(face: '', uname: '全部动态', mid: -1),
+          UpItem(face: userInfo.face, uname: '我', mid: userInfo.mid),
+          ...?data.upList,
+        ];
+      }
+      upData.value = data;
     }
     return res;
   }
