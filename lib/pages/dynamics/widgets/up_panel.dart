@@ -1,6 +1,7 @@
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:pilipala/http/black.dart';
 import 'package:pilipala/common/widgets/network_img_layer.dart';
 import 'package:pilipala/models/dynamics/up.dart';
 import 'package:pilipala/models/live/item.dart';
@@ -28,12 +29,17 @@ class _UpPanelState extends State<UpPanel> {
   List<UpItem> upList = [];
   List<LiveUserItem> liveList = [];
   static const itemPadding = EdgeInsets.symmetric(horizontal: 5, vertical: 0);
-  late MyInfo userInfo;
+  MyInfo? userInfo;
 
   void listFormat() {
-    userInfo = widget.upData.myInfo!;
-    upList = widget.upData.upList!;
-    liveList = widget.upData.liveList!;
+    BlackHttp.revision.value;
+    userInfo = widget.upData.myInfo;
+    upList = (widget.upData.upList ?? <UpItem>[])
+        .where((item) => !BlackHttp.isBlocked(item.mid))
+        .toList();
+    liveList = (widget.upData.liveList ?? <LiveUserItem>[])
+        .where((item) => !BlackHttp.isBlocked(item.mid))
+        .toList();
   }
 
   void onClickUp(data, i) {
@@ -60,87 +66,59 @@ class _UpPanelState extends State<UpPanel> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  void dispose() {
+    scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Obx(() => _buildPanel(context));
+
+  Widget _buildPanel(BuildContext context) {
     listFormat();
-    return SliverPersistentHeader(
-      floating: true,
-      pinned: false,
-      delegate: _SliverHeaderDelegate(
-          height: liveList.isNotEmpty || upList.isNotEmpty ? 126 : 0,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                color: Theme.of(context).colorScheme.surface,
-                padding: const EdgeInsets.only(left: 16, right: 16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    const Text('最新关注'),
-                    GestureDetector(
-                      onTap: () {
-                        feedBack();
-                        Get.toNamed('/follow?mid=${userInfo.mid}');
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.only(top: 5, bottom: 5),
-                        child: Text(
-                          '查看全部',
-                          style: TextStyle(
-                              color: Theme.of(context).colorScheme.outline),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                height: 90,
-                color: Theme.of(context).colorScheme.surface,
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        controller: scrollController,
-                        children: [
-                          const SizedBox(width: 10),
-                          if (liveList.isNotEmpty) ...[
-                            for (int i = 0; i < liveList.length; i++) ...[
-                              upItemBuild(liveList[i], i)
-                            ],
-                            VerticalDivider(
-                              indent: 20,
-                              endIndent: 40,
-                              width: 26,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .primary
-                                  .withOpacity(0.5),
-                            ),
-                          ],
-                          for (int i = 0; i < upList.length; i++) ...[
-                            upItemBuild(upList[i], i)
-                          ],
-                          const SizedBox(width: 10),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                height: 6,
-                color: Theme.of(context)
-                    .colorScheme
-                    .onInverseSurface
-                    .withOpacity(0.5),
-              ),
-            ],
-          )),
-    );
+    if (liveList.isEmpty && upList.isEmpty) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    return SliverToBoxAdapter(
+        child: Container(
+      color: Theme.of(context).colorScheme.surface,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+            child: Row(children: [
+              const Expanded(
+                  child: Text('关注动态',
+                      style: TextStyle(
+                          fontSize: 17, fontWeight: FontWeight.w600))),
+              TextButton(
+                  onPressed: userInfo?.mid == null
+                      ? null
+                      : () => Get.toNamed('/follow?mid=${userInfo!.mid}'),
+                  child: Text(liveList.isEmpty
+                      ? '更多 ›'
+                      : '${liveList.length}人直播中 · 更多 ›')),
+            ])),
+        if (upList.isNotEmpty) _avatarRow(upList, controller: scrollController),
+        if (liveList.isNotEmpty) _avatarRow(liveList),
+        Container(
+            height: 8,
+            color: Theme.of(context).colorScheme.surfaceContainerLow),
+      ]),
+    ));
+  }
+
+  Widget _avatarRow(List<dynamic> items, {ScrollController? controller}) {
+    final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
+    return SizedBox(
+        height: 92 + 30 * scale,
+        child: ListView.builder(
+          controller: controller,
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          itemCount: items.length,
+          itemBuilder: (context, index) => SizedBox(
+              width: 76 + 12 * scale, child: upItemBuild(items[index], index)),
+        ));
   }
 
   Widget upItemBuild(data, i) {
@@ -156,7 +134,7 @@ class _UpPanelState extends State<UpPanel> {
         } else if (data.type == 'live') {
           LiveItemModel liveItem = LiveItemModel.fromJson({
             'title': data.title,
-            'uname': data.uname,
+            'uname': data.uname ?? '',
             'face': data.face,
             'roomid': data.roomId,
           });
@@ -187,21 +165,19 @@ class _UpPanelState extends State<UpPanel> {
             children: [
               Badge(
                 smallSize: 8,
-                label: data.type == 'live' ? const Text('Live') : null,
-                textColor: Theme.of(context).colorScheme.onSecondaryContainer,
+                label: data.type == 'live' ? const Text('直播中') : null,
+                textColor: Theme.of(context).colorScheme.onPrimary,
                 alignment: data.type == 'live'
-                    ? AlignmentDirectional.topCenter
-                    : AlignmentDirectional.topEnd,
+                    ? AlignmentDirectional.bottomCenter
+                    : AlignmentDirectional.bottomEnd,
                 padding: const EdgeInsets.only(left: 6, right: 6),
                 isLabelVisible: data.type == 'live' ||
                     (data.type == 'up' && (data.hasUpdate ?? false)),
-                backgroundColor: data.type == 'live'
-                    ? Theme.of(context).colorScheme.secondaryContainer
-                    : Theme.of(context).colorScheme.primary,
-                child: data.face != ''
+                backgroundColor: Theme.of(context).colorScheme.primary,
+                child: data.face?.isNotEmpty == true
                     ? NetworkImgLayer(
-                        width: 50,
-                        height: 50,
+                        width: 56,
+                        height: 56,
                         src: data.face,
                         type: 'avatar',
                       )
@@ -213,13 +189,14 @@ class _UpPanelState extends State<UpPanel> {
                       ),
               ),
               Padding(
-                padding: const EdgeInsets.only(top: 4),
+                padding: const EdgeInsets.only(top: 10),
                 child: SizedBox(
                   width: contentWidth,
                   child: Text(
                     data.uname,
                     overflow: TextOverflow.ellipsis,
-                    softWrap: false,
+                    maxLines: 2,
+                    softWrap: true,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                         color: currentMid == data.mid
@@ -236,29 +213,6 @@ class _UpPanelState extends State<UpPanel> {
       ),
     );
   }
-}
-
-class _SliverHeaderDelegate extends SliverPersistentHeaderDelegate {
-  _SliverHeaderDelegate({required this.height, required this.child});
-
-  final double height;
-  final Widget child;
-
-  @override
-  Widget build(
-      BuildContext context, double shrinkOffset, bool overlapsContent) {
-    return child;
-  }
-
-  @override
-  double get maxExtent => height;
-
-  @override
-  double get minExtent => height;
-
-  @override
-  bool shouldRebuild(covariant SliverPersistentHeaderDelegate oldDelegate) =>
-      true;
 }
 
 class UpPanelSkeleton extends StatelessWidget {
