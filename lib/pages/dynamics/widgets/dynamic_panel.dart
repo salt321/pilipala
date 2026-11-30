@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pilipala/http/black.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/models/dynamics/result.dart';
 import 'package:pilipala/pages/dynamics/index.dart';
@@ -29,6 +30,13 @@ class DynamicPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Obx(() => BlackHttp.isBlocked(item.modules?.moduleAuthor?.mid) ||
+            BlackHttp.isBlocked(item.orig?.modules?.moduleAuthor?.mid)
+        ? const SizedBox.shrink()
+        : _buildVisible(context));
+  }
+
+  Widget _buildVisible(BuildContext context) {
     final hasContent = item.modules?.moduleDynamic != null;
     _ensureStats();
     return Container(

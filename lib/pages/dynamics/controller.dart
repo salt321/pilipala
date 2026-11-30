@@ -67,6 +67,7 @@ class DynamicsController extends GetxController {
   }
 
   Future queryFollowDynamic({type = 'init'}) async {
+    if (isLoadingDynamic.value) return;
     if (!userLogin.value) {
       return {'status': false, 'msg': '账号未登录', 'code': -101};
     }
@@ -78,14 +79,29 @@ class DynamicsController extends GetxController {
       return;
     }
     isLoadingDynamic.value = true;
-    late final dynamic res;
+    dynamic res;
+    var requestPage = type == 'init' ? 1 : page;
+    var requestOffset = type == 'init' ? '' : offset;
     try {
-      res = await DynamicsHttp.followDynamic(
-        page: type == 'init' ? 1 : page,
-        type: dynamicsType.value.values,
-        offset: offset,
-        mid: mid.value,
-      );
+      for (var attempt = 0; attempt < 20; attempt++) {
+        res = await DynamicsHttp.followDynamic(
+          page: requestPage,
+          type: dynamicsType.value.values,
+          offset: requestOffset,
+          mid: mid.value,
+        );
+        if (res['status'] != true ||
+            (res['data'].items ?? []).isNotEmpty ||
+            res['data'].hasMore != true) break;
+        final next = res['data'].offset;
+        if (next == null || next == requestOffset) break;
+        if (attempt == 19) {
+          SmartDialog.showToast('连续多页内容已过滤，请继续加载');
+          break;
+        }
+        requestOffset = next;
+        requestPage++;
+      }
     } catch (error) {
       return {
         'status': false,
@@ -98,7 +114,7 @@ class DynamicsController extends GetxController {
     if (res['status']) {
       final List<DynamicItemModel> items =
           List<DynamicItemModel>.from(res['data'].items ?? const []);
-      if (type == 'onLoad' && items.isEmpty) {
+      if (type == 'onLoad' && items.isEmpty && res['data'].hasMore != true) {
         SmartDialog.showToast('没有更多了');
         return;
       }
@@ -108,7 +124,7 @@ class DynamicsController extends GetxController {
         dynamicsList.addAll(items);
       }
       offset = res['data'].offset;
-      page++;
+      page = requestPage + 1;
     }
     return res;
   }
