@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:pilipala/pages/mine/controller.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/common/widgets/network_img_layer.dart';
 import 'package:pilipala/models/user/fav_folder.dart';
@@ -19,6 +19,9 @@ class _MediaPageState extends State<MediaPage>
     with AutomaticKeepAliveClientMixin {
   late MediaController mediaController;
   late Future _futureBuilderFuture;
+  late MineController _account;
+  StreamSubscription<bool>? _loginSubscription;
+  String? _accountError;
 
   @override
   bool get wantKeepAlive => true;
@@ -26,75 +29,203 @@ class _MediaPageState extends State<MediaPage>
   @override
   void initState() {
     super.initState();
-    mediaController = Get.put(MediaController());
+    mediaController = Get.isRegistered<MediaController>()
+        ? Get.find<MediaController>()
+        : Get.put(MediaController());
+    _account = Get.isRegistered<MineController>()
+        ? Get.find<MineController>()
+        : Get.put(MineController());
     _futureBuilderFuture = mediaController.queryFavFolder();
-    mediaController.userLogin.listen((status) {
-      setState(() {
-        _futureBuilderFuture = mediaController.queryFavFolder();
-      });
+    _refreshAccount();
+    _loginSubscription = mediaController.userLogin.listen((status) {
+      if (!mounted) return;
+      setState(() => _futureBuilderFuture = mediaController.queryFavFolder());
+      _refreshAccount();
     });
+  }
+
+  Future<void> _refreshAccount() async {
+    try {
+      final result = await _account.queryUserInfo();
+      if (!mounted) return;
+      setState(() => _accountError =
+          _account.userLogin.value && result['status'] != true
+              ? '账号资料刷新失败，下拉可重试'
+              : null);
+    } catch (_) {
+      if (mounted) setState(() => _accountError = '账号资料刷新失败，下拉可重试');
+    }
   }
 
   @override
   void dispose() {
-    mediaController.scrollController.removeListener(() {});
+    _loginSubscription?.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    Color primary = Theme.of(context).colorScheme.primary;
     return Scaffold(
-      appBar: AppBar(toolbarHeight: 30),
-      body: SingleChildScrollView(
-        controller: mediaController.scrollController,
-        child: Column(
-          children: [
-            ListTile(
-              leading: null,
-              title: Padding(
-                padding: const EdgeInsets.only(left: 20),
-                child: Text(
-                  '我的',
-                  style: TextStyle(
-                    fontSize: Theme.of(context).textTheme.titleLarge!.fontSize,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-            for (var i in mediaController.list) ...[
-              ListTile(
-                onTap: () => i['onTap'](),
-                dense: true,
-                leading: Padding(
-                  padding: const EdgeInsets.only(left: 15),
-                  child: Icon(
-                    i['icon'],
-                    color: primary,
-                  ),
-                ),
-                contentPadding:
-                    const EdgeInsets.only(left: 15, top: 2, bottom: 2),
-                minLeadingWidth: 0,
-                title: Text(
-                  i['title'],
-                  style: const TextStyle(fontSize: 15),
-                ),
-              ),
-            ],
+      appBar: AppBar(
+          title: const Text('我的'),
+          centerTitle: true,
+          automaticallyImplyLeading: false),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          final task = mediaController.queryFavFolder();
+          setState(() => _futureBuilderFuture = task);
+          await Future.wait([task, _refreshAccount()]);
+        },
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          controller: mediaController.scrollController,
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Obx(() => _accountHeader(context)),
+            if (_accountError != null)
+              Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Text(_accountError!,
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error))),
+            const SizedBox(height: 20),
+            _featureGrid(context),
+            const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 16),
+                child: Text('本地播放列表可在「离线缓存」中管理')),
             Obx(() => mediaController.userLogin.value
                 ? favFolder(mediaController, context)
-                : const SizedBox()),
+                : const SizedBox.shrink()),
+            Container(
+              margin: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(12)),
+              child: const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('创作中心',
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w600)),
+                    SizedBox(height: 8),
+                    Text('暂未开放'),
+                  ]),
+            ),
+            const Divider(height: 24),
+            ListTile(
+              leading: const Icon(Icons.settings_outlined),
+              title: const Text('设置'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Get.toNamed('/setting', preventDuplicates: false),
+            ),
             SizedBox(
-              height: MediaQuery.of(context).padding.bottom +
-                  kBottomNavigationBarHeight,
-            )
-          ],
+                height: MediaQuery.paddingOf(context).bottom +
+                    kBottomNavigationBarHeight),
+          ]),
         ),
       ),
     );
+  }
+
+  Widget _accountHeader(BuildContext context) {
+    final user = _account.userInfo.value;
+    final loggedIn = _account.userLogin.value;
+    final stat = _account.userStat.value;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      child: Column(children: [
+        InkWell(
+          onTap: () => _account.onLogin(),
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(children: [
+              if (loggedIn && user.face?.isNotEmpty == true)
+                NetworkImgLayer(
+                    src: user.face, type: 'avatar', width: 64, height: 64)
+              else
+                const CircleAvatar(
+                    radius: 32, child: Icon(Icons.person_outline, size: 34)),
+              const SizedBox(width: 16),
+              Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                    Text(loggedIn ? user.uname ?? '我的账号' : '点击登录',
+                        style: Theme.of(context).textTheme.titleLarge,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis),
+                    const SizedBox(height: 8),
+                    Text(
+                        loggedIn
+                            ? 'LV${user.levelInfo?.currentLevel ?? 0}  ·  硬币 ${user.money ?? "—"}'
+                            : '登录后查看账号资料',
+                        style: Theme.of(context).textTheme.bodySmall),
+                  ])),
+              const SizedBox(width: 8),
+              const Icon(Icons.chevron_right),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(children: [
+          _statItem(context, '动态', loggedIn ? stat.dynamicCount : null,
+              () => _account.pushDynamic()),
+          _statItem(context, '关注', loggedIn ? stat.following : null,
+              () => _account.pushFollow()),
+          _statItem(context, '粉丝', loggedIn ? stat.follower : null,
+              () => _account.pushFans()),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _statItem(
+      BuildContext context, String label, int? count, VoidCallback onTap) {
+    return Expanded(
+        child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Column(children: [
+          Text(count?.toString() ?? '—',
+              style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text(label, style: Theme.of(context).textTheme.bodyMedium),
+        ]),
+      ),
+    ));
+  }
+
+  Widget _featureGrid(BuildContext context) {
+    // Wrap 允许文字增大后自然增高，不用固定高度截断功能名称。
+    return LayoutBuilder(builder: (context, constraints) {
+      final columns = constraints.maxWidth < 360 ||
+              MediaQuery.textScalerOf(context).scale(14) > 20
+          ? 3
+          : 4;
+      return Wrap(children: [
+        for (final item in mediaController.list)
+          SizedBox(
+            width: constraints.maxWidth / columns,
+            child: InkWell(
+              onTap: () => item['onTap'](),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 18),
+                child: Column(children: [
+                  Icon(item['icon'],
+                      size: 30, color: Theme.of(context).colorScheme.primary),
+                  const SizedBox(height: 10),
+                  Text(item['title'], textAlign: TextAlign.center),
+                ]),
+              ),
+            ),
+          ),
+      ]);
+    });
   }
 
   Widget favFolder(mediaController, context) {

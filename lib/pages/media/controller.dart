@@ -17,7 +17,7 @@ class MediaController extends GetxController {
     },
     {
       'icon': Icons.history,
-      'title': '观看记录',
+      'title': '历史记录',
       'onTap': () => Get.toNamed('/history'),
     },
     {
@@ -26,14 +26,14 @@ class MediaController extends GetxController {
       'onTap': () => Get.toNamed('/fav'),
     },
     {
-      'icon': Icons.subscriptions_outlined,
-      'title': '我的订阅',
-      'onTap': () => Get.toNamed('/subscription'),
-    },
-    {
       'icon': Icons.watch_later_outlined,
       'title': '稍后再看',
       'onTap': () => Get.toNamed('/later'),
+    },
+    {
+      'icon': Icons.subscriptions_outlined,
+      'title': '我的订阅',
+      'onTap': () => Get.toNamed('/subscription'),
     },
   ];
   dynamic userInfo;
@@ -51,12 +51,22 @@ class MediaController extends GetxController {
     if (!userLogin.value) {
       return {'status': false, 'data': [], 'msg': '未登录'};
     }
-    var res = await await UserHttp.userfavFolder(
-      pn: 1,
-      ps: 5,
-      mid: mid ?? GStrorage.userInfo.get('userInfoCache').mid,
-    );
-    favFolderData.value = res['data'];
-    return res;
+    final account = GStrorage.userInfo.get('userInfoCache')?.mid;
+    try {
+      var res = await UserHttp.userfavFolder(
+        pn: 1,
+        ps: 5,
+        mid: mid ?? account,
+      );
+      if (isClosed || account != GStrorage.userInfo.get('userInfoCache')?.mid) {
+        return {'status': false, 'msg': '账号已变化，请刷新'};
+      }
+      if (res['status'] == true && res['data'] is FavFolderData) {
+        favFolderData.value = res['data'];
+      }
+      return res;
+    } catch (_) {
+      return {'status': false, 'msg': '收藏夹加载失败，请重试'};
+    }
   }
 }
