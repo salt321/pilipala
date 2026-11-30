@@ -5,6 +5,22 @@ import '../../pages/home/index.dart';
 import '../../pages/media/index.dart';
 import '../../pages/rank/index.dart';
 
+// 页面 ID 保持不变，只调整展示顺序，兼容已有启动页设置。
+const defaultNavigationOrder = <int>[0, 2, 1, 3];
+
+List<int> resolveNavigationOrder(dynamic stored) {
+  if (stored == null ||
+      (stored is List &&
+          stored.length == 4 &&
+          stored[0] == 0 &&
+          stored[1] == 1 &&
+          stored[2] == 2 &&
+          stored[3] == 3)) {
+    return List<int>.of(defaultNavigationOrder);
+  }
+  return List<int>.from(stored as List);
+}
+
 List defaultNavigationBars = [
   {
     'id': 0,
@@ -51,14 +67,14 @@ List defaultNavigationBars = [
   {
     'id': 3,
     'icon': const Icon(
-      Icons.video_collection_outlined,
+      Icons.person_outline,
       size: 20,
     ),
     'selectIcon': const Icon(
-      Icons.video_collection,
+      Icons.person,
       size: 21,
     ),
-    'label': "媒体库",
+    'label': "我的",
     'count': 0,
     'page': const MediaPage(),
   }

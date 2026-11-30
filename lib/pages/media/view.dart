@@ -56,7 +56,7 @@ class _MediaPageState extends State<MediaPage>
               title: Padding(
                 padding: const EdgeInsets.only(left: 20),
                 child: Text(
-                  '媒体库',
+                  '我的',
                   style: TextStyle(
                     fontSize: Theme.of(context).textTheme.titleLarge!.fontSize,
                     fontWeight: FontWeight.bold,
