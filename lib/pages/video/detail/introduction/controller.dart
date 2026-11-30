@@ -27,6 +27,7 @@ import '../related/index.dart';
 import 'widgets/group_panel.dart';
 
 class VideoIntroController extends GetxController {
+  bool _relationBusy = false;
   VideoIntroController({required this.bvid});
   // 视频bvid
   String bvid;
@@ -366,42 +367,57 @@ class VideoIntroController extends GetxController {
             ),
             TextButton(
               onPressed: () async {
-                var result = await VideoHttp.relationMod(
-                  mid: videoDetail.value.owner!.mid!,
-                  act: actionStatus,
-                  reSrc: 14,
-                );
-                if (result['status']) {
-                  switch (currentStatus) {
-                    case 0:
-                      actionStatus = 2;
-                      break;
-                    case 2:
-                      actionStatus = 0;
-                      break;
-                    default:
-                      actionStatus = 0;
-                      break;
+                if (_relationBusy) return;
+                _relationBusy = true;
+                SmartDialog.showLoading(msg: '正在处理…');
+                try {
+                  var result = await VideoHttp.relationMod(
+                    mid: videoDetail.value.owner!.mid!,
+                    act: actionStatus,
+                    reSrc: 14,
+                  );
+                  if (isClosed) return;
+                  if (result['status'] != true) {
+                    SmartDialog.showToast(result['msg'] ?? '关注操作失败');
+                    return;
                   }
-                  followStatus['attribute'] = actionStatus;
-                  followStatus.refresh();
-                  if (actionStatus == 2) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: const Text('关注成功'),
-                          duration: const Duration(seconds: 2),
-                          action: SnackBarAction(
-                            label: '设置分组',
-                            onPressed: setFollowGroup,
+                  if (result['status']) {
+                    switch (currentStatus) {
+                      case 0:
+                        actionStatus = 2;
+                        break;
+                      case 2:
+                        actionStatus = 0;
+                        break;
+                      default:
+                        actionStatus = 0;
+                        break;
+                    }
+                    followStatus['attribute'] = actionStatus;
+                    followStatus.refresh();
+                    if (actionStatus == 2) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: const Text('关注成功'),
+                            duration: const Duration(seconds: 2),
+                            action: SnackBarAction(
+                              label: '设置分组',
+                              onPressed: setFollowGroup,
+                            ),
+                            showCloseIcon: true,
                           ),
-                          showCloseIcon: true,
-                        ),
-                      );
+                        );
+                      }
                     }
                   }
+                  await SmartDialog.dismiss(status: SmartStatus.custom);
+                } catch (_) {
+                  SmartDialog.showToast('关注状态未确认，请刷新后重试');
+                } finally {
+                  await SmartDialog.dismiss(status: SmartStatus.loading);
+                  _relationBusy = false;
                 }
-                SmartDialog.dismiss();
               },
               child: const Text('确认'),
             )

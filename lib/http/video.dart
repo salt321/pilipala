@@ -382,25 +382,47 @@ class VideoHttp {
   // 操作用户关系
   static Future relationMod(
       {required int mid, required int act, required int reSrc}) async {
-    var res = await Request().post(
-      Api.relationMod,
-      data: {
-        'fid': mid,
-        'act': act,
-        're_src': reSrc,
-        'csrf': await Request.getCsrf(),
-      },
-    );
-    if (res.data['code'] == 0) {
-      if (act == 5) {
-        List<int> blackMidsList =
-            setting.get(SettingBoxKey.blackMidsList, defaultValue: [-1]);
-        blackMidsList.add(mid);
-        setting.put(SettingBoxKey.blackMidsList, blackMidsList);
+    try {
+      if (mid <= 0 || ![1, 2, 3, 4, 5, 6, 7].contains(act)) {
+        return {'status': false, 'data': [], 'msg': '用户 ID 或关系操作无效'};
       }
-      return {'status': true, 'data': res.data['data'], 'msg': '成功'};
-    } else {
-      return {'status': false, 'data': [], 'msg': res.data['message']};
+      final csrf = await Request.getCsrf();
+      if (csrf.isEmpty) {
+        return {'status': false, 'data': [], 'msg': '登录凭证缺失，请重新登录后再试'};
+      }
+      var res = await Request().post(
+        Api.relationMod,
+        data: {
+          'fid': mid,
+          'act': act,
+          're_src': reSrc,
+          'csrf': csrf,
+        },
+      );
+      if (res.data is! Map) {
+        return {'status': false, 'data': [], 'msg': '关系接口返回格式异常，请稍后重试'};
+      }
+      if (res.data['code'] == 0) {
+        if (act == 5) {
+          List<int> blackMidsList =
+              setting.get(SettingBoxKey.blackMidsList, defaultValue: [-1]);
+          blackMidsList.add(mid);
+          await setting.put(SettingBoxKey.blackMidsList, blackMidsList);
+        }
+        return {'status': true, 'data': res.data['data'], 'msg': '成功'};
+      } else {
+        final code = res.data['code'];
+        return {
+          'status': false,
+          'data': [],
+          'code': code,
+          'msg': code == null
+              ? '请求未成功，请检查网络连接后重试'
+              : '关系操作失败（code: $code）：${res.data['message'] ?? '服务端拒绝请求'}'
+        };
+      }
+    } catch (_) {
+      return {'status': false, 'data': [], 'msg': '关系操作异常，状态未确认，请刷新后重试'};
     }
   }
 

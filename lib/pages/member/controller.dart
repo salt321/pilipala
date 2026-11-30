@@ -14,6 +14,32 @@ import 'package:pilipala/utils/utils.dart';
 import 'package:share_plus/share_plus.dart';
 
 class MemberController extends GetxController {
+  bool _relationBusy = false;
+
+  Future<void> _submitRelation(int act) async {
+    if (_relationBusy) return;
+    _relationBusy = true;
+    SmartDialog.showLoading(msg: '正在处理…');
+    try {
+      final result = await VideoHttp.relationMod(mid: mid, act: act, reSrc: 11);
+      if (isClosed) return;
+      if (result['status'] != true) {
+        SmartDialog.showToast(result['msg'] ?? '操作失败，请稍后重试');
+        return;
+      }
+      memberInfo.value.isFollowed = act == 1;
+      attribute.value = act == 5 ? 128 : (act == 1 ? 2 : 0);
+      attributeText.value = act == 5 ? '已拉黑' : (act == 1 ? '已关注' : '关注');
+      memberInfo.refresh();
+      SmartDialog.showToast('操作成功');
+    } catch (_) {
+      SmartDialog.showToast('操作状态未确认，请刷新后重试');
+    } finally {
+      await SmartDialog.dismiss(status: SmartStatus.loading);
+      _relationBusy = false;
+    }
+  }
+
   late int mid;
   Rx<MemberInfoModel> memberInfo = MemberInfoModel().obs;
   late Map userStat;
@@ -101,15 +127,10 @@ class MemberController extends GetxController {
             ),
             TextButton(
               onPressed: () async {
-                await VideoHttp.relationMod(
-                  mid: mid,
-                  act: memberInfo.value.isFollowed! ? 2 : 1,
-                  reSrc: 11,
-                );
-                memberInfo.value.isFollowed = !memberInfo.value.isFollowed!;
-                relationSearch();
-                SmartDialog.dismiss();
-                memberInfo.update((val) {});
+                if (_relationBusy) return;
+                final act = memberInfo.value.isFollowed == true ? 2 : 1;
+                await SmartDialog.dismiss();
+                await _submitRelation(act);
               },
               child: const Text('确认'),
             )
@@ -171,19 +192,10 @@ class MemberController extends GetxController {
             ),
             TextButton(
               onPressed: () async {
-                var res = await VideoHttp.relationMod(
-                  mid: mid,
-                  act: attribute.value != 128 ? 5 : 6,
-                  reSrc: 11,
-                );
-                SmartDialog.dismiss();
-                if (res['status']) {
-                  attribute.value = attribute.value != 128 ? 128 : 0;
-                  attributeText.value = attribute.value == 128 ? '已拉黑' : '关注';
-                  memberInfo.value.isFollowed = false;
-                  relationSearch();
-                  memberInfo.update((val) {});
-                }
+                if (_relationBusy) return;
+                final act = attribute.value != 128 ? 5 : 6;
+                await SmartDialog.dismiss();
+                await _submitRelation(act);
               },
               child: const Text('确认'),
             )
