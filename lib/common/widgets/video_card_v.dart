@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pilipala/common/widgets/blacklist_dialog.dart';
 import 'package:pilipala/http/black.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -10,7 +11,6 @@ import 'stat/danmu.dart';
 import 'stat/view.dart';
 import '../../http/dynamics.dart';
 import '../../http/user.dart';
-import '../../http/video.dart';
 import '../../utils/id_utils.dart';
 import '../../utils/utils.dart';
 import '../constants.dart';
@@ -335,41 +335,11 @@ class MorePanel extends StatelessWidget {
   }
 
   void blockUser() async {
-    SmartDialog.show(
-      useSystem: true,
-      animationType: SmartAnimationType.centerFade_otherSlide,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('提示'),
-          content: Text('确定拉黑:${videoItem.owner.name}(${videoItem.owner.mid})?'
-              '\n\n注：被拉黑的Up可以在隐私设置-黑名单管理中解除'),
-          actions: [
-            TextButton(
-              onPressed: () => SmartDialog.dismiss(),
-              child: Text(
-                '点错了',
-                style: TextStyle(color: Theme.of(context).colorScheme.outline),
-              ),
-            ),
-            TextButton(
-              onPressed: () async {
-                var res = await VideoHttp.relationMod(
-                  mid: videoItem.owner.mid,
-                  act: 5,
-                  reSrc: 11,
-                );
-                SmartDialog.dismiss();
-                if (res['status']) {
-                  blockUserCb?.call(videoItem.owner.mid);
-                }
-                SmartDialog.showToast(res['msg']);
-              },
-              child: const Text('确认'),
-            )
-          ],
-        );
-      },
-    );
+    await BlacklistDialog.open(mid: videoItem.owner.mid,
+        name: videoItem.owner.name ?? videoItem.owner.mid.toString());
+    if (BlackHttp.isBlocked(videoItem.owner.mid)) {
+      blockUserCb?.call(videoItem.owner.mid);
+    }
   }
 
   @override

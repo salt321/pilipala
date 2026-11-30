@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pilipala/common/widgets/blacklist_dialog.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
@@ -171,38 +172,15 @@ class MemberController extends GetxController {
 
   // 拉黑用户
   Future blockUser() async {
-    if (userInfo == null) {
-      SmartDialog.showToast('账号未登录');
-      return;
+    await BlacklistDialog.open(mid: mid,
+        name: memberInfo.value.name ?? mid.toString(),
+        removing: attribute.value == 128);
+    if (isClosed) return;
+    try {
+      await relationSearch();
+    } catch (_) {
+      SmartDialog.showToast('关系刷新失败，请重新打开主页检查');
     }
-    SmartDialog.show(
-      useSystem: true,
-      animationType: SmartAnimationType.centerFade_otherSlide,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('提示'),
-          content: Text(attribute.value != 128 ? '确定拉黑UP主?' : '从黑名单移除UP主'),
-          actions: [
-            TextButton(
-              onPressed: () => SmartDialog.dismiss(),
-              child: Text(
-                '点错了',
-                style: TextStyle(color: Theme.of(context).colorScheme.outline),
-              ),
-            ),
-            TextButton(
-              onPressed: () async {
-                if (_relationBusy) return;
-                final act = attribute.value != 128 ? 5 : 6;
-                await SmartDialog.dismiss();
-                await _submitRelation(act);
-              },
-              child: const Text('确认'),
-            )
-          ],
-        );
-      },
-    );
   }
 
   void shareUser() {
