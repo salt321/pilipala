@@ -38,6 +38,9 @@ class DynamicPanel extends StatelessWidget {
 
   Widget _buildVisible(BuildContext context) {
     final hasContent = item.modules?.moduleDynamic != null;
+    final colors = Theme.of(context).colorScheme;
+    final gapColor = Color.alphaBlend(
+        colors.onSurface.withValues(alpha: 0.12), colors.surface);
     _ensureStats();
     return Padding(
       padding: source == 'detail'
@@ -73,10 +76,7 @@ class DynamicPanel extends StatelessWidget {
           SizedBox(
             key: const ValueKey('dynamic-card-gap'),
             height: 10,
-            child: ColoredBox(
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? const Color(0xFF121212)
-                    : const Color(0xFFF1F2F3)),
+            child: ColoredBox(color: gapColor),
           ),
       ]),
     );
