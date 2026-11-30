@@ -16,6 +16,7 @@ import '../utils/subtitle.dart';
 import '../utils/wbi_sign.dart';
 import 'api.dart';
 import 'init.dart';
+import 'black.dart';
 
 /// res.data['code'] == 0 请求正常返回结果
 /// res.data['data'] 为结果
@@ -45,8 +46,7 @@ class VideoHttp {
       );
       if (res.data['code'] == 0) {
         List<RecVideoItemModel> list = [];
-        List<int> blackMidsList =
-            setting.get(SettingBoxKey.blackMidsList, defaultValue: [-1]);
+        final blackMidsList = BlackHttp.blockedIds;
         for (var i in res.data['data']['item']) {
           //过滤掉live与ad，以及拉黑用户
           if (i['goto'] == 'av' &&
@@ -90,8 +90,7 @@ class VideoHttp {
     );
     if (res.data['code'] == 0) {
       List<RecVideoItemAppModel> list = [];
-      List<int> blackMidsList =
-          setting.get(SettingBoxKey.blackMidsList, defaultValue: [-1]);
+      final blackMidsList = BlackHttp.blockedIds;
       for (var i in res.data['data']['items']) {
         // 屏蔽推广和拉黑用户
         if (i['card_goto'] != 'ad_av' &&
@@ -119,8 +118,7 @@ class VideoHttp {
       );
       if (res.data['code'] == 0) {
         List<HotVideoItemModel> list = [];
-        List<int> blackMidsList =
-            setting.get(SettingBoxKey.blackMidsList, defaultValue: [-1]);
+        final blackMidsList = BlackHttp.blockedIds;
         for (var i in res.data['data']['list']) {
           if (!blackMidsList.contains(i['owner']['mid'])) {
             list.add(HotVideoItemModel.fromJson(i));
@@ -382,6 +380,7 @@ class VideoHttp {
   // 操作用户关系
   static Future relationMod(
       {required int mid, required int act, required int reSrc}) async {
+    final accountId = BlackHttp.account;
     try {
       if (mid <= 0 || ![1, 2, 3, 4, 5, 6, 7].contains(act)) {
         return {'status': false, 'data': [], 'msg': '用户 ID 或关系操作无效'};
@@ -403,11 +402,8 @@ class VideoHttp {
         return {'status': false, 'data': [], 'msg': '关系接口返回格式异常，请稍后重试'};
       }
       if (res.data['code'] == 0) {
-        if (act == 5) {
-          List<int> blackMidsList =
-              setting.get(SettingBoxKey.blackMidsList, defaultValue: [-1]);
-          blackMidsList.add(mid);
-          await setting.put(SettingBoxKey.blackMidsList, blackMidsList);
+        if (act == 5 || act == 6) {
+          await BlackHttp.recordRelation(accountId, mid, act == 5);
         }
         return {'status': true, 'data': res.data['data'], 'msg': '成功'};
       } else {
@@ -539,8 +535,7 @@ class VideoHttp {
       var res = await Request().get(rankApi);
       if (res.data['code'] == 0) {
         List<HotVideoItemModel> list = [];
-        List<int> blackMidsList =
-            setting.get(SettingBoxKey.blackMidsList, defaultValue: [-1]);
+        final blackMidsList = BlackHttp.blockedIds;
         for (var i in res.data['data']['list']) {
           if (!blackMidsList.contains(i['owner']['mid'])) {
             list.add(HotVideoItemModel.fromJson(i));

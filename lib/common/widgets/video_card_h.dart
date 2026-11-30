@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pilipala/http/black.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/http/constants.dart';
@@ -42,6 +43,12 @@ class VideoCardH extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Obx(() => BlackHttp.isBlocked(videoItem.owner?.mid)
+        ? const SizedBox.shrink()
+        : _buildVisible(context));
+  }
+
+  Widget _buildVisible(BuildContext context) {
     final int aid = videoItem.aid;
     final String bvid = videoItem.bvid;
     String type = 'video';

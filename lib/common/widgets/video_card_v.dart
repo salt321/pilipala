@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pilipala/http/black.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/utils/feed_back.dart';
@@ -108,6 +109,12 @@ class VideoCardV extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Obx(() => BlackHttp.isBlocked(videoItem.owner?.mid)
+        ? const SizedBox.shrink()
+        : _buildVisible(context));
+  }
+
+  Widget _buildVisible(BuildContext context) {
     String heroTag = Utils.makeHeroTag(videoItem.id);
     return InkWell(
       onTap: () async => onPushDetail(heroTag),
