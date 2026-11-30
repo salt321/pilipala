@@ -17,7 +17,9 @@ class RoomInfoModel {
     liveStatus = json['live_status'];
     isPortrait = json['is_portrait'];
     liveTime = json['live_time'];
-    playurlInfo = PlayurlInfo.fromJson(json['playurl_info']);
+    playurlInfo = json['playurl_info'] is Map
+        ? PlayurlInfo.fromJson(Map<String, dynamic>.from(json['playurl_info']))
+        : null;
   }
 }
 
@@ -29,7 +31,9 @@ class PlayurlInfo {
   Playurl? playurl;
 
   PlayurlInfo.fromJson(Map<String, dynamic> json) {
-    playurl = Playurl.fromJson(json['playurl']);
+    playurl = json['playurl'] is Map
+        ? Playurl.fromJson(Map<String, dynamic>.from(json['playurl']))
+        : null;
   }
 }
 
@@ -46,9 +50,12 @@ class Playurl {
 
   Playurl.fromJson(Map<String, dynamic> json) {
     cid = json['cid'];
-    gQnDesc =
-        json['g_qn_desc'].map<GQnDesc>((e) => GQnDesc.fromJson(e)).toList();
-    stream = json['stream'].map<Streams>((e) => Streams.fromJson(e)).toList();
+    gQnDesc = (json['g_qn_desc'] as List? ?? [])
+        .map<GQnDesc>((e) => GQnDesc.fromJson(e))
+        .toList();
+    stream = (json['stream'] as List? ?? [])
+        .map<Streams>((e) => Streams.fromJson(e))
+        .toList();
   }
 }
 
@@ -133,7 +140,7 @@ class CodecItem {
     urlInfo = json['url_info']
         .map<UrlInfoItem>((e) => UrlInfoItem.fromJson(e))
         .toList();
-    hdrQn = json['hdr_n'];
+    hdrQn = json['hdr_n']?.toString();
     dolbyType = json['dolby_type'];
     attrName = json['attr_name'];
   }
