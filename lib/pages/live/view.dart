@@ -68,12 +68,24 @@ class _LivePageState extends State<LivePage>
       ),
       child: RefreshIndicator(
         onRefresh: () async {
-          return await _liveController.onRefresh();
+          final list = _liveController.queryLiveList('init');
+          final following = _liveController.fetchLiveFollowing();
+          setState(() {
+            _futureBuilderFuture = list;
+            _futureBuilderFuture2 = following;
+          });
+          await Future.wait([list, following]);
         },
         child: CustomScrollView(
           controller: _liveController.scrollController,
           slivers: [
             buildFollowingList(),
+            Obx(() => SliverToBoxAdapter(
+                child: _liveController.publicFallback.value
+                    ? const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: Text('个性化推荐暂不可用，当前显示公开直播'))
+                    : const SizedBox.shrink())),
             SliverPadding(
               // 单列布局 EdgeInsets.zero
               padding:
@@ -101,8 +113,11 @@ class _LivePageState extends State<LivePage>
                     if (snapshotData['status'] == true) {
                       return SliverLayoutBuilder(
                           builder: (context, boxConstraints) {
-                        return Obx(() => contentGrid(
-                            _liveController, _liveController.liveList));
+                        return Obx(() => _liveController.liveList.isEmpty
+                            ? HttpError(
+                                errMsg: '暂无可显示的直播，点击重试', fn: _retryLiveList)
+                            : contentGrid(
+                                _liveController, _liveController.liveList));
                       });
                     } else {
                       return HttpError(

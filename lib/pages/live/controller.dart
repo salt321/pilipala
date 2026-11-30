@@ -15,6 +15,8 @@ class LiveController extends GetxController {
   RxList<LiveFollowingItemModel> liveFollowingList =
       <LiveFollowingItemModel>[].obs;
   bool flag = false;
+  bool _loading = false;
+  final publicFallback = false.obs;
   OverlayEntry? popupDialog;
   Box setting = GStrorage.setting;
 
@@ -27,32 +29,37 @@ class LiveController extends GetxController {
 
   // 获取推荐
   Future queryLiveList(type) async {
-    // if (type == 'init') {
-    //   _currentPage = 1;
-    // }
-    var res = await LiveHttp.liveList(
-      pn: _currentPage,
-    );
-    if (res['status']) {
-      if (type == 'init') {
-        liveList.value = res['data'];
-      } else if (type == 'onLoad') {
-        liveList.addAll(res['data']);
+    if (_loading) return {'status': false, 'msg': '直播列表正在加载'};
+    _loading = true;
+    if (type == 'init') _currentPage = 1;
+    try {
+      var res = await LiveHttp.liveList(
+        pn: _currentPage,
+        publicOnly: type != 'init' && publicFallback.value,
+      );
+      if (res['status']) {
+        publicFallback.value = res['publicFallback'] == true;
+        if (type == 'init') {
+          liveList.value = res['data'];
+        } else if (type == 'onLoad') {
+          liveList.addAll(res['data']);
+        }
+        _currentPage += 1;
       }
-      _currentPage += 1;
+      return res;
+    } finally {
+      _loading = false;
     }
-    return res;
   }
 
   // 下拉刷新
   Future onRefresh() async {
-    queryLiveList('init');
-    fetchLiveFollowing();
+    await Future.wait([queryLiveList('init'), fetchLiveFollowing()]);
   }
 
   // 上拉加载
   Future onLoad() async {
-    queryLiveList('onLoad');
+    return await queryLiveList('onLoad');
   }
 
   // 返回顶部并刷新
@@ -68,14 +75,17 @@ class LiveController extends GetxController {
 
   //
   Future fetchLiveFollowing() async {
-    var res = await LiveHttp.liveFollowing(pn: 1, ps: 20);
-    if (res['status']) {
-      liveFollowingList.value =
-          (res['data'].list as List<LiveFollowingItemModel>)
-              .where((LiveFollowingItemModel item) =>
-                  item.liveStatus == 1 && item.recordLiveTime == 0) // 根据条件过滤
-              .toList();
+    try {
+      var res = await LiveHttp.liveFollowing(pn: 1, ps: 20);
+      if (res['status']) {
+        liveFollowingList.value =
+            (res['data'].list as List<LiveFollowingItemModel>)
+                .where((LiveFollowingItemModel item) => item.liveStatus == 1)
+                .toList();
+      }
+      return res;
+    } catch (_) {
+      return {'status': false, 'msg': '关注直播加载失败，请重试'};
     }
-    return res;
   }
 }

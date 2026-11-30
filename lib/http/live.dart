@@ -7,23 +7,61 @@ import 'api.dart';
 import 'init.dart';
 
 class LiveHttp {
-  static Future liveList(
-      {int? vmid, int? pn, int? ps, String? orderType}) async {
-    var res = await Request().get(Api.liveList,
-        data: {'page': pn, 'page_size': 30, 'platform': 'web'});
-    if (res.data['code'] == 0) {
-      return {
-        'status': true,
-        'data': res.data['data']['list']
-            .map<LiveItemModel>((e) => LiveItemModel.fromJson(e))
-            .toList()
-      };
-    } else {
+  static Map<String, dynamic> parseLiveList(dynamic body) {
+    if (body is! Map || body['code'] != 0) {
       return {
         'status': false,
-        'data': [],
-        'msg': res.data['message'],
+        'msg': '直播接口失败（code: ${body is Map ? body['code'] : "invalid"}）'
       };
+    }
+    final rows = body['data'] is Map ? body['data']['list'] : null;
+    if (rows is! List) return {'status': false, 'msg': '直播列表结构异常'};
+    try {
+      return {
+        'status': true,
+        'data': rows
+            .whereType<Map>()
+            .map(
+                (row) => LiveItemModel.fromJson(Map<String, dynamic>.from(row)))
+            .where((item) => item.roomId != null && item.roomId! > 0)
+            .toList()
+      };
+    } catch (_) {
+      return {'status': false, 'msg': '直播房间数据解析失败'};
+    }
+  }
+
+  static Future liveList(
+      {int? vmid,
+      int? pn,
+      int? ps,
+      String? orderType,
+      bool publicOnly = false}) async {
+    if (!publicOnly) {
+      try {
+        final response = await Request().get(Api.liveList,
+            data: {'page': pn ?? 1, 'page_size': ps ?? 30, 'platform': 'web'});
+        final result = parseLiveList(response.data);
+        if (result['status'] == true && (result['data'] as List).isNotEmpty)
+          return result;
+      } catch (_) {
+        // 推荐失败继续请求公开列表；兜底失败必须反馈到页面。
+      }
+    }
+    try {
+      final response = await Request()
+          .get('https://api.live.bilibili.com/room/v3/area/getRoomList', data: {
+        'platform': 'web',
+        'parent_area_id': 0,
+        'area_id': 0,
+        'sort_type': 'online',
+        'page': pn ?? 1,
+        'page_size': ps ?? 30
+      });
+      final result = parseLiveList(response.data);
+      return {...result, 'publicFallback': true};
+    } catch (_) {
+      return {'status': false, 'msg': '推荐与公开直播列表均加载失败，请检查网络后重试'};
     }
   }
 
