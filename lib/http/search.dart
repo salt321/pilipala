@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'black.dart';
 import 'dart:developer' as developer;
 
 import 'package:hive/hive.dart';
@@ -189,11 +190,9 @@ class SearchHttp {
       try {
         switch (searchType) {
           case SearchType.video:
-            List<int> blackMidsList =
-                setting.get(SettingBoxKey.blackMidsList, defaultValue: [-1]);
             for (var i in body['data']['result']) {
               // 屏蔽推广和拉黑用户
-              i['available'] = !blackMidsList.contains(i['mid']);
+              i['available'] = !BlackHttp.isBlocked(i['mid']);
             }
             data = SearchVideoModel.fromJson(body['data']);
             break;

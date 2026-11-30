@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
-import 'package:hive/hive.dart';
 import 'package:pilipala/common/widgets/http_error.dart';
 import 'package:pilipala/common/widgets/network_img_layer.dart';
 import 'package:pilipala/http/black.dart';
 import 'package:pilipala/models/user/black.dart';
-import 'package:pilipala/utils/storage.dart';
 import 'package:pilipala/utils/utils.dart';
 
 class BlackListPage extends StatefulWidget {
@@ -22,7 +20,12 @@ class _BlackListPageState extends State<BlackListPage> {
   final ScrollController scrollController = ScrollController();
   Future? _futureBuilderFuture;
   bool _isLoadingMore = false;
-  Box setting = GStrorage.setting;
+
+  Future<void> _refresh() async {
+    final task = _blackListController.queryBlacklist();
+    setState(() => _futureBuilderFuture = task);
+    await task;
+  }
 
   @override
   void initState() {
@@ -44,10 +47,7 @@ class _BlackListPageState extends State<BlackListPage> {
 
   @override
   void dispose() {
-    List<int> blackMidsList =
-        _blackListController.blackList.map<int>((e) => e.mid!).toList();
-    setting.put(SettingBoxKey.blackMidsList, blackMidsList);
-    scrollController.removeListener(() {});
+    scrollController.dispose();
     super.dispose();
   }
 
@@ -67,7 +67,7 @@ class _BlackListPageState extends State<BlackListPage> {
         ),
       ),
       body: RefreshIndicator(
-        onRefresh: () async => await _blackListController.queryBlacklist(),
+        onRefresh: _refresh,
         child: FutureBuilder(
           future: _futureBuilderFuture,
           builder: (BuildContext context, AsyncSnapshot snapshot) {
@@ -123,7 +123,7 @@ class _BlackListPageState extends State<BlackListPage> {
                   slivers: [
                     HttpError(
                       errMsg: data['msg'],
-                      fn: () => _blackListController.queryBlacklist(),
+                      fn: _refresh,
                     )
                   ],
                 );
@@ -147,6 +147,10 @@ class BlackListController extends GetxController {
 
   Future queryBlacklist({type = 'init'}) async {
     if (type == 'init') {
+      if (!await BlackHttp.ensureSynced(force: true)) {
+        SmartDialog.showToast('黑名单同步失败，已保留原缓存，请重试');
+        return {'status': false, 'msg': '黑名单同步失败，请重试'};
+      }
       currentPage = 1;
     }
     var result = await BlackHttp.blackList(pn: currentPage, ps: pageSize);
@@ -169,6 +173,8 @@ class BlackListController extends GetxController {
       blackList.removeWhere((e) => e.mid == mid);
       total.value = total.value - 1;
       SmartDialog.showToast(result['msg']);
+    } else {
+      SmartDialog.showToast(result['msg'] ?? '解除拉黑失败');
     }
   }
 }

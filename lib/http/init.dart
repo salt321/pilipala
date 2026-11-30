@@ -16,6 +16,8 @@ import '../utils/utils.dart';
 import 'api.dart';
 import 'constants.dart';
 import 'interceptor.dart';
+import 'black.dart';
+import '../utils/blacklist_filter.dart';
 
 class Request {
   static final Request _instance = Request._internal();
@@ -218,6 +220,27 @@ class Request {
    * get请求
    */
   get(url, {data, options, cancelToken, extra}) async {
+    final path = Uri.parse(url.toString()).path;
+    final filterContent = {
+      Api.recommendListWeb,
+      Uri.parse(Api.recommendListApp).path,
+      Api.hotList,
+      Api.relatedList,
+      Api.getRankApi,
+      Api.searchByType,
+      Api.followDynamic,
+      Api.memberDynamic,
+      Api.memberDynamicSearch,
+      Api.memberArchive,
+      Api.userFavFolderDetail,
+      Api.seeYouLater,
+    }.contains(path);
+    final accountId = filterContent ? BlackHttp.account : 0;
+    if (filterContent && !await BlackHttp.ensureSynced()) {
+      return Response(
+          requestOptions: RequestOptions(path: url.toString()),
+          data: {'code': -1, 'message': '黑名单同步失败，请检查登录或网络后刷新'});
+    }
     Response response;
     final Options options = Options();
     ResponseType resType = ResponseType.json;
@@ -236,6 +259,15 @@ class Request {
         options: options,
         cancelToken: cancelToken,
       );
+      if (filterContent) {
+        if (BlackHttp.account != accountId) {
+          return Response(
+              requestOptions: response.requestOptions,
+              data: {'code': -1, 'message': '账号已切换，请刷新内容'});
+        }
+        response.data =
+            BlacklistFilter.filter(response.data, BlackHttp.blockedIds);
+      }
       return response;
     } on DioException catch (e) {
       Response errResponse = Response(
