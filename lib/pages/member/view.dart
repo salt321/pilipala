@@ -123,9 +123,9 @@ class _MemberPageState extends State<MemberPage>
                         children: [
                           const Icon(Icons.block, size: 19),
                           const SizedBox(width: 10),
-                          Text(_memberController.attribute.value != 128
-                              ? '加入黑名单'
-                              : '移除黑名单'),
+                          Text(_memberController.isUserBlocked
+                              ? '解除屏蔽'
+                              : '加入黑名单'),
                         ],
                       ),
                     )

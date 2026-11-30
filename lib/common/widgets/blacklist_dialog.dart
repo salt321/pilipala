@@ -33,6 +33,17 @@ class _BlacklistDialogState extends State<BlacklistDialog> {
   String? _message;
   final int _account = BlackHttp.account;
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.removing) {
+      final local = BlackHttp.localIds.contains(widget.mid);
+      final server = BlackHttp.serverIds.contains(widget.mid);
+      // 服务器缓存可能尚未同步；没有本地记录时优先解除服务器关系。
+      _choice = local ? (server ? 2 : 0) : 1;
+    }
+  }
+
   Future<void> _submit() async {
     if (_busy) return;
     setState(() {
@@ -114,11 +125,13 @@ class _BlacklistDialogState extends State<BlacklistDialog> {
             if (_message != null)
               Text(_message!,
                   style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            if (_message != null && (_localDone || _serverDone))
+              const Text('关闭不会撤销已成功的操作；可在黑名单管理中按来源解除。'),
           ])),
           actions: [
             TextButton(
                 onPressed: _busy ? null : () => Navigator.pop(context),
-                child: const Text('取消')),
+                child: Text(_localDone || _serverDone ? '关闭' : '取消')),
             FilledButton(
                 onPressed: _busy ? null : _submit,
                 child: Text(widget.removing ? '确认解除' : '确认屏蔽')),

@@ -4,6 +4,7 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:pilipala/http/member.dart';
+import 'package:pilipala/http/black.dart';
 import 'package:pilipala/http/user.dart';
 import 'package:pilipala/http/video.dart';
 import 'package:pilipala/models/member/archive.dart';
@@ -170,11 +171,13 @@ class MemberController extends GetxController {
     }
   }
 
-  // 拉黑用户
+  bool get isUserBlocked => BlackHttp.isBlocked(mid) || attribute.value == 128;
+
+  // 本地与服务器屏蔽共享入口，但解除范围由用户确认。
   Future blockUser() async {
     await BlacklistDialog.open(mid: mid,
         name: memberInfo.value.name ?? mid.toString(),
-        removing: attribute.value == 128);
+        removing: isUserBlocked);
     if (isClosed) return;
     try {
       await relationSearch();
