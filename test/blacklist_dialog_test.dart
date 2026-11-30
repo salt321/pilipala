@@ -37,21 +37,22 @@ void main() {
     expect(find.text('确认屏蔽'), findsOneWidget);
   });
 
-  testWidgets('解除弹窗明确说明解除范围', (tester) async {
+  testWidgets('没有屏蔽来源时不提供解除选项', (tester) async {
     await tester.pumpWidget(const MaterialApp(
         home: Scaffold(
             body: BlacklistDialog(mid: 123, name: '测试用户', removing: true))));
-    expect(find.text('解除本地屏蔽'), findsOneWidget);
-    expect(find.text('解除 B站拉黑'), findsOneWidget);
-    expect(find.text('同时解除两种屏蔽'), findsOneWidget);
-    expect(find.text('确认解除'), findsOneWidget);
+    expect(find.byType(RadioListTile<int>), findsNothing);
+    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull);
   });
 
   testWidgets('解除默认范围匹配本地、服务器和双来源', (tester) async {
     for (final entry in {201: 0, 202: 1, 203: 2}.entries) {
       await tester.runAsync(() async {
         if (entry.value != 1) await BlackHttp.setLocal(entry.key, true);
-        if (entry.value != 0) await BlackHttp.recordRelation(1, entry.key, true);
+        if (entry.value != 0) {
+          await BlackHttp.recordRelation(1, entry.key, true);
+        }
       });
       await tester.pumpWidget(MaterialApp(
           home: Scaffold(
@@ -65,7 +66,46 @@ void main() {
               .widget<RadioListTile<int>>(find.byType(RadioListTile<int>).first)
               .groupValue,
           entry.value);
+      expect(find.byType(RadioListTile<int>),
+          findsNWidgets(entry.value == 2 ? 3 : 1));
+      expect(find.text('解除本地屏蔽'),
+          entry.value == 1 ? findsNothing : findsOneWidget);
+      expect(find.text('解除 B站拉黑'),
+          entry.value == 0 ? findsNothing : findsOneWidget);
     }
+  });
+
+  testWidgets('来源变化后选项实时收缩并保持有效选择', (tester) async {
+    await tester.runAsync(() async {
+      await BlackHttp.setLocal(301, true);
+      await BlackHttp.recordRelation(1, 301, true);
+    });
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
+            body: BlacklistDialog(mid: 301, name: '测试', removing: true))));
+    expect(find.byType(RadioListTile<int>), findsNWidgets(3));
+    await tester.runAsync(() => BlackHttp.setLocal(301, false));
+    await tester.pump();
+    expect(find.byType(RadioListTile<int>), findsOneWidget);
+    expect(
+        tester
+            .widget<RadioListTile<int>>(find.byType(RadioListTile<int>))
+            .groupValue,
+        1);
+    await tester.runAsync(() => BlackHttp.recordRelation(1, 301, false));
+    await tester.pump();
+    expect(find.byType(RadioListTile<int>), findsNothing);
+    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull);
+  });
+
+  testWidgets('主页已确认的服务器关系补足未同步名单', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
+            body: BlacklistDialog(
+                mid: 302, name: '测试', removing: true, serverBlocked: true))));
+    expect(find.byType(RadioListTile<int>), findsOneWidget);
+    expect(find.text('解除 B站拉黑'), findsOneWidget);
   });
 
   testWidgets('确认前取消不会修改名单', (tester) async {

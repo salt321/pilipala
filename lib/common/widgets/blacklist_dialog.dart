@@ -9,15 +9,24 @@ class BlacklistDialog extends StatefulWidget {
       {super.key,
       required this.mid,
       required this.name,
-      this.removing = false});
+      this.removing = false,
+      this.serverBlocked = false});
   final int mid;
   final String name;
   final bool removing;
+  final bool serverBlocked;
 
   static Future<void> open(
-      {required int mid, required String name, bool removing = false}) async {
+      {required int mid,
+      required String name,
+      bool removing = false,
+      bool serverBlocked = false}) async {
     await Get.dialog<void>(
-        BlacklistDialog(mid: mid, name: name, removing: removing),
+        BlacklistDialog(
+            mid: mid,
+            name: name,
+            removing: removing,
+            serverBlocked: serverBlocked),
         barrierDismissible: false);
   }
 
@@ -36,16 +45,29 @@ class _BlacklistDialogState extends State<BlacklistDialog> {
   @override
   void initState() {
     super.initState();
-    if (widget.removing) {
-      final local = BlackHttp.localIds.contains(widget.mid);
-      final server = BlackHttp.serverIds.contains(widget.mid);
-      // 服务器缓存可能尚未同步；没有本地记录时优先解除服务器关系。
-      _choice = local ? (server ? 2 : 0) : 1;
-    }
+    if (widget.removing) _choice = 2;
+  }
+
+  List<int> get _availableChoices {
+    BlackHttp.revision.value;
+    if (_account != BlackHttp.account) return const [];
+    if (!widget.removing) return const [0, 1, 2];
+    final local = BlackHttp.localIds.contains(widget.mid);
+    // 主页关系查询可补足尚未同步的名单；本次解除成功后不再使用提示值。
+    final server = BlackHttp.serverIds.contains(widget.mid) ||
+        (widget.serverBlocked && !_serverDone);
+    return [if (local) 0, if (server) 1, if (local && server) 2];
+  }
+
+  int? get _selectedChoice {
+    final choices = _availableChoices;
+    return choices.contains(_choice) ? _choice : choices.lastOrNull;
   }
 
   Future<void> _submit() async {
     if (_busy) return;
+    final choice = _selectedChoice;
+    if (choice == null) return;
     setState(() {
       _busy = true;
       _message = null;
@@ -54,7 +76,7 @@ class _BlacklistDialogState extends State<BlacklistDialog> {
     var success = true;
     try {
       if (_account != BlackHttp.account) throw StateError('Account changed');
-      if (_choice != 1) {
+      if (choice != 1) {
         try {
           if (!_localDone) {
             await BlackHttp.setLocal(widget.mid, !widget.removing);
@@ -66,7 +88,7 @@ class _BlacklistDialogState extends State<BlacklistDialog> {
           results.add('本地保存失败，请重试');
         }
       }
-      if (_choice != 0) {
+      if (choice != 0) {
         if (_account <= 0 || _account != BlackHttp.account) {
           success = false;
           results.add('B站操作未执行：请确认当前登录账号');
@@ -98,16 +120,18 @@ class _BlacklistDialogState extends State<BlacklistDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
+  Widget build(BuildContext context) => Obx(() => PopScope(
         canPop: !_busy,
         child: AlertDialog(
           title: Text('${widget.removing ? '解除屏蔽' : '屏蔽'}「${widget.name}」'),
           content: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-            for (var i = 0; i < 3; i++)
+            if (_availableChoices.isEmpty)
+              const Text('当前没有可解除的屏蔽，或账号已变化，请关闭后刷新。'),
+            for (final i in _availableChoices)
               RadioListTile<int>(
                 value: i,
-                groupValue: _choice,
+                groupValue: _selectedChoice,
                 title: Text(widget.removing
                     ? ['解除本地屏蔽', '解除 B站拉黑', '同时解除两种屏蔽'][i]
                     : ['仅本地屏蔽', '仅 B站拉黑', '本地屏蔽 + B站拉黑'][i]),
@@ -133,9 +157,9 @@ class _BlacklistDialogState extends State<BlacklistDialog> {
                 onPressed: _busy ? null : () => Navigator.pop(context),
                 child: Text(_localDone || _serverDone ? '关闭' : '取消')),
             FilledButton(
-                onPressed: _busy ? null : _submit,
+                onPressed: _busy || _selectedChoice == null ? null : _submit,
                 child: Text(widget.removing ? '确认解除' : '确认屏蔽')),
           ],
         ),
-      );
+      ));
 }

@@ -180,7 +180,8 @@ class MemberController extends GetxController {
   Future blockUser() async {
     await BlacklistDialog.open(mid: mid,
         name: memberInfo.value.name ?? mid.toString(),
-        removing: isUserBlocked);
+        removing: isUserBlocked,
+        serverBlocked: attribute.value == 128);
     if (isClosed) return;
     try {
       await relationSearch();
