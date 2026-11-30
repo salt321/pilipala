@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
+import 'package:get/get.dart';
 import 'package:pilipala/http/black.dart';
 import 'package:pilipala/models/dynamics/result.dart';
 import 'package:pilipala/models/dynamics/up.dart';
@@ -53,6 +54,46 @@ void main() {
     expect(find.text('关注动态'), findsOneWidget);
     expect(find.text('最常访问'), findsNothing);
     expect(find.text('最常访问加载失败，暂显示关注动态；下拉可重试'), findsOneWidget);
+  });
+
+  testWidgets('头像水平对齐，单击进主页且返回后没有变淡选中状态', (tester) async {
+    final data = FollowUpModel(upList: [
+      UpItem(mid: 501, uname: '短名', face: ''),
+      UpItem(mid: 502, uname: '一个很长的用户昵称', face: ''),
+    ]);
+    await tester.pumpWidget(GetMaterialApp(
+      home: Scaffold(body: CustomScrollView(slivers: [UpPanel(upData: data)])),
+      getPages: [
+        GetPage(
+            name: '/member', page: () => const Scaffold(body: Text('用户主页测试')))
+      ],
+    ));
+    await tester.pumpAndSettle();
+    final avatars = find.byType(CircleAvatar);
+    expect(avatars, findsNWidgets(2));
+    expect(
+        tester.getCenter(avatars.first).dy, tester.getCenter(avatars.last).dy);
+    final row = find.byType(UpPanel);
+    expect(find.descendant(of: row, matching: find.byType(AnimatedOpacity)),
+        findsNothing);
+    for (final ink in tester.widgetList<InkWell>(
+        find.descendant(of: row, matching: find.byType(InkWell)))) {
+      expect(ink.onLongPress, isNull);
+    }
+    await tester.tap(avatars.first);
+    await tester.pumpAndSettle();
+    expect(find.text('用户主页测试'), findsOneWidget);
+    expect(Get.parameters['mid'], '501');
+    Get.back();
+    await tester.pumpAndSettle();
+    expect(find.byType(UpPanel), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(UpPanel), matching: find.byType(AnimatedOpacity)),
+        findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    Get.reset();
   });
 
   testWidgets('文字动态也有底部菜单，取消不会改变关注', (tester) async {

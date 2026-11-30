@@ -1,4 +1,3 @@
-import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/http/black.dart';
@@ -10,12 +9,10 @@ import 'package:pilipala/utils/utils.dart';
 
 class UpPanel extends StatefulWidget {
   final FollowUpModel upData;
-  final Function? onClickUpCb;
 
   const UpPanel({
     super.key,
     required this.upData,
-    this.onClickUpCb,
   });
 
   @override
@@ -24,11 +21,8 @@ class UpPanel extends StatefulWidget {
 
 class _UpPanelState extends State<UpPanel> {
   final ScrollController scrollController = ScrollController();
-  int currentMid = -1;
-  late double contentWidth = 56;
   List<UpItem> upList = [];
   List<LiveUserItem> liveList = [];
-  static const itemPadding = EdgeInsets.symmetric(horizontal: 5, vertical: 0);
   MyInfo? userInfo;
 
   void listFormat() {
@@ -40,29 +34,6 @@ class _UpPanelState extends State<UpPanel> {
     liveList = (widget.upData.liveList ?? <LiveUserItem>[])
         .where((item) => !BlackHttp.isBlocked(item.mid))
         .toList();
-  }
-
-  void onClickUp(data, i) {
-    currentMid = data.mid;
-    widget.onClickUpCb?.call(data);
-    // int liveLen = liveList.length;
-    // int upLen = upList.length;
-    // double itemWidth = contentWidth + itemPadding.horizontal;
-    // double screenWidth = MediaQuery.sizeOf(context).width;
-    // double moveDistance = 0.0;
-    // if (itemWidth * (upList.length + liveList.length) <= screenWidth) {
-    // } else if ((upLen - i - 0.5) * itemWidth > screenWidth / 2) {
-    //   moveDistance = (i + liveLen + 0.5) * itemWidth + 46 - screenWidth / 2;
-    // } else {
-    //   moveDistance = (upLen + liveLen) * itemWidth + 46 - screenWidth;
-    // }
-    // data.hasUpdate = false;
-    // scrollController.animateTo(
-    //   moveDistance,
-    //   duration: const Duration(milliseconds: 200),
-    //   curve: Curves.linear,
-    // );
-    // setState(() {});
   }
 
   @override
@@ -123,7 +94,7 @@ class _UpPanelState extends State<UpPanel> {
   Widget _avatarRow(List<dynamic> items, {ScrollController? controller}) {
     final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
     return SizedBox(
-        height: 92 + 30 * scale,
+        height: 88 + 34 * scale,
         child: ListView.builder(
           controller: controller,
           scrollDirection: Axis.horizontal,
@@ -135,94 +106,93 @@ class _UpPanelState extends State<UpPanel> {
   }
 
   Widget upItemBuild(data, i) {
-    bool isCurrent = currentMid == data.mid || currentMid == -1;
+    final validUser = data.mid != null && data.mid > 0;
+    final live = data.type == 'live';
+    final scale = MediaQuery.textScalerOf(context).scale(13);
     return InkWell(
-      onTap: () {
-        feedBack();
-        if (data.type == 'up') {
-          EasyThrottle.throttle('follow', const Duration(milliseconds: 300),
-              () {
-            onClickUp(data, i);
-          });
-        } else if (data.type == 'live') {
-          LiveItemModel liveItem = LiveItemModel.fromJson({
-            'title': data.title,
-            'uname': data.uname ?? '',
-            'face': data.face,
-            'roomid': data.roomId,
-          });
-          Get.toNamed(
-            '/liveRoom?roomid=${data.roomId}',
-            arguments: {'liveItem': liveItem},
-          );
-        }
-      },
-      onLongPress: () {
-        feedBack();
-        if (data.mid == -1) {
-          return;
-        }
-        String heroTag = Utils.makeHeroTag(data.mid);
-        Get.toNamed('/member?mid=${data.mid}',
-            arguments: {'face': data.face, 'heroTag': heroTag});
-      },
+      onTap: !validUser
+          ? null
+          : () {
+              feedBack();
+              Get.toNamed('/member?mid=${data.mid}', arguments: {
+                'face': data.face,
+                'heroTag': Utils.makeHeroTag(data.mid)
+              });
+            },
       child: Padding(
-        padding: itemPadding,
-        child: AnimatedOpacity(
-          opacity: isCurrent ? 1 : 0.3,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeInOut,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Badge(
-                smallSize: 8,
-                label: data.type == 'live' ? const Text('直播中') : null,
-                textColor: Theme.of(context).colorScheme.onPrimary,
-                alignment: data.type == 'live'
-                    ? AlignmentDirectional.bottomCenter
-                    : AlignmentDirectional.bottomEnd,
-                padding: const EdgeInsets.only(left: 6, right: 6),
-                isLabelVisible: data.type == 'live' ||
-                    (data.type == 'up' && (data.hasUpdate ?? false)),
-                backgroundColor: Theme.of(context).colorScheme.primary,
-                child: data.face?.isNotEmpty == true
-                    ? NetworkImgLayer(
-                        width: 56,
-                        height: 56,
-                        src: data.face,
-                        type: 'avatar',
-                      )
-                    : const CircleAvatar(
-                        radius: 25,
-                        backgroundImage: AssetImage(
-                          'assets/images/noface.jpeg',
+        padding: const EdgeInsets.symmetric(horizontal: 5),
+        child: Column(mainAxisAlignment: MainAxisAlignment.start, children: [
+          SizedBox(
+              height: 76,
+              child: Stack(alignment: Alignment.topCenter, children: [
+                Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: SizedBox(
+                      width: 56,
+                      height: 56,
+                      child: data.face?.isNotEmpty == true
+                          ? NetworkImgLayer(
+                              width: 56,
+                              height: 56,
+                              src: data.face,
+                              type: 'avatar',
+                              fadeInDuration: Duration.zero,
+                              fadeOutDuration: Duration.zero)
+                          : const CircleAvatar(
+                              radius: 28, child: Icon(Icons.person_outline)),
+                    )),
+                if (!live && (data.hasUpdate ?? false))
+                  Positioned(
+                      top: 50,
+                      right: 8,
+                      child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Theme.of(context).colorScheme.primary))),
+                if (live)
+                  Positioned(
+                      bottom: 0,
+                      child: InkWell(
+                        onTap: data.roomId == null
+                            ? null
+                            : () {
+                                final liveItem = LiveItemModel.fromJson({
+                                  'title': data.title,
+                                  'uname': data.uname ?? '',
+                                  'face': data.face,
+                                  'roomid': data.roomId,
+                                });
+                                Get.toNamed('/liveRoom?roomid=${data.roomId}',
+                                    arguments: {'liveItem': liveItem});
+                              },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                              color: Theme.of(context).colorScheme.primary,
+                              borderRadius: BorderRadius.circular(12)),
+                          child: Text('直播中',
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  color:
+                                      Theme.of(context).colorScheme.onPrimary)),
                         ),
-                      ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: SizedBox(
-                  width: contentWidth,
-                  child: Text(
-                    data.uname,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 2,
-                    softWrap: true,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        color: currentMid == data.mid
-                            ? Theme.of(context).colorScheme.primary
-                            : Theme.of(context).colorScheme.outline,
-                        fontSize:
-                            Theme.of(context).textTheme.labelMedium!.fontSize),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+                      )),
+              ])),
+          const SizedBox(height: 4),
+          SizedBox(
+              height: scale * 2.6,
+              child: Text(data.uname ?? '未知用户',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 13,
+                      height: 1.3,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant))),
+        ]),
       ),
     );
   }
