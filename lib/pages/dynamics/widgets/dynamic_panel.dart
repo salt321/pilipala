@@ -49,7 +49,7 @@ class DynamicPanel extends StatelessWidget {
               border: Border(
                 bottom: BorderSide(
                   width: 8,
-                  color: Theme.of(context).dividerColor.withValues(alpha: 0.05),
+                  color: Theme.of(context).colorScheme.surfaceContainerLow,
                 ),
               ),
             ),
@@ -57,7 +57,7 @@ class DynamicPanel extends StatelessWidget {
         elevation: 0,
         color: nested
             ? Theme.of(context).colorScheme.surfaceContainerHighest
-            : null,
+            : Theme.of(context).colorScheme.surface,
         clipBehavior: Clip.hardEdge,
         child: InkWell(
           onTap: openDetailOnTap ? _openDetail : null,

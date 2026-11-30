@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:custom_sliding_segmented_control/custom_sliding_segmented_control.dart';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -82,111 +81,44 @@ class _DynamicsPageState extends State<DynamicsPage>
       appBar: AppBar(
         elevation: 0,
         scrolledUnderElevation: 0,
-        title: SizedBox(
-          height: 34,
-          child: Stack(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Obx(() {
-                    if (_dynamicsController.mid.value != -1 &&
-                        _dynamicsController.upInfo.value.uname != null) {
-                      return SizedBox(
-                        height: 36,
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 300),
-                          transitionBuilder:
-                              (Widget child, Animation<double> animation) {
-                            return ScaleTransition(
-                                scale: animation, child: child);
-                          },
-                          child: Text(
-                              '${_dynamicsController.upInfo.value.uname!}的动态',
-                              key: ValueKey<String>(
-                                  _dynamicsController.upInfo.value.uname!),
-                              style: TextStyle(
-                                fontSize: Theme.of(context)
-                                    .textTheme
-                                    .labelLarge!
-                                    .fontSize,
-                              )),
-                        ),
-                      );
-                    } else {
-                      return const SizedBox();
-                    }
-                  }),
-                  Obx(
-                    () => _dynamicsController.userLogin.value
-                        ? Visibility(
-                            visible: _dynamicsController.mid.value == -1,
-                            child: Theme(
-                              data: ThemeData(
-                                splashColor:
-                                    Colors.transparent, // 点击时的水波纹颜色设置为透明
-                                highlightColor:
-                                    Colors.transparent, // 点击时的背景高亮颜色设置为透明
-                              ),
-                              child: CustomSlidingSegmentedControl<int>(
-                                initialValue:
-                                    _dynamicsController.initialValue.value,
-                                children: {
-                                  0: Text(
-                                    '全部',
-                                    style: TextStyle(
-                                        fontSize: Theme.of(context)
-                                            .textTheme
-                                            .labelMedium!
-                                            .fontSize),
-                                  ),
-                                  1: Text('投稿',
-                                      style: TextStyle(
-                                          fontSize: Theme.of(context)
-                                              .textTheme
-                                              .labelMedium!
-                                              .fontSize)),
-                                  2: Text('番剧',
-                                      style: TextStyle(
-                                          fontSize: Theme.of(context)
-                                              .textTheme
-                                              .labelMedium!
-                                              .fontSize)),
-                                  3: Text('专栏',
-                                      style: TextStyle(
-                                          fontSize: Theme.of(context)
-                                              .textTheme
-                                              .labelMedium!
-                                              .fontSize)),
-                                },
-                                padding: 13.0,
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .surfaceContainerHighest
-                                      .withValues(alpha: 0.7),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                thumbDecoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.surface,
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                duration: const Duration(milliseconds: 300),
-                                curve: Curves.easeInOut,
-                                onValueChanged: (v) {
+        centerTitle: true,
+        title: Obx(() => Text(
+            _dynamicsController.mid.value != -1
+                ? '${_dynamicsController.upInfo.value.uname ?? ""}的动态'
+                : '关注',
+            style: const TextStyle(fontWeight: FontWeight.w600))),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(48),
+          child: Obx(() => Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                child: Row(children: [
+                  for (final entry
+                      in {0: '全部', 1: '视频', 2: '番剧', 3: '专栏'}.entries)
+                    Expanded(
+                        child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: TextButton(
+                                style: TextButton.styleFrom(
+                                    backgroundColor: Theme.of(context)
+                                        .colorScheme
+                                        .surfaceContainerLow,
+                                    foregroundColor: _dynamicsController
+                                                .initialValue.value ==
+                                            entry.key
+                                        ? Theme.of(context).colorScheme.primary
+                                        : Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(4))),
+                                onPressed: () {
                                   feedBack();
-                                  _dynamicsController.onSelectType(v);
+                                  _dynamicsController.onSelectType(entry.key);
                                 },
-                              ),
-                            ),
-                          )
-                        : Text('动态',
-                            style: Theme.of(context).textTheme.titleMedium),
-                  )
-                ],
-              ),
-            ],
-          ),
+                                child: Text(entry.value)))),
+                ]),
+              )),
         ),
       ),
       body: RefreshIndicator(
