@@ -42,8 +42,9 @@ class LiveHttp {
         final response = await Request().get(Api.liveList,
             data: {'page': pn ?? 1, 'page_size': ps ?? 30, 'platform': 'web'});
         final result = parseLiveList(response.data);
-        if (result['status'] == true && (result['data'] as List).isNotEmpty)
+        if (result['status'] == true && (result['data'] as List).isNotEmpty) {
           return result;
+        }
       } catch (_) {
         // 推荐失败继续请求公开列表；兜底失败必须反馈到页面。
       }
