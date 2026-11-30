@@ -72,4 +72,53 @@ void main() {
     }
     expect(depth, 8);
   });
+  testWidgets('空 desc 不遮住引用 OPUS，数字 rid 与坏节点不丢弃图片', (tester) async {
+    final item = DynamicItemModel.fromJson({
+      'type': 'DYNAMIC_TYPE_FORWARD',
+      'modules': {},
+      'orig': {
+        'type': 'DYNAMIC_TYPE_WORD',
+        'modules': {
+          'module_dynamic': {
+            'desc': {'text': '', 'rich_text_nodes': []},
+            'major': {
+              'type': 'MAJOR_TYPE_OPUS',
+              'opus': {
+                'summary': {
+                  'text': '引用正文',
+                  'rich_text_nodes': [
+                    {
+                      'type': 'RICH_TEXT_NODE_TYPE_TEXT',
+                      'text': '引用正文',
+                      'rid': 123
+                    },
+                    {
+                      'type': 'RICH_TEXT_NODE_TYPE_EMOJI',
+                      'text': '[表情]',
+                      'emoji': 'invalid'
+                    },
+                    {'type': 'NEW_NODE_TYPE', 'text': '新类型文字'},
+                  ],
+                },
+                'pics': [
+                  {'url': '', 'width': 100, 'height': 100}
+                ],
+              },
+            },
+          },
+        },
+      },
+    });
+    final opus = item.orig!.modules!.moduleDynamic!.major!.opus!;
+    expect(opus.pics, hasLength(1));
+    expect(opus.summary!.richTextNodes!.first.rid, '123');
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+      body: DynamicPanel(item: item, showActions: false),
+    )));
+    expect(find.textContaining('引用正文', findRichText: true), findsOneWidget);
+    expect(find.textContaining('[表情]', findRichText: true), findsOneWidget);
+    expect(find.textContaining('新类型文字', findRichText: true), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

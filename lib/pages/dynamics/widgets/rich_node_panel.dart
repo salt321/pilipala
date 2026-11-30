@@ -6,19 +6,24 @@ import 'package:pilipala/http/search.dart';
 
 // 富文本
 InlineSpan richNode(item, context) {
-  final spacer = _VerticalSpaceSpan(0.0);
+  final data = item.modules?.moduleDynamic;
+  final opus = data?.major?.opus;
+  final fallbackText = [opus?.title, data?.desc?.text, opus?.summary?.text]
+      .whereType<String>()
+      .where((text) => text.isNotEmpty)
+      .toSet()
+      .join('\n');
   try {
     TextStyle authorStyle =
         TextStyle(color: Theme.of(context).colorScheme.primary);
     List<InlineSpan> spanChilds = [];
 
     dynamic richTextNodes;
-    if (item.modules.moduleDynamic.desc != null) {
+    if (data?.desc?.richTextNodes?.isNotEmpty == true) {
       richTextNodes = item.modules.moduleDynamic.desc.richTextNodes;
-    } else if (item.modules.moduleDynamic.major != null) {
+    } else if (opus != null) {
       // 动态页面 richTextNodes 层级可能与主页动态层级不同
-      richTextNodes =
-          item.modules.moduleDynamic.major.opus.summary.richTextNodes;
+      richTextNodes = opus.summary?.richTextNodes;
       if (item.modules.moduleDynamic.major.opus.title != null) {
         spanChilds.add(
           TextSpan(
@@ -32,9 +37,11 @@ InlineSpan richNode(item, context) {
       }
     }
     if (richTextNodes == null || richTextNodes.isEmpty) {
-      return spacer;
+      return TextSpan(text: fallbackText);
     } else {
       for (var i in richTextNodes) {
+        final before = spanChilds.length;
+
         /// fix 渲染专栏时内容会重复
         // if (item.modules.moduleDynamic.major.opus.title == null &&
         //     i.type == 'RICH_TEXT_NODE_TYPE_TEXT') {
@@ -141,7 +148,7 @@ InlineSpan richNode(item, context) {
           );
         }
         // 表情
-        if (i.type == 'RICH_TEXT_NODE_TYPE_EMOJI') {
+        if (i.type == 'RICH_TEXT_NODE_TYPE_EMOJI' && i.emoji != null) {
           spanChilds.add(
             WidgetSpan(
               child: NetworkImgLayer(
@@ -236,6 +243,10 @@ InlineSpan richNode(item, context) {
               ),
             ),
           );
+        }
+        // 新类型至少保留文本，不能默默渲染成空白。
+        if (spanChilds.length == before) {
+          spanChilds.add(TextSpan(text: i.text ?? i.origText ?? ''));
         }
       }
       // if (contentType == 'major' &&
@@ -355,12 +366,8 @@ InlineSpan richNode(item, context) {
       );
     }
   } catch (err) {
-    print('❌rich_node_panel err: $err');
-    return spacer;
+    debugPrint('Dynamic rich text render failed: ${err.runtimeType}');
+    return TextSpan(
+        text: fallbackText.isEmpty ? '动态正文暂无法显示，请打开详情重试' : fallbackText);
   }
-}
-
-class _VerticalSpaceSpan extends WidgetSpan {
-  _VerticalSpaceSpan(double height)
-      : super(child: SizedBox(height: height, width: double.infinity));
 }

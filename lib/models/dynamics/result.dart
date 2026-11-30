@@ -1,4 +1,29 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
+
+List<RichTextNodeItem> _parseRichTextNodes(dynamic raw) {
+  if (raw is! List) return [];
+  final nodes = <RichTextNodeItem>[];
+  for (final entry in raw) {
+    if (entry is! Map) {
+      debugPrint('Dynamic rich text: invalid node type');
+      continue;
+    }
+    try {
+      nodes.add(RichTextNodeItem.fromJson(Map<String, dynamic>.from(entry)));
+    } catch (error) {
+      // 一个坏节点不能丢掉整个 OPUS 的文字和图片。
+      debugPrint('Dynamic rich text: ${error.runtimeType}');
+      nodes.add(RichTextNodeItem(
+        type: 'RICH_TEXT_NODE_TYPE_TEXT',
+        text: entry['text']?.toString() ?? entry['orig_text']?.toString() ?? '',
+        origText:
+            entry['text']?.toString() ?? entry['orig_text']?.toString() ?? '',
+      ));
+    }
+  }
+  return nodes;
+}
 
 int? _intValue(dynamic value) {
   if (value is num) return value.toInt();
@@ -124,7 +149,8 @@ class ItemOrigModel {
     visible = json['visible'];
     // 限制不可信引用链深度；被截断的转发由界面显示原文不可用提示。
     if (depth < 7 && json['orig'] is Map) {
-      orig = ItemOrigModel.fromJson(Map<String, dynamic>.from(json['orig']), depth: depth + 1);
+      orig = ItemOrigModel.fromJson(Map<String, dynamic>.from(json['orig']),
+          depth: depth + 1);
     }
   }
 }
@@ -493,12 +519,8 @@ class DynamicDescModel {
   String? text;
 
   DynamicDescModel.fromJson(Map<String, dynamic> json) {
-    richTextNodes = json['rich_text_nodes'] != null
-        ? json['rich_text_nodes']
-            .map<RichTextNodeItem>((e) => RichTextNodeItem.fromJson(e))
-            .toList()
-        : [];
-    text = json['text'];
+    richTextNodes = _parseRichTextNodes(json['rich_text_nodes']);
+    text = json['text']?.toString() ?? '';
   }
 }
 
@@ -690,15 +712,7 @@ class SummaryModel {
   String? text;
 
   SummaryModel.fromJson(Map<String, dynamic> json) {
-    final rawNodes = json['rich_text_nodes'];
-    richTextNodes = rawNodes is List
-        ? rawNodes
-            .whereType<Map>()
-            .map((e) => RichTextNodeItem.fromJson(
-                  Map<String, dynamic>.from(e),
-                ))
-            .toList()
-        : <RichTextNodeItem>[];
+    richTextNodes = _parseRichTextNodes(json['rich_text_nodes']);
     text = json['text']?.toString() ?? '';
   }
 }
@@ -719,10 +733,10 @@ class RichTextNodeItem {
 
   RichTextNodeItem.fromJson(Map<String, dynamic> json) {
     emoji = json['emoji'] != null ? Emoji.fromJson(json['emoji']) : null;
-    origText = json['orig_text'];
-    text = json['text'];
-    type = json['type'];
-    rid = json['rid'];
+    origText = json['orig_text']?.toString() ?? json['text']?.toString() ?? '';
+    text = json['text']?.toString() ?? origText;
+    type = json['type']?.toString();
+    rid = json['rid']?.toString();
   }
 }
 
