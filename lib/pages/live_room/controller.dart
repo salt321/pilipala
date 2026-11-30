@@ -16,13 +16,12 @@ import 'package:pilipala/plugin/pl_socket/index.dart';
 import 'package:pilipala/utils/live.dart';
 import '../../models/live/room_info_h5.dart';
 import '../../utils/storage.dart';
-import '../../utils/video_utils.dart';
 
 class LiveRoomController extends GetxController {
   String cover = '';
   late int roomId;
   dynamic liveItem;
-  late String heroTag;
+  String heroTag = '';
   double volume = 0.0;
   // 静音状态
   RxBool volumeOff = false.obs;
@@ -31,7 +30,7 @@ class LiveRoomController extends GetxController {
   late bool enableCDN;
   late int currentQn;
   int? tempCurrentQn;
-  late List<Map<String, dynamic>> acceptQnList;
+  List<Map<String, dynamic>> acceptQnList = [];
   RxString currentQnDesc = ''.obs;
   Box userInfoCache = GStrorage.userInfo;
   int userId = 0;
@@ -47,7 +46,7 @@ class LiveRoomController extends GetxController {
   RxMap<String, String> joinRoomTip = {'userName': '', 'message': ''}.obs;
   // 直播间弹幕开关 默认打开
   RxBool danmakuSwitch = true.obs;
-  late String buvid;
+  String buvid = '';
   RxBool isPortrait = false.obs;
 
   @override
@@ -64,9 +63,8 @@ class LiveRoomController extends GetxController {
             ? liveItem.pic
             : (liveItem.cover != null && liveItem.cover != '')
                 ? liveItem.cover
-                : null;
+                : '';
       }
-      Request.getBuvid().then((value) => buvid = value);
     }
     // CDN优化
     enableCDN = setting.get(SettingBoxKey.enableCDN, defaultValue: true);
@@ -74,10 +72,49 @@ class LiveRoomController extends GetxController {
     if (userInfo != null && userInfo.mid != null) {
       userId = userInfo.mid;
     }
-    liveDanmakuInfo().then((value) => initSocket());
+    _initDanmaku();
     danmakuSwitch.listen((p0) {
       plPlayerController.isOpenDanmu.value = p0;
     });
+  }
+
+  Future<void> _initDanmaku() async {
+    try {
+      buvid = await Request.getBuvid();
+      if (isClosed) return;
+      final result = await liveDanmakuInfo();
+      if (isClosed) return;
+      if (result?['status'] == true) {
+        await initSocket();
+      } else {
+        SmartDialog.showToast('弹幕暂不可用，不影响直播播放');
+      }
+    } catch (_) {
+      if (!isClosed) SmartDialog.showToast('弹幕连接失败，不影响直播播放');
+    }
+  }
+
+  static CodecItem? selectPlayableCodec(RoomInfoModel info) {
+    CodecItem? fallback;
+    for (final stream in info.playurlInfo?.playurl?.stream ?? <Streams>[]) {
+      for (final format in stream.format ?? <FormatItem>[]) {
+        for (final codec in format.codec ?? <CodecItem>[]) {
+          if (codec.baseUrl?.isNotEmpty != true ||
+              codec.urlInfo?.isNotEmpty != true) continue;
+          if (codec.urlInfo!.first.host?.isNotEmpty != true) continue;
+          fallback ??= codec;
+          if (codec.codecName == 'avc') return codec;
+        }
+      }
+    }
+    return fallback;
+  }
+
+  static String qualityDescription(int qn) {
+    for (final quality in LiveQuality.values) {
+      if (quality.code == qn) return quality.description;
+    }
+    return '清晰度 $qn';
   }
 
   playerInit(source) async {
@@ -101,36 +138,34 @@ class LiveRoomController extends GetxController {
   }
 
   Future queryLiveInfo() async {
-    var res = await LiveHttp.liveRoomInfo(roomId: roomId, qn: currentQn);
-    if (res['status']) {
-      isPortrait.value = res['data'].isPortrait;
-      List<CodecItem> codec =
-          res['data'].playurlInfo.playurl.stream.first.format.first.codec;
-      CodecItem item = codec.first;
-      // 以服务端返回的码率为准
-      currentQn = item.currentQn!;
-      if (tempCurrentQn != null && tempCurrentQn == currentQn) {
-        SmartDialog.showToast('画质切换失败，请检查登录状态');
+    try {
+      final res = await LiveHttp.liveRoomInfo(roomId: roomId, qn: currentQn);
+      if (isClosed) return {'status': false, 'msg': '直播间已关闭'};
+      if (res['status'] != true) return res;
+      final info = res['data'] as RoomInfoModel;
+      if (info.liveStatus != 1) return {'status': false, 'msg': '主播暂未开播'};
+      isPortrait.value = info.isPortrait ?? false;
+      final item = selectPlayableCodec(info);
+      if (item == null) return {'status': false, 'msg': '接口未提供可用直播地址，请重试'};
+      currentQn = item.currentQn ?? currentQn;
+      acceptQnList = (item.acceptQn ?? <int>[currentQn])
+          .map((qn) =>
+              <String, dynamic>{'code': qn, 'desc': qualityDescription(qn)})
+          .toList();
+      currentQnDesc.value = qualityDescription(currentQn);
+      // 直播使用服务器签名地址，不做点播 CDN 替换。
+      final address = item.urlInfo!.first;
+      final url = '${address.host}${item.baseUrl}${address.extra ?? ""}';
+      final uri = Uri.tryParse(url);
+      if (uri == null ||
+          !['http', 'https'].contains(uri.scheme) ||
+          uri.host.isEmpty) {
+        return {'status': false, 'msg': '直播地址格式异常，请重试'};
       }
-      List acceptQn = item.acceptQn!;
-      acceptQnList = acceptQn.map((e) {
-        return {
-          'code': e,
-          'desc': LiveQuality.values
-              .firstWhere((element) => element.code == e)
-              .description,
-        };
-      }).toList();
-      currentQnDesc.value = LiveQuality.values
-          .firstWhere((element) => element.code == currentQn)
-          .description;
-      String videoUrl = enableCDN
-          ? VideoUtils.getCdnUrl(item)
-          : (item.urlInfo?.first.host)! +
-              item.baseUrl! +
-              item.urlInfo!.first.extra!;
-      await playerInit(videoUrl);
+      await playerInit(url);
       return res;
+    } catch (_) {
+      return {'status': false, 'msg': '直播地址解析或播放器初始化失败，请重试'};
     }
   }
 
@@ -160,9 +195,7 @@ class LiveRoomController extends GetxController {
       return;
     }
     currentQn = qn;
-    currentQnDesc.value = LiveQuality.values
-        .firstWhere((element) => element.code == currentQn)
-        .description;
+    currentQnDesc.value = qualityDescription(currentQn);
     await queryLiveInfo();
   }
 
@@ -178,7 +211,7 @@ class LiveRoomController extends GetxController {
   }
 
   // 建立socket
-  void initSocket() async {
+  Future<void> initSocket() async {
     final wsUrl = danmuHostList.isNotEmpty
         ? danmuHostList.first
         : "broadcastlv.chat.bilibili.com";
@@ -283,8 +316,12 @@ class LiveRoomController extends GetxController {
   }
 
   // 历史记录
-  void heartBeat() {
-    LiveHttp.liveRoomEntry(roomId: roomId);
+  Future<void> heartBeat() async {
+    try {
+      await LiveHttp.liveRoomEntry(roomId: roomId);
+    } catch (_) {
+      if (!isClosed) SmartDialog.showToast('直播历史同步失败，不影响播放');
+    }
   }
 
   String encodeToBase64(String input) {

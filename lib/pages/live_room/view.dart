@@ -138,7 +138,29 @@ class _LiveRoomPageState extends State<LiveRoomPage>
             ),
           );
         } else {
-          return const SizedBox();
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final result = snapshot.data;
+          return Center(
+              child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(
+                  result is Map
+                      ? result['msg']?.toString() ?? '直播加载失败'
+                      : '直播加载失败，请重试',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white)),
+              const SizedBox(height: 12),
+              FilledButton(
+                  onPressed: () => setState(() {
+                        _futureBuilderFuture =
+                            _liveRoomController.queryLiveInfo();
+                      }),
+                  child: const Text('重试')),
+            ]),
+          ));
         }
       },
     );

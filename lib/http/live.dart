@@ -69,9 +69,9 @@ class LiveHttp {
   static Future liveRoomInfo({roomId, qn}) async {
     var res = await Request().get(Api.liveRoomInfo, data: {
       'room_id': roomId,
-      'protocol': '0, 1',
-      'format': '0, 1, 2',
-      'codec': '0, 1',
+      'protocol': '0,1',
+      'format': '0,1,2',
+      'codec': '0,1',
       'qn': qn,
       'platform': 'web',
       'ptype': 8,
