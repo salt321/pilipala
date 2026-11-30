@@ -96,7 +96,7 @@ class DynamicPanel extends StatelessWidget {
       item.idStr?.isNotEmpty == true && item.modules?.moduleStat != null;
 
   void _openDetail() {
-    if (source == 'member') {
+    if (nested || source == 'member') {
       Get.toNamed(
         '/dynamicDetail',
         arguments: {'item': item, 'floor': 1},
@@ -109,7 +109,10 @@ class DynamicPanel extends StatelessWidget {
   Widget _attachment(BuildContext context) {
     if (item.type == 'DYNAMIC_TYPE_FORWARD') {
       final original = item.orig;
-      if (original == null) return const SizedBox.shrink();
+      if (original == null) {
+        return const Padding(
+            padding: EdgeInsets.all(12), child: Text('原动态暂不可用或引用层级过深，请打开详情查看'));
+      }
       return Padding(
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
         child: DynamicPanel(
@@ -119,9 +122,10 @@ class DynamicPanel extends StatelessWidget {
             modules: original.modules,
             type: original.type,
             visible: original.visible,
+            orig: original.orig,
           ),
           source: source,
-          openDetailOnTap: false,
+          openDetailOnTap: original.isStr?.isNotEmpty == true,
           showActions: false,
           nested: true,
         ),
@@ -132,8 +136,9 @@ class DynamicPanel extends StatelessWidget {
       // 附件统一交给原有渲染器；模型层负责兼容新版接口字段。
       return forWard(item, context, null, source);
     } catch (error) {
-      debugPrint('DynamicPanel attachment skipped: $error');
-      return const SizedBox.shrink();
+      debugPrint('DynamicPanel attachment failed: ${error.runtimeType}');
+      return const Padding(
+          padding: EdgeInsets.all(12), child: Text('动态附件暂无法显示，请打开详情重试'));
     }
   }
 }

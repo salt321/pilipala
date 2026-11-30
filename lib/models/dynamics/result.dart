@@ -103,6 +103,7 @@ class ItemOrigModel {
     this.modules,
     this.type,
     this.visible,
+    this.orig,
   });
 
   Map? basic;
@@ -110,14 +111,21 @@ class ItemOrigModel {
   ItemModulesModel? modules;
   String? type;
   bool? visible;
+  ItemOrigModel? orig;
 
-  ItemOrigModel.fromJson(Map<String, dynamic> json) {
+  ItemOrigModel.fromJson(Map<String, dynamic> json, {int depth = 0}) {
     basic = json['basic'];
     // 接口字段为 id_str；兼容早期错误拼写 is_str。
     isStr = json['id_str']?.toString() ?? json['is_str']?.toString();
-    modules = ItemModulesModel.fromJson(json['modules']);
+    modules = json['modules'] is Map
+        ? ItemModulesModel.fromJson(Map<String, dynamic>.from(json['modules']))
+        : null;
     type = json['type'];
     visible = json['visible'];
+    // 限制不可信引用链深度；被截断的转发由界面显示原文不可用提示。
+    if (depth < 7 && json['orig'] is Map) {
+      orig = ItemOrigModel.fromJson(Map<String, dynamic>.from(json['orig']), depth: depth + 1);
+    }
   }
 }
 
