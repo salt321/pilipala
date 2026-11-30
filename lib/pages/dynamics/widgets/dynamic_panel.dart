@@ -39,44 +39,46 @@ class DynamicPanel extends StatelessWidget {
   Widget _buildVisible(BuildContext context) {
     final hasContent = item.modules?.moduleDynamic != null;
     _ensureStats();
-    return Container(
+    return Padding(
       padding: source == 'detail'
           ? const EdgeInsets.only(bottom: 12)
           : EdgeInsets.zero,
-      decoration: nested
-          ? null
-          : BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  width: 8,
-                  color: Theme.of(context).colorScheme.surfaceContainerLow,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Material(
+          elevation: 0,
+          color: nested
+              ? Theme.of(context).colorScheme.surfaceContainerHighest
+              : Theme.of(context).colorScheme.surface,
+          clipBehavior: Clip.hardEdge,
+          child: InkWell(
+            onTap: openDetailOnTap ? _openDetail : null,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                  child: AuthorPanel(item: item),
                 ),
-              ),
+                if (hasContent) Content(item: item, source: source),
+                _attachment(context),
+                const SizedBox(height: 2),
+                if (_showActions && _hasCompleteStats) ActionPanel(item: item),
+              ],
             ),
-      child: Material(
-        elevation: 0,
-        color: nested
-            ? Theme.of(context).colorScheme.surfaceContainerHighest
-            : Theme.of(context).colorScheme.surface,
-        clipBehavior: Clip.hardEdge,
-        child: InkWell(
-          onTap: openDetailOnTap ? _openDetail : null,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-                child: AuthorPanel(item: item),
-              ),
-              if (hasContent) Content(item: item, source: source),
-              _attachment(context),
-              const SizedBox(height: 2),
-              if (_showActions && _hasCompleteStats) ActionPanel(item: item),
-            ],
           ),
         ),
-      ),
+        // 列表分隔独立于卡片主题色，避免动态取色使两者融在一起。
+        if (!nested && source != 'detail')
+          SizedBox(
+            key: const ValueKey('dynamic-card-gap'),
+            height: 10,
+            child: ColoredBox(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? const Color(0xFF121212)
+                    : const Color(0xFFF1F2F3)),
+          ),
+      ]),
     );
   }
 
