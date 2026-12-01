@@ -62,6 +62,12 @@ class DynamicsController extends GetxController {
   RxBool isLoadingDynamic = false.obs;
   Box setting = GStrorage.setting;
 
+  bool get hasReusableFeed =>
+      userLogin.value &&
+      userInfo?.mid != null &&
+      userInfo.mid == userInfoCache.get('userInfoCache')?.mid &&
+      dynamicsList.isNotEmpty;
+
   @override
   void onInit() {
     userInfo = userInfoCache.get('userInfoCache');

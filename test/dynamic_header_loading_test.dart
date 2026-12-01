@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:pilipala/models/dynamics/up.dart';
+import 'package:pilipala/models/dynamics/result.dart';
 import 'package:pilipala/models/follow/result.dart';
 import 'package:pilipala/models/live/follow.dart';
 import 'package:pilipala/models/user/info.dart';
@@ -28,6 +29,19 @@ void main() {
   tearDownAll(() async {
     await Hive.close();
     await directory.delete(recursive: true);
+  });
+
+  test('已有动态仅同账号可复用，检查不重置筛选及内容', () async {
+    controller.userInfo = GStrorage.userInfo.get('userInfoCache');
+    controller.initialValue.value = 1;
+    controller.dynamicsList.add(DynamicItemModel(idStr: 'cached'));
+    expect(controller.hasReusableFeed, true);
+    expect(controller.initialValue.value, 1);
+    expect(controller.dynamicsList.single.idStr, 'cached');
+    await GStrorage.userInfo.put('userInfoCache', UserInfoData(mid: 2));
+    expect(controller.hasReusableFeed, false);
+    controller.userLogin.value = false;
+    expect(controller.hasReusableFeed, false);
   });
 
   test('portal失败不能阻止最常访问与直播加载', () async {
