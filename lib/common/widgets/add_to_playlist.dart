@@ -9,18 +9,82 @@ Future<void> addVideoToPlaylist(
   try {
     final lists = await service.listPlaylists();
     if (!context.mounted) return;
-    final selected = await showDialog<String>(
+    var query = '';
+    final selected = await showModalBottomSheet<String>(
         context: context,
-        builder: (context) =>
-            SimpleDialog(title: const Text('加入播放列表'), children: [
-              SimpleDialogOption(
-                  onPressed: () => Navigator.pop(context, ''),
-                  child: const Text('新建播放列表')),
-              for (final list in lists)
-                SimpleDialogOption(
-                    onPressed: () => Navigator.pop(context, list.id),
-                    child: Text(list.name)),
-            ]));
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (context) => StatefulBuilder(builder: (context, setState) {
+              final visible = lists
+                  .where((list) =>
+                      list.name.toLowerCase().contains(query.toLowerCase()))
+                  .toList();
+              return SafeArea(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                      bottom: MediaQuery.viewInsetsOf(context).bottom),
+                  child: SizedBox(
+                    height: MediaQuery.sizeOf(context).height * .6,
+                    child: Column(children: [
+                      ListTile(
+                        title: const Text('加入播放列表'),
+                        subtitle: Text(video.title,
+                            maxLines: 2, overflow: TextOverflow.ellipsis),
+                        trailing: IconButton(
+                            tooltip: '关闭',
+                            icon: const Icon(Icons.close),
+                            onPressed: () => Navigator.pop(context)),
+                      ),
+                      Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: TextField(
+                            decoration: const InputDecoration(
+                                hintText: '搜索播放列表',
+                                prefixIcon: Icon(Icons.search),
+                                border: OutlineInputBorder()),
+                            onChanged: (value) =>
+                                setState(() => query = value.trim()),
+                          )),
+                      ListTile(
+                          leading: const Icon(Icons.playlist_add),
+                          title: const Text('新建播放列表'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => Navigator.pop(context, '')),
+                      const Divider(height: 1),
+                      Expanded(
+                          child: visible.isEmpty
+                              ? Center(
+                                  child: Text(lists.isEmpty
+                                      ? '还没有播放列表，点击上方新建'
+                                      : '没有匹配的播放列表'))
+                              : ListView.builder(
+                                  itemCount: visible.length,
+                                  itemBuilder: (context, index) {
+                                    final list = visible[index];
+                                    final added =
+                                        list.cacheKeys.contains(video.key);
+                                    return ListTile(
+                                      leading: const Icon(Icons.queue_music),
+                                      title: Text(list.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis),
+                                      subtitle:
+                                          Text('${list.cacheKeys.length} 个视频'),
+                                      trailing: added
+                                          ? const Text('已加入')
+                                          : const Icon(Icons.add),
+                                      enabled: !added,
+                                      onTap: added
+                                          ? null
+                                          : () =>
+                                              Navigator.pop(context, list.id),
+                                    );
+                                  })),
+                    ]),
+                  ),
+                ),
+              );
+            }));
     if (selected == null || !context.mounted) return;
     var id = selected;
     if (id.isEmpty) {
@@ -41,9 +105,9 @@ Future<void> addVideoToPlaylist(
                           child: const Text('取消')),
                       FilledButton(
                           onPressed: () {
-                          if (input.text.trim().isNotEmpty) {
+                            if (input.text.trim().isNotEmpty) {
                               Navigator.pop(context, input.text.trim());
-                          }
+                            }
                           },
                           child: const Text('创建'))
                     ]));
