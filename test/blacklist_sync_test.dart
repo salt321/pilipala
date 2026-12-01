@@ -82,4 +82,17 @@ void main() {
     await BlackHttp.recordRelation(account, 99, false);
     expect(BlackHttp.isBlocked(99), false);
   });
+  test('切换账号再切回仍丢弃旧黑名单同步响应', () async {
+    final original = account;
+    await BlackHttp.recordRelation(original, 90, true);
+    final pending = Completer<Map<String, dynamic>>();
+    final work =
+        BlackHttp.ensureSynced(force: true, pageLoader: (_) => pending.future);
+    await GStrorage.userInfo
+        .put('userInfoCache', UserInfoData(mid: original + 1000));
+    await GStrorage.userInfo.put('userInfoCache', UserInfoData(mid: original));
+    pending.complete(page([91], 1));
+    expect(await work, false);
+    expect(BlackHttp.serverIds, {90});
+  });
 }

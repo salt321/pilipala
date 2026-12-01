@@ -91,12 +91,19 @@ class BlackHttp {
       int id, Future<Map<String, dynamic>> Function(int)? pageLoader) async {
     final version = _versions[id] ?? 0;
     final collected = <int>{};
+    var invalidated = false;
+    final subscription =
+        GStrorage.userInfo.watch(key: 'userInfoCache').listen((event) {
+      if (event.value?.mid != id) invalidated = true;
+    });
     try {
       for (var page = 1; page <= 1000; page++) {
         final result = pageLoader == null
             ? await blackList(pn: page, ps: 50)
             : await pageLoader(page);
-        if (account != id || result['status'] != true) return false;
+        if (invalidated || account != id || result['status'] != true) {
+          return false;
+        }
         final data = result['data'] as BlackListDataModel;
         final items = data.list ?? [];
         final before = collected.length;
@@ -104,7 +111,9 @@ class BlackHttp {
         if (collected.length >= (data.total ?? 0)) {
           if ((_versions[id] ?? 0) != version) return false;
           await GStrorage.setting.put('blacklist.v2.$id', collected.toList());
-          if (account != id || (_versions[id] ?? 0) != version) return false;
+          if (invalidated || account != id || (_versions[id] ?? 0) != version) {
+            return false;
+          }
           _cache[id] = collected;
           _synced[id] = DateTime.now();
           revision.value++;
@@ -115,6 +124,8 @@ class BlackHttp {
     } catch (_) {
       // Caller reports failure; a partial page set is never published.
       return false;
+    } finally {
+      await subscription.cancel();
     }
     return false;
   }

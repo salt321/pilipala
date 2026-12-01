@@ -5,6 +5,7 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:pilipala/http/user.dart';
+import 'package:pilipala/http/black.dart';
 import 'package:pilipala/models/common/theme_type.dart';
 import 'package:pilipala/models/user/info.dart';
 import 'package:pilipala/models/user/stat.dart';
@@ -60,6 +61,7 @@ class MineController extends GetxController {
     userStat.value = UserStat();
     userLogin.value = id != null && id > 0;
     refreshError.value = '';
+    BlackHttp.revision.value++;
     sessionRevision.value++;
     return true;
   }
@@ -177,6 +179,7 @@ class MineController extends GetxController {
     refreshError.value = '';
     sessionRevision.value++;
     await userInfoCache.delete('userInfoCache');
+    BlackHttp.revision.value++;
   }
 
   onChangeTheme() {
