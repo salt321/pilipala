@@ -11,6 +11,7 @@ import 'package:pilipala/models/user/info.dart';
 import 'package:pilipala/pages/history/view.dart';
 import 'package:pilipala/pages/later/view.dart';
 import 'package:pilipala/utils/storage.dart';
+import 'package:pilipala/utils/list_removal.dart';
 import 'package:pilipala/utils/global_data_cache.dart';
 
 void main() {
@@ -61,6 +62,7 @@ void main() {
             30,
             (i) => <String, dynamic>{
                   'aid': i + 1,
+                  'kid': i + 1,
                   'cid': i + 1,
                   'bvid': 'BV1xx411c7mD',
                   'title': 'item $i',
@@ -118,6 +120,24 @@ void main() {
       expect(identical(first, second), false);
       expect(second.offset, 0);
       expect(requests, 2);
+      final target = history ? RemovalTarget.history : RemovalTarget.watchLater;
+      final key = history ? 'archive_30' : '30';
+      ListRemovalBus.publish(ListRemoval(2, target, key: key));
+      await tester.pumpAndSettle();
+      expect(
+          tester
+              .widget<SliverList>(find.byType(SliverList))
+              .delegate
+              .estimatedChildCount,
+          30);
+      ListRemovalBus.publish(ListRemoval(1, target, key: key));
+      await tester.pumpAndSettle();
+      expect(
+          tester
+              .widget<SliverList>(find.byType(SliverList))
+              .delegate
+              .estimatedChildCount,
+          29);
       Get.back();
       await tester.pumpAndSettle();
       expect(
@@ -126,6 +146,12 @@ void main() {
               .controller,
           same(first));
       expect(first.offset, offset);
+      expect(
+          tester
+              .widget<SliverList>(find.byType(SliverList))
+              .delegate
+              .estimatedChildCount,
+          29);
       expect(requests, 2);
       expect(find.textContaining('item '), findsWidgets);
       expect(tester.takeException(), isNull);

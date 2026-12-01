@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../utils/list_removal.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
@@ -15,11 +17,40 @@ class LaterController extends GetxController {
   RxBool isLoading = false.obs;
   Box userInfoCache = GStrorage.userInfo;
   UserInfoData? userInfo;
+  StreamSubscription<ListRemoval>? _removals;
+  int _revision = 0;
 
   @override
   void onInit() {
     super.onInit();
     userInfo = userInfoCache.get('userInfoCache');
+    _removals = ListRemovalBus.events.listen(_applyRemoval);
+  }
+
+  void _applyRemoval(ListRemoval event) {
+    if (isClosed ||
+        event.account != userInfo?.mid ||
+        event.target != RemovalTarget.watchLater) {
+      return;
+    }
+    _revision++;
+    if (event.clear) {
+      laterList.clear();
+    } else if (event.key != null) {
+      laterList.removeWhere((item) => item.aid.toString() == event.key);
+    } else {
+      // “移除已看”没有返回删除 ID，保持旧内容直到服务器返回完整新列表。
+      _reloadAfterRemoval();
+      return;
+    }
+    count = laterList.length;
+  }
+
+  Future<void> _reloadAfterRemoval() async {
+    final result = await queryLaterList();
+    if (!isClosed && result['status'] != true) {
+      SmartDialog.showToast('删除已成功，列表同步失败，请重新进入后重试');
+    }
   }
 
   Future queryLaterList() async {
@@ -27,9 +58,11 @@ class LaterController extends GetxController {
       return {'status': false, 'msg': '账号未登录', 'code': -101};
     }
     isLoading.value = true;
+    final revision = _revision;
     try {
       var res = await UserHttp.seeYouLater();
       if (isClosed ||
+          revision != _revision ||
           userInfo?.mid != userInfoCache.get('userInfoCache')?.mid) {
         return res;
       }
@@ -47,6 +80,7 @@ class LaterController extends GetxController {
 
   @override
   void onClose() {
+    _removals?.cancel();
     scrollController.dispose();
     super.onClose();
   }
@@ -71,14 +105,6 @@ class LaterController extends GetxController {
             TextButton(
               onPressed: () async {
                 var res = await UserHttp.toViewDel(aid: aid);
-                if (res['status']) {
-                  if (aid != null) {
-                    laterList.removeWhere((e) => e.aid == aid);
-                  } else {
-                    laterList.clear();
-                    queryLaterList();
-                  }
-                }
                 SmartDialog.dismiss();
                 SmartDialog.showToast(res['msg']);
               },
@@ -110,9 +136,6 @@ class LaterController extends GetxController {
             TextButton(
               onPressed: () async {
                 var res = await UserHttp.toViewClear();
-                if (res['status']) {
-                  laterList.clear();
-                }
                 SmartDialog.dismiss();
                 SmartDialog.showToast(res['msg']);
               },
