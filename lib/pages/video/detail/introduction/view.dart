@@ -19,6 +19,8 @@ import 'package:pilipala/models/video/play/quality.dart';
 import 'package:pilipala/pages/video/detail/introduction/controller.dart';
 import 'package:pilipala/pages/video/detail/widgets/ai_detail.dart';
 import 'package:pilipala/services/offline_cache_service.dart';
+import 'package:pilipala/models/playlist_video.dart';
+import 'package:pilipala/common/widgets/add_to_playlist.dart';
 import 'package:pilipala/utils/feed_back.dart';
 import 'package:pilipala/utils/global_data_cache.dart';
 import 'package:pilipala/utils/storage.dart';
@@ -502,6 +504,23 @@ class _VideoInfoState extends State<VideoInfo> with TickerProviderStateMixin {
           /// 点赞收藏转发
           Material(child: actionGrid(context, videoIntroController)),
           _buildOfflineCacheButton(context),
+          ListTile(
+            leading: const Icon(Icons.playlist_add),
+            title: const Text('加入播放列表'),
+            subtitle: const Text('保存当前分 P，无需先下载'),
+            onTap: () {
+              final detail = videoIntroController.videoDetail.value;
+              final metadata = _resolveOfflineCacheMetadata(detail);
+              addVideoToPlaylist(
+                  context,
+                  PlaylistVideo(
+                      bvid: videoDetailCtr.bvid,
+                      cid: videoDetailCtr.cid.value,
+                      title: metadata.title,
+                      durationSeconds: metadata.durationSeconds,
+                      ownerName: detail.owner?.name ?? ''));
+            },
+          ),
           // 合集 videoPart 简洁
           if (widget.videoDetail!.ugcSeason != null) ...[
             Obx(

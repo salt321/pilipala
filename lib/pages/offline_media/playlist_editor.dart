@@ -94,7 +94,9 @@ class _OfflinePlaylistEditorSheetState
         ? widget.availableItems
             .where((e) => !keys.contains(e.cacheKey))
             .toList()
-        : List<OfflineMediaItem>.of(_items);
+        : _items
+            .where((item) => action != 'delete' || item.videoPath.isNotEmpty)
+            .toList();
     final selected = await showDialog<List<OfflineMediaItem>>(
         context: context, builder: (_) => OfflineMediaSelector(items: choices));
     if (!mounted || selected == null) return;
@@ -106,7 +108,7 @@ class _OfflinePlaylistEditorSheetState
                       ? '删除 ${selected.length} 个缓存？'
                       : '删除 ${selected.length} 个列表项目？'),
                   content: Text(action == 'delete'
-                      ? '将停止当前播放并永久删除本地文件，同时清理所有列表中的对应引用。此操作无法撤销。'
+                      ? '将停止当前播放并永久删除本地文件。已保存在线视频信息的列表项目仍可联网播放；仅缓存引用会被移除。此操作无法撤销。'
                       : '将从当前列表删除所选项目并自动保存，本地缓存文件仍保留。'),
                   actions: [
                     TextButton(
