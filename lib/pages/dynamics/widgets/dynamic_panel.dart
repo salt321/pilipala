@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:pilipala/http/black.dart';
+import 'package:pilipala/http/dynamics.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/models/dynamics/result.dart';
 import 'package:pilipala/pages/dynamics/index.dart';
@@ -10,7 +11,7 @@ import 'content_panel.dart';
 import 'forward_panel.dart';
 
 /// 所有动态页面共用的渲染入口。
-class DynamicPanel extends StatelessWidget {
+class DynamicPanel extends StatefulWidget {
   const DynamicPanel({
     required this.item,
     this.source,
@@ -25,6 +26,18 @@ class DynamicPanel extends StatelessWidget {
   final bool openDetailOnTap;
   final bool? showActions;
   final bool nested;
+
+  @override
+  State<DynamicPanel> createState() => _DynamicPanelState();
+}
+
+class _DynamicPanelState extends State<DynamicPanel> {
+  bool _opening = false;
+  DynamicItemModel get item => widget.item;
+  String? get source => widget.source;
+  bool get nested => widget.nested;
+  bool get openDetailOnTap => widget.openDetailOnTap;
+  bool? get showActions => widget.showActions;
 
   bool get _showActions => showActions ?? source == null;
 
@@ -54,7 +67,7 @@ class DynamicPanel extends StatelessWidget {
               : Theme.of(context).colorScheme.surface,
           clipBehavior: Clip.hardEdge,
           child: InkWell(
-            onTap: openDetailOnTap ? _openDetail : null,
+            onTap: openDetailOnTap && !_opening ? _openDetail : null,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.start,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -64,6 +77,7 @@ class DynamicPanel extends StatelessWidget {
                   child: AuthorPanel(item: item),
                 ),
                 if (hasContent) Content(item: item, source: source),
+                if (_opening) const LinearProgressIndicator(),
                 _attachment(context),
                 const SizedBox(height: 2),
                 if (_showActions && _hasCompleteStats) ActionPanel(item: item),
@@ -95,8 +109,46 @@ class DynamicPanel extends StatelessWidget {
   bool get _hasCompleteStats =>
       item.idStr?.isNotEmpty == true && item.modules?.moduleStat != null;
 
-  void _openDetail() {
-    if (nested || source == 'member') {
+  Future<void> _openDetail() async {
+    if (_opening) return;
+    if (nested) {
+      final id = item.idStr;
+      final route = ModalRoute.of(context);
+      final account = BlackHttp.account;
+      setState(() => _opening = true);
+      try {
+        if (id == null || id.isEmpty) throw StateError('missing dynamic id');
+        final result = await DynamicsHttp.dynamicDetail(id: id);
+        if (!mounted ||
+            route?.isCurrent == false ||
+            account != BlackHttp.account) return;
+        final original = result['data'];
+        if (result['status'] != true ||
+            original is! DynamicItemModel ||
+            original.idStr != id) {
+          throw StateError('original dynamic unavailable');
+        }
+        // 原文详情不能复用转发卡片的简略 basic；评论使用接口返回的标识。
+        Get.toNamed(
+          '/dynamicDetail',
+          arguments: {'item': original, 'floor': 1},
+          preventDuplicates: false,
+        );
+      } catch (error) {
+        debugPrint('Original dynamic detail failed: ${error.runtimeType}');
+        if (mounted &&
+            route?.isCurrent != false &&
+            account == BlackHttp.account) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('原动态加载失败，可能已删除、无访问权限或网络异常，请点击原文重试'),
+          ));
+        }
+      } finally {
+        if (mounted) setState(() => _opening = false);
+      }
+      return;
+    }
+    if (source == 'member') {
       Get.toNamed(
         '/dynamicDetail',
         arguments: {'item': item, 'floor': 1},

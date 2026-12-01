@@ -1,7 +1,10 @@
 import 'dart:io';
+import 'package:dio/dio.dart';
+import 'package:get/get.dart' hide Response;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
+import 'package:pilipala/http/index.dart';
 import 'package:pilipala/models/dynamics/result.dart';
 import 'package:pilipala/pages/dynamics/widgets/dynamic_panel.dart';
 import 'package:pilipala/utils/storage.dart';
@@ -13,6 +16,7 @@ void main() {
     Hive.init(directory.path);
     GStrorage.setting = await Hive.openBox('settings');
     GStrorage.userInfo = await Hive.openBox('user');
+    GStrorage.localCache = await Hive.openBox('cache');
   });
   tearDownAll(() async {
     await Hive.close();
@@ -71,6 +75,68 @@ void main() {
       original = original.orig!;
     }
     expect(depth, 8);
+  });
+  testWidgets('引用点击按原文 ID 获取详情并允许同名详情路由', (tester) async {
+    Request();
+    Request.dio.interceptors.clear();
+    var requests = 0;
+    Request.dio.interceptors
+        .add(InterceptorsWrapper(onRequest: (options, handler) {
+      requests++;
+      expect(options.path, Api.dynamicDetail);
+      expect(options.queryParameters['id'], '123');
+      handler.resolve(Response(requestOptions: options, data: {
+        'code': 0,
+        'data': {
+          'item': {
+            'id_str': '123',
+            'type': 'DYNAMIC_TYPE_WORD',
+            'basic': {'comment_id_str': '456', 'comment_type': 17},
+            'modules': {
+              'module_dynamic': {
+                'desc': {'text': '完整原文'}
+              }
+            },
+          }
+        },
+      }));
+    }));
+    final item = DynamicItemModel.fromJson({
+      'id_str': '123',
+      'type': 'DYNAMIC_TYPE_WORD',
+      'modules': {
+        'module_dynamic': {
+          'desc': {'text': '原文摘要'}
+        }
+      },
+    });
+    await tester.pumpWidget(GetMaterialApp(
+      initialRoute: '/dynamicDetail',
+      getPages: [
+        GetPage(
+            name: '/dynamicDetail',
+            page: () {
+              final args = Get.arguments;
+              if (args is Map) {
+                final original = args['item'] as DynamicItemModel;
+                return Scaffold(
+                    body: Text(
+                        '${original.modules!.moduleDynamic!.desc!.text} / ${original.basic!['comment_id_str']}'));
+              }
+              return Scaffold(
+                  body: DynamicPanel(
+                      item: item, nested: true, showActions: false));
+            })
+      ],
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('原文摘要'));
+    await tester.pumpAndSettle();
+    expect(requests, 1);
+    expect(find.text('完整原文 / 456'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    Get.reset();
   });
   testWidgets('空 desc 不遮住引用 OPUS，数字 rid 与坏节点不丢弃图片', (tester) async {
     final item = DynamicItemModel.fromJson({
