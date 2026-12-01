@@ -49,10 +49,11 @@ class MainFlutterWindow: NSWindow {
 }
 
 /// Owns one temporary authentication session; credentials never enter logs.
-private final class DesktopWebLogin: NSObject, WKNavigationDelegate, WKUIDelegate, WKHTTPCookieStoreObserver {
+private final class DesktopWebLogin: NSObject, WKNavigationDelegate, WKUIDelegate, WKHTTPCookieStoreObserver, NSWindowDelegate {
   private weak var parent: NSWindow?
-  private let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 520, height: 620),
-                             styleMask: [.titled], backing: .buffered, defer: false)
+  private let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 800, height: 720),
+                             styleMask: [.titled, .closable, .resizable, .miniaturizable],
+                             backing: .buffered, defer: false)
   private let webView: WKWebView
   private let status = NSTextField(labelWithString: "请在网页登录，完成后将自动同步账号")
   private var completion: ((Any?) -> Void)?
@@ -71,6 +72,14 @@ private final class DesktopWebLogin: NSObject, WKNavigationDelegate, WKUIDelegat
 
   func start() {
     panel.title = "登录哔哩哔哩"
+    panel.delegate = self
+    panel.isReleasedWhenClosed = false
+    panel.minSize = NSSize(width: 560, height: 600)
+    if let screen = parent?.screen ?? NSScreen.main {
+      let available = screen.visibleFrame.size
+      panel.setContentSize(NSSize(width: min(800, available.width - 60),
+                                  height: min(720, available.height - 80)))
+    }
     webView.navigationDelegate = self
     webView.uiDelegate = self
     webView.configuration.websiteDataStore.httpCookieStore.add(self)
@@ -93,7 +102,8 @@ private final class DesktopWebLogin: NSObject, WKNavigationDelegate, WKUIDelegat
       webView.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -24),
       webView.heightAnchor.constraint(greaterThanOrEqualToConstant: 480)
     ])
-    parent?.beginSheet(panel)
+    panel.center()
+    panel.makeKeyAndOrderFront(nil)
     reloadPage()
   }
 
@@ -158,9 +168,14 @@ private final class DesktopWebLogin: NSObject, WKNavigationDelegate, WKUIDelegat
     webView.stopLoading()
     webView.navigationDelegate = nil
     webView.uiDelegate = nil
-    parent?.endSheet(panel)
+    panel.delegate = nil
     panel.orderOut(nil)
     callback(value)
+  }
+
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    finish(nil)
+    return true
   }
 
   func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
