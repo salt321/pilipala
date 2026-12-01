@@ -48,10 +48,11 @@ class PlaylistCacheTask {
       required this.isBusy,
       required this.downloadOne,
       required this.cancelDownload,
+      this.accountChanges,
       bool Function()? canContinue})
       : items = List.unmodifiable(
             {for (final item in items) item.cacheKey: item}.values),
-        canContinue = canContinue ?? (() => true);
+        _canContinue = canContinue ?? (() => true);
   factory PlaylistCacheTask.production(Iterable<OfflineMediaItem> items) {
     final cache = OfflineCacheService.instance;
     final account = GStrorage.userInfo.get('userInfoCache')?.mid;
@@ -60,6 +61,10 @@ class PlaylistCacheTask {
         isCached: cache.isDownloaded,
         isBusy: cache.isDownloading,
         cancelDownload: cache.cancel,
+        accountChanges: GStrorage.userInfo
+            .watch(key: 'userInfoCache')
+            .where((event) => event.value?.mid != account)
+            .map<void>((_) {}),
         canContinue: () =>
             account == GStrorage.userInfo.get('userInfoCache')?.mid,
         downloadOne: (item, task) async {
@@ -90,7 +95,9 @@ class PlaylistCacheTask {
   final bool Function(String) isBusy;
   final Future<bool> Function(OfflineMediaItem, PlaylistCacheTask) downloadOne;
   final void Function(String) cancelDownload;
-  final bool Function() canContinue;
+  final bool Function() _canContinue;
+  bool canContinue() => !_accountInvalidated && _canContinue();
+  final Stream<void>? accountChanges;
   final running = false.obs;
   final currentTitle = ''.obs;
   final completed = 0.obs;
@@ -99,12 +106,13 @@ class PlaylistCacheTask {
   final failures = <String>[].obs;
   bool cancelled = false;
   bool _started = false;
+  bool _accountInvalidated = false;
   String? _ownedKey;
   final Set<String> _finishedKeys = {};
 
   /// Retry within this dialog session; partial files restart via the downloader.
   Future<void> retryUnfinished() async {
-    if (running.value || !canContinue()) return;
+    if (running.value || _accountInvalidated || !canContinue()) return;
     cancelled = false;
     _started = false;
     processed.value = 0;
@@ -124,6 +132,11 @@ class PlaylistCacheTask {
     if (_started) return;
     _started = true;
     running.value = true;
+    final subscription = accountChanges?.listen((_) {
+      _accountInvalidated = true;
+      failures.add('账号已变化，旧任务已停止；请关闭后重新发起缓存');
+      cancel();
+    });
     try {
       for (final item in items) {
         if (cancelled || !canContinue()) {
@@ -157,6 +170,7 @@ class PlaylistCacheTask {
       }
       if (!canContinue()) cancel();
     } finally {
+      await subscription?.cancel();
       running.value = false;
     }
   }

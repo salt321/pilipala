@@ -9,6 +9,33 @@ import 'package:pilipala/services/offline_cache_service.dart';
 import 'package:pilipala/pages/offline_media/cache_dialog.dart';
 
 void main() {
+  test('账号变化立即停止在途批次，切回后也不能恢复旧任务', () async {
+    final changes = StreamController<void>.broadcast(sync: true);
+    final pending = Completer<bool>();
+    var started = 0;
+    final task = PlaylistCacheTask(
+      items: [
+        const PlaylistVideo(bvid: 'BV1xx411c7mD', cid: 1, title: '视频').toMedia()
+      ],
+      isCached: (_) => false,
+      isBusy: (_) => false,
+      cancelDownload: (_) {},
+      accountChanges: changes.stream,
+      downloadOne: (_, __) {
+        started++;
+        return pending.future;
+      },
+    );
+    final run = task.run();
+    changes.add(null);
+    expect(task.cancelled, true);
+    pending.complete(false);
+    await run;
+    await task.retryUnfinished();
+    expect(started, 1);
+    expect(task.failures.single, contains('账号已变化'));
+    await changes.close();
+  });
   test('空间不足停止后续下载并提示，不误判其他文件错误', () async {
     expect(
         OfflineCacheService.isStorageFull(

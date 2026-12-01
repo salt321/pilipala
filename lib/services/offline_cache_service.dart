@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pilipala/http/constants.dart';
 import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/services/offline_playlist_service.dart';
+import 'package:pilipala/utils/storage.dart';
 
 class OfflineStorageFullException implements Exception {
   const OfflineStorageFullException();
@@ -109,6 +110,57 @@ class OfflineCacheService {
   }
 
   Future<bool> download({
+    required String bvid,
+    required int cid,
+    required String title,
+    required String ownerName,
+    required String coverUrl,
+    required String videoUrl,
+    required String audioUrl,
+    required String qualityLabel,
+    required int durationSeconds,
+    bool Function()? shouldCancel,
+    void Function()? onStarted,
+  }) async {
+    final account = GStrorage.userInfo.get('userInfoCache')?.mid;
+    final key = OfflineMediaItem.makeCacheKey(bvid, cid);
+    var invalidated = false;
+    var owned = false;
+    // Inspect each event, including A -> B -> A, not only the final account.
+    final subscription =
+        GStrorage.userInfo.watch(key: 'userInfoCache').listen((event) {
+      if (event.value?.mid != account) {
+        invalidated = true;
+        if (owned) cancel(key);
+      }
+    });
+    try {
+      return await _downloadForAccount(
+        bvid: bvid,
+        cid: cid,
+        title: title,
+        ownerName: ownerName,
+        coverUrl: coverUrl,
+        videoUrl: videoUrl,
+        audioUrl: audioUrl,
+        qualityLabel: qualityLabel,
+        durationSeconds: durationSeconds,
+        shouldCancel: () =>
+            invalidated ||
+            GStrorage.userInfo.get('userInfoCache')?.mid != account ||
+            shouldCancel?.call() == true,
+        onStarted: () {
+          owned = true;
+          onStarted?.call();
+        },
+      );
+    } finally {
+      owned = false;
+      await subscription.cancel();
+    }
+  }
+
+  Future<bool> _downloadForAccount({
     required String bvid,
     required int cid,
     required String title,
