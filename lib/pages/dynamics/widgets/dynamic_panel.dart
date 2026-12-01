@@ -54,6 +54,12 @@ class _DynamicPanelState extends State<DynamicPanel> {
     final colors = Theme.of(context).colorScheme;
     final gapColor = Color.alphaBlend(
         colors.onSurface.withValues(alpha: 0.12), colors.surface);
+    // A stable neutral inset, independent of dynamic theme container colors.
+    final quoteColor = Color.alphaBlend(
+        Colors.black.withValues(
+            alpha:
+                Theme.of(context).brightness == Brightness.dark ? 0.24 : 0.06),
+        colors.surface);
     _ensureStats();
     return Padding(
       padding: source == 'detail'
@@ -62,9 +68,14 @@ class _DynamicPanelState extends State<DynamicPanel> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Material(
           elevation: 0,
-          color: nested
-              ? Theme.of(context).colorScheme.surfaceContainerHighest
-              : Theme.of(context).colorScheme.surface,
+          key: nested ? const ValueKey('quoted-dynamic-surface') : null,
+          color: nested ? quoteColor : colors.surface,
+          shape: nested
+              ? RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  side: BorderSide(
+                      color: colors.onSurface.withValues(alpha: 0.12)))
+              : null,
           clipBehavior: Clip.hardEdge,
           child: InkWell(
             onTap: openDetailOnTap && !_opening ? _openDetail : null,

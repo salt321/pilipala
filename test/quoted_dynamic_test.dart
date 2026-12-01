@@ -22,6 +22,24 @@ void main() {
     await Hive.close();
     await directory.delete(recursive: true);
   });
+  testWidgets('引用背景在浅深主题均比普通背景更暗且有边界', (tester) async {
+    for (final brightness in Brightness.values) {
+      final theme = ThemeData(brightness: brightness);
+      await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: Scaffold(
+            body: DynamicPanel(
+                item: DynamicItemModel(), nested: true, showActions: false)),
+      ));
+      final surface = tester.widget<Material>(
+          find.byKey(const ValueKey('quoted-dynamic-surface')));
+      expect(surface.color!.computeLuminance(),
+          lessThan(theme.colorScheme.surface.computeLuminance()));
+      expect(surface.color, isNot(Colors.white));
+      expect(surface.shape, isA<RoundedRectangleBorder>());
+      expect(tester.takeException(), isNull);
+    }
+  });
   testWidgets('再次转发保留最底层正文并启用原文点击', (tester) async {
     final item = DynamicItemModel.fromJson({
       'type': 'DYNAMIC_TYPE_FORWARD',
