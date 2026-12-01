@@ -20,22 +20,28 @@ class LoginUtils {
   static Future refreshLoginStatus(bool status) async {
     try {
       // 更改我的页面登录状态
-      await Get.find<MineController>().resetUserInfo();
+      if (Get.isRegistered<MineController>()) {
+        final account = Get.find<MineController>();
+        if (status) {
+          account.syncStoredAccount(force: true);
+          account.queryUserInfo();
+        } else {
+          await account.resetUserInfo();
+        }
+      }
 
       // 更改主页登录状态
-      HomeController homeCtr = Get.find<HomeController>();
-      homeCtr.updateLoginStatus(status);
-
-      MineController mineCtr = Get.find<MineController>();
-      mineCtr.userLogin.value = status;
-
-      DynamicsController dynamicsCtr = Get.find<DynamicsController>();
-      dynamicsCtr.userLogin.value = status;
-
-      MediaController mediaCtr = Get.find<MediaController>();
-      mediaCtr.userLogin.value = status;
+      if (Get.isRegistered<HomeController>()) {
+        Get.find<HomeController>().updateLoginStatus(status);
+      }
+      if (Get.isRegistered<DynamicsController>()) {
+        Get.find<DynamicsController>().userLogin.value = status;
+      }
+      if (Get.isRegistered<MediaController>()) {
+        Get.find<MediaController>().userLogin.value = status;
+      }
     } catch (err) {
-      SmartDialog.showToast('refreshLoginStatus error: ${err.toString()}');
+      SmartDialog.showToast('登录状态同步失败，请重新打开页面重试');
     }
   }
 
