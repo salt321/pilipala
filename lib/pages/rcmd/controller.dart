@@ -16,6 +16,32 @@ class RcmdController extends GetxController {
   OverlayEntry? popupDialog;
   Box setting = GStrorage.setting;
   RxInt crossAxisCount = 2.obs;
+  static const desktopColumnsKey = 'desktop.recommend.columns.v1';
+  final RxInt desktopColumns = 4.obs;
+  final RxBool savingDesktopColumns = false.obs;
+
+  /// Keep the preference when a narrow window temporarily needs fewer cards.
+  static int resolveDesktopColumns(int preferred, double width,
+      {double textScale = 1, double spacing = 10}) {
+    final minimumWidth = 220 * textScale.clamp(1.0, 3.0);
+    final capacity = ((width + spacing) / (minimumWidth + spacing)).floor();
+    return preferred.clamp(1, 8).clamp(1, capacity.clamp(1, 8));
+  }
+
+  Future<void> setDesktopColumns(int count) async {
+    if (savingDesktopColumns.value) return;
+    savingDesktopColumns.value = true;
+    try {
+      final value = count.clamp(1, 8);
+      await setting.put(desktopColumnsKey, value);
+      if (!isClosed) desktopColumns.value = value;
+    } catch (_) {
+      SmartDialog.showToast('每行视频数量保存失败，请重试');
+    } finally {
+      if (!isClosed) savingDesktopColumns.value = false;
+    }
+  }
+
   late bool enableSaveLastData;
   late String defaultRcmdType = 'web';
   late RxList<dynamic> videoList;
@@ -23,6 +49,8 @@ class RcmdController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    final savedColumns = setting.get(desktopColumnsKey, defaultValue: 4);
+    desktopColumns.value = savedColumns is int ? savedColumns.clamp(1, 8) : 4;
     crossAxisCount.value =
         setting.get(SettingBoxKey.customRows, defaultValue: 2);
     enableSaveLastData =

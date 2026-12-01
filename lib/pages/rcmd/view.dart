@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/material.dart';
@@ -22,6 +23,8 @@ class _RcmdPageState extends State<RcmdPage>
     with AutomaticKeepAliveClientMixin {
   final RcmdController _rcmdController = Get.put(RcmdController());
   late Future _futureBuilderFuture;
+  bool get _isDesktop =>
+      Platform.isMacOS || Platform.isWindows || Platform.isLinux;
 
   @override
   bool get wantKeepAlive => true;
@@ -71,6 +74,49 @@ class _RcmdPageState extends State<RcmdPage>
           controller: _rcmdController.scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
+            if (_isDesktop)
+              SliverToBoxAdapter(
+                child: LayoutBuilder(builder: (context, constraints) {
+                  return Obx(() {
+                    final preferred = _rcmdController.desktopColumns.value;
+                    final actual = RcmdController.resolveDesktopColumns(
+                      preferred,
+                      constraints.maxWidth,
+                      textScale:
+                          MediaQuery.textScalerOf(context).scale(14) / 14,
+                      spacing: StyleString.safeSpace,
+                    );
+                    return Align(
+                      alignment: Alignment.centerRight,
+                      child: PopupMenuButton<int>(
+                        tooltip: '调整每行视频数量（卡片最小宽度 220）',
+                        enabled: !_rcmdController.savingDesktopColumns.value,
+                        initialValue: preferred,
+                        onSelected: _rcmdController.setDesktopColumns,
+                        itemBuilder: (_) => List.generate(
+                            8,
+                            (index) => CheckedPopupMenuItem<int>(
+                                  value: index + 1,
+                                  checked: preferred == index + 1,
+                                  child: Text('每行 ${index + 1} 个'),
+                                )),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              vertical: 12, horizontal: 8),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.grid_view_outlined, size: 18),
+                            const SizedBox(width: 8),
+                            Text(actual == preferred
+                                ? '每行 $actual 个'
+                                : '每行 $actual 个（偏好 $preferred 个）'),
+                            const Icon(Icons.arrow_drop_down),
+                          ]),
+                        ),
+                      ),
+                    );
+                  });
+                }),
+              ),
             SliverPadding(
               padding:
                   const EdgeInsets.fromLTRB(0, StyleString.safeSpace, 0, 0),
@@ -80,18 +126,9 @@ class _RcmdPageState extends State<RcmdPage>
                   if (snapshot.connectionState == ConnectionState.done) {
                     Map data = snapshot.data as Map;
                     if (data['status']) {
-                      return Obx(
-                        () {
-                          if (_rcmdController.isLoadingMore &&
-                              _rcmdController.videoList.isEmpty) {
-                            return contentGrid(_rcmdController, []);
-                          } else {
-                            // 显示视频列表
-                            return contentGrid(
-                                _rcmdController, _rcmdController.videoList);
-                          }
-                        },
-                      );
+                      // The grid observes both its list and column preference.
+                      return contentGrid(
+                          _rcmdController, _rcmdController.videoList);
                     } else {
                       return HttpError(
                         errMsg: data['msg'],
@@ -117,41 +154,47 @@ class _RcmdPageState extends State<RcmdPage>
   }
 
   Widget contentGrid(ctr, videoList) {
-    // double maxWidth = Get.size.width;
-    // int baseWidth = 500;
-    // int step = 300;
-    // int crossAxisCount =
-    //     maxWidth > baseWidth ? 2 + ((maxWidth - baseWidth) / step).ceil() : 2;
-    // if (maxWidth < 300) {
-    //   crossAxisCount = 1;
-    // }
-    int crossAxisCount = ctr.crossAxisCount.value;
-    double mainAxisExtent = (Get.size.width /
-            crossAxisCount /
-            StyleString.aspectRatio) +
-        (crossAxisCount == 1 ? 68 : MediaQuery.textScalerOf(context).scale(86));
-    return SliverGrid(
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        // 行间距
-        mainAxisSpacing: StyleString.safeSpace,
-        // 列间距
-        crossAxisSpacing: StyleString.safeSpace,
-        // 列数
-        crossAxisCount: crossAxisCount,
-        mainAxisExtent: mainAxisExtent,
-      ),
-      delegate: SliverChildBuilderDelegate(
-        (BuildContext context, int index) {
-          return videoList!.isNotEmpty
-              ? VideoCardV(
-                  videoItem: videoList[index],
-                  crossAxisCount: crossAxisCount,
-                  blockUserCb: (mid) => ctr.blockUserCb(mid),
-                )
-              : const VideoCardVSkeleton();
-        },
-        childCount: videoList!.isNotEmpty ? videoList!.length : 10,
-      ),
-    );
+    return SliverLayoutBuilder(builder: (context, constraints) {
+      return Obx(() {
+        final int crossAxisCount = _isDesktop
+            ? RcmdController.resolveDesktopColumns(
+                ctr.desktopColumns.value, constraints.crossAxisExtent,
+                textScale: MediaQuery.textScalerOf(context).scale(14) / 14,
+                spacing: StyleString.safeSpace)
+            : ctr.crossAxisCount.value;
+        final width = _isDesktop
+            ? constraints.crossAxisExtent -
+                (crossAxisCount - 1) * StyleString.safeSpace
+            : Get.size.width;
+        double mainAxisExtent =
+            (width / crossAxisCount / StyleString.aspectRatio) +
+                (crossAxisCount == 1
+                    ? 68
+                    : MediaQuery.textScalerOf(context).scale(86));
+        return SliverGrid(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            // 行间距
+            mainAxisSpacing: StyleString.safeSpace,
+            // 列间距
+            crossAxisSpacing: StyleString.safeSpace,
+            // 列数
+            crossAxisCount: crossAxisCount,
+            mainAxisExtent: mainAxisExtent,
+          ),
+          delegate: SliverChildBuilderDelegate(
+            (BuildContext context, int index) {
+              return videoList!.isNotEmpty
+                  ? VideoCardV(
+                      videoItem: videoList[index],
+                      crossAxisCount: crossAxisCount,
+                      blockUserCb: (mid) => ctr.blockUserCb(mid),
+                    )
+                  : const VideoCardVSkeleton();
+            },
+            childCount: videoList!.isNotEmpty ? videoList!.length : 10,
+          ),
+        );
+      });
+    });
   }
 }
