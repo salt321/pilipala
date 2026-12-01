@@ -106,6 +106,7 @@ class PlPlayerController {
 
   void _saveLocalProgress({bool force = false, bool completed = false}) {
     if (videoType == 'live' || _bvid.isEmpty || _cid <= 0) return;
+    if (dataStatus.status.value != DataStatus.loaded) return;
     if (_progressAccount != PlaylistProgress.account) return;
     final second = position.value.inSeconds;
     if (!force && (second - _lastSavedProgressSecond).abs() < 10) return;
