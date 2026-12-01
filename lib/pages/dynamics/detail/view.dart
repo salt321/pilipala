@@ -342,6 +342,7 @@ class _DynamicDetailPageState extends State<DynamicDetailPage>
                     return HttpError(
                       errMsg: data['msg']?.toString() ?? '评论加载失败',
                       fn: _reloadReplies,
+                      isShowBtn: oid > 0,
                     );
                   }
                 } else {
@@ -367,40 +368,43 @@ class _DynamicDetailPageState extends State<DynamicDetailPage>
             curve: Curves.easeInOut,
           ),
         ),
-        child: Obx(
-          () => oid <= 0 || _dynamicDetailController.replyReqCode.value == 12061
-              ? const SizedBox()
-              : FloatingActionButton(
-                  heroTag: null,
-                  onPressed: () {
-                    feedBack();
-                    showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      builder: (BuildContext context) {
-                        return VideoReplyNewDialog(
-                          oid: _dynamicDetailController.oid!,
-                          root: 0,
-                          parent: 0,
-                          replyType: ReplyType.values[replyType],
-                        );
-                      },
-                    ).then(
-                      (value) => {
-                        // 完成评论，数据添加
-                        if (value != null && value['data'] != null)
-                          {
-                            _dynamicDetailController.replyList
-                                .add(value['data']),
-                            _dynamicDetailController.acount.value++
-                          }
-                      },
-                    );
-                  },
-                  tooltip: '评论动态',
-                  child: const Icon(Icons.reply),
-                ),
-        ),
+        // oid 是普通字段。缺少评论标识时不要进入不读取 Rx 的 Obx 分支。
+        child: oid <= 0
+            ? const SizedBox.shrink()
+            : Obx(
+                () => _dynamicDetailController.replyReqCode.value == 12061
+                    ? const SizedBox()
+                    : FloatingActionButton(
+                        heroTag: null,
+                        onPressed: () {
+                          feedBack();
+                          showModalBottomSheet(
+                            context: context,
+                            isScrollControlled: true,
+                            builder: (BuildContext context) {
+                              return VideoReplyNewDialog(
+                                oid: _dynamicDetailController.oid!,
+                                root: 0,
+                                parent: 0,
+                                replyType: ReplyType.values[replyType],
+                              );
+                            },
+                          ).then(
+                            (value) => {
+                              // 完成评论，数据添加
+                              if (value != null && value['data'] != null)
+                                {
+                                  _dynamicDetailController.replyList
+                                      .add(value['data']),
+                                  _dynamicDetailController.acount.value++
+                                }
+                            },
+                          );
+                        },
+                        tooltip: '评论动态',
+                        child: const Icon(Icons.reply),
+                      ),
+              ),
       ),
     );
   }
