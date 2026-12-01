@@ -143,6 +143,9 @@ class PlaylistCacheTask {
           } else if (!cancelled && canContinue()) {
             failures.add('${item.title}：未完成，请重试');
           }
+        } on OfflineStorageFullException {
+          failures.add('${item.title}：存储空间不足，请清理空间后重试');
+          cancel();
         } on PlaylistCacheFailure catch (error) {
           if (!cancelled) failures.add('${item.title}：${error.message}');
         } catch (_) {

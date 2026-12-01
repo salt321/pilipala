@@ -2,16 +2,43 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pilipala/http/constants.dart';
 import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/services/offline_playlist_service.dart';
 
+class OfflineStorageFullException implements Exception {
+  const OfflineStorageFullException();
+}
+
 class OfflineCacheService {
   OfflineCacheService._();
 
   static final OfflineCacheService instance = OfflineCacheService._();
+
+  /// Null means unsupported/unavailable, never an assumed capacity.
+  Future<int?> availableBytes() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      return await const MethodChannel('pilipala/storage')
+          .invokeMethod<int>('availableBytes');
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  static bool isStorageFull(Object error) {
+    if (error is OfflineStorageFullException) return true;
+    if (error is FileSystemException) return error.osError?.errorCode == 28;
+    if (error is DioException && error.error != null && error.error != error) {
+      return isStorageFull(error.error!);
+    }
+    return false;
+  }
 
   static const int _maxAttempts = 5;
   static const String _manifestName = 'manifest.json';
@@ -229,6 +256,10 @@ class OfflineCacheService {
         );
       }
       try {
+        final free = await availableBytes();
+        if (free != null && free < 32 * 1024 * 1024) {
+          throw const OfflineStorageFullException();
+        }
         await _dio.download(
           url,
           destination.path,
@@ -240,6 +271,7 @@ class OfflineCacheService {
         return;
       } catch (error) {
         if (error is DioException && CancelToken.isCancel(error)) rethrow;
+        if (isStorageFull(error)) throw const OfflineStorageFullException();
         lastError = error;
         if (attempt < _maxAttempts) {
           await Future<void>.delayed(Duration(seconds: attempt));
