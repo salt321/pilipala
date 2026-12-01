@@ -372,6 +372,7 @@ class VideoDetailController extends GetxController
   Future _queryOnlineVideoUrl({bool resumeHistoryProgress = true}) async {
     var result =
         await VideoHttp.videoUrl(cid: cid.value, bvid: bvid, qn: cacheVideoQa);
+    if (isClosed) return {'status': false, 'msg': '页面已关闭'};
     if (result['status']) {
       data = result['data'];
       if (data.acceptDesc!.isNotEmpty && data.acceptDesc!.contains('试看')) {
@@ -537,6 +538,9 @@ class VideoDetailController extends GetxController
       if (result['status'] != true) {
         throw StateError('视频未缓存且在线加载失败，请检查网络或视频权限');
       }
+      if (plPlayerController.dataStatus.status.value == DataStatus.error) {
+        throw StateError('在线播放器打开失败');
+      }
       return Map<String, dynamic>.from(result);
     }
     videoUrl = item.videoPath;
@@ -559,6 +563,9 @@ class VideoDetailController extends GetxController
     );
     plPlayerController.headerControl = headerControl;
     offlineSourceReady.value = true;
+    if (plPlayerController.dataStatus.status.value == DataStatus.error) {
+      throw StateError('缓存播放器打开失败');
+    }
     isShowCover.value = false;
     return {'status': true, 'data': item};
   }
@@ -588,6 +595,10 @@ class VideoDetailController extends GetxController
       return true;
     } catch (_) {
       offlineCurrentItem.value = offlineItems[previous];
+      bvid = offlineItems[previous].bvid;
+      cid.value = offlineItems[previous].cid;
+      danmakuCid.value = cid.value;
+      oid.value = IdUtils.bv2av(bvid);
       SmartDialog.showToast('无法播放该项目，请检查缓存、网络或视频权限后重试');
       return false;
     } finally {

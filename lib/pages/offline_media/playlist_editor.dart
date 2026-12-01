@@ -135,7 +135,13 @@ class _OfflinePlaylistEditorSheetState
       await PlPlayerController(videoType: 'none').videoPlayerController?.stop();
       for (final item in selected) {
         await widget.onDeleteCache!(item);
-        _items.removeWhere((e) => e.cacheKey == item.cacheKey);
+        final metadata = widget.playlist.videos[item.cacheKey];
+        final index = _items.indexWhere((e) => e.cacheKey == item.cacheKey);
+        if (metadata != null && index >= 0) {
+          _items[index] = metadata.toMedia();
+        } else {
+          _items.removeWhere((e) => e.cacheKey == item.cacheKey);
+        }
       }
     } catch (_) {
       if (mounted) {
