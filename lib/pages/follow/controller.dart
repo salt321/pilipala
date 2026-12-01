@@ -23,6 +23,7 @@ class FollowController extends GetxController with GetTickerProviderStateMixin {
   RxBool isOwner = false.obs;
   late List<MemberTagItemModel> followTags;
   late TabController tabController;
+  bool _hasTabController = false;
 
   @override
   void onInit() {
@@ -49,6 +50,7 @@ class FollowController extends GetxController with GetTickerProviderStateMixin {
       ps: ps,
       orderType: 'attention',
     );
+    if (isClosed) return res;
     if (res['status']) {
       if (type == 'init') {
         followList.value = res['data'].list;
@@ -70,15 +72,24 @@ class FollowController extends GetxController with GetTickerProviderStateMixin {
   Future followUpTags() async {
     if (userInfo != null && mid == userInfo.mid) {
       var res = await MemberHttp.followUpTags();
+      if (isClosed) return res;
       if (res['status']) {
         followTags = res['data'];
+        if (_hasTabController) tabController.dispose();
         tabController = TabController(
           initialIndex: 0,
           length: res['data'].length,
           vsync: this,
         );
+        _hasTabController = true;
       }
       return res;
     }
+  }
+
+  @override
+  void onClose() {
+    if (_hasTabController) tabController.dispose();
+    super.onClose();
   }
 }

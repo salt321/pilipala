@@ -14,13 +14,23 @@ class FollowPage extends StatefulWidget {
 class _FollowPageState extends State<FollowPage> {
   late String mid;
   late FollowController _followController;
-  final ScrollController scrollController = ScrollController();
+  late final String _controllerTag = 'follow_${identityHashCode(this)}';
+  Future? _tagsFuture;
 
   @override
   void initState() {
     super.initState();
     mid = Get.parameters['mid']!;
-    _followController = Get.put(FollowController(), tag: mid);
+    _followController = Get.put(FollowController(), tag: _controllerTag);
+    if (_followController.isOwner.value) {
+      _tagsFuture = _followController.followUpTags();
+    }
+  }
+
+  @override
+  void dispose() {
+    Get.delete<FollowController>(tag: _controllerTag);
+    super.dispose();
   }
 
   @override
@@ -65,7 +75,7 @@ class _FollowPageState extends State<FollowPage> {
         () => !_followController.isOwner.value
             ? FollowList(ctr: _followController)
             : FutureBuilder(
-                future: _followController.followUpTags(),
+                future: _tagsFuture,
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.done) {
                     var data = snapshot.data;
