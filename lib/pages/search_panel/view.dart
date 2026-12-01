@@ -33,6 +33,9 @@ class _SearchPanelState extends State<SearchPanel>
 
   late Future _futureBuilderFuture;
   late ScrollController scrollController;
+  late final String _controllerTag =
+      widget.tag ?? 'search_panel_${identityHashCode(this)}';
+  late VoidCallback _scrollListener;
 
   @override
   bool get wantKeepAlive => true;
@@ -45,7 +48,7 @@ class _SearchPanelState extends State<SearchPanel>
         keyword: widget.keyword,
         searchType: widget.searchType,
       ),
-      tag: widget.searchType!.type + widget.keyword!,
+      tag: _controllerTag,
     );
 
     /// 专栏默认排序
@@ -53,20 +56,23 @@ class _SearchPanelState extends State<SearchPanel>
       _searchPanelController.order.value = 'totalrank';
     }
     scrollController = _searchPanelController.scrollController;
-    scrollController.addListener(() async {
+    _scrollListener = () {
       if (scrollController.position.pixels >=
           scrollController.position.maxScrollExtent - 100) {
-        EasyThrottle.throttle('history', const Duration(seconds: 1), () {
+        EasyThrottle.throttle(_controllerTag, const Duration(seconds: 1), () {
           _searchPanelController.onSearch(type: 'onLoad');
         });
       }
-    });
+    };
+    scrollController.addListener(_scrollListener);
     _futureBuilderFuture = _searchPanelController.onSearch();
   }
 
   @override
   void dispose() {
-    scrollController.removeListener(() {});
+    EasyThrottle.cancel(_controllerTag);
+    scrollController.removeListener(_scrollListener);
+    Get.delete<SearchPanelController>(tag: _controllerTag);
     super.dispose();
   }
 

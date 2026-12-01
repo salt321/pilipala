@@ -30,6 +30,7 @@ class SearchPanelController extends GetxController {
       duration: searchType!.type != 'video' ? null : duration.value,
       tids: searchType!.type != 'video' ? null : tids.value,
     );
+    if (isClosed) return result;
     if (result['status']) {
       if (type == 'onRefresh') {
         resultList.value = result['data'].list ?? [];
@@ -45,6 +46,12 @@ class SearchPanelController extends GetxController {
   Future onRefresh() async {
     page.value = 1;
     await onSearch(type: 'onRefresh');
+  }
+
+  @override
+  void onClose() {
+    scrollController.dispose();
+    super.onClose();
   }
 
   // 返回顶部并刷新
@@ -79,6 +86,7 @@ class SearchPanelController extends GetxController {
         aid.toString() == keyword) {
       String heroTag = Utils.makeHeroTag(bvid);
       int cid = await SearchHttp.ab2c(aid: aid, bvid: bvid);
+      if (isClosed) return;
       if (matchKeys.isNotEmpty &&
               matchKeys.first == 'BV' &&
               matchRes[matchKeys.first] == bvid ||

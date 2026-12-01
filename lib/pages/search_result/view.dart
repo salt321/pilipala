@@ -15,18 +15,31 @@ class _SearchResultPageState extends State<SearchResultPage>
     with TickerProviderStateMixin {
   late SearchResultController _searchResultController;
   late TabController? _tabController;
+  late final String _routeTag = 'search_${identityHashCode(this)}';
 
   @override
   void initState() {
     super.initState();
-    _searchResultController = Get.put(SearchResultController(),
-        tag: DateTime.now().millisecondsSinceEpoch.toString());
+    _searchResultController = Get.put(SearchResultController(), tag: _routeTag);
 
     _tabController = TabController(
       vsync: this,
       length: SearchType.values.length,
       initialIndex: _searchResultController.tabIndex,
     );
+    _tabController!.addListener(_rememberTab);
+  }
+
+  void _rememberTab() {
+    _searchResultController.tabIndex = _tabController!.index;
+  }
+
+  @override
+  void dispose() {
+    _tabController!.removeListener(_rememberTab);
+    _tabController!.dispose();
+    Get.delete<SearchResultController>(tag: _routeTag);
+    super.dispose();
   }
 
   @override
@@ -87,13 +100,6 @@ class _SearchResultPageState extends State<SearchResultPage>
                   unselectedLabelColor: Theme.of(context).colorScheme.outline,
                   tabAlignment: TabAlignment.start,
                   onTap: (index) {
-                    if (index == _searchResultController.tabIndex) {
-                      Get.find<SearchPanelController>(
-                              tag: SearchType.values[index].type +
-                                  _searchResultController.keyword!)
-                          .animateToTop();
-                    }
-
                     _searchResultController.tabIndex = index;
                   },
                 )),
@@ -108,7 +114,7 @@ class _SearchResultPageState extends State<SearchResultPage>
                   SearchPanel(
                     keyword: _searchResultController.keyword,
                     searchType: i,
-                    tag: DateTime.now().millisecondsSinceEpoch.toString(),
+                    tag: '${_routeTag}_${i.type}',
                   )
                 }
               ],
