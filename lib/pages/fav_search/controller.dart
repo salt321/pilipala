@@ -20,6 +20,7 @@ class FavSearchController extends GetxController {
 
   int currentPage = 1; // 当前页
   int count = 0; // 总数
+  VoidCallback? _onChanged;
   RxList<FavDetailItemData> favList = <FavDetailItemData>[].obs;
 
   @override
@@ -27,6 +28,9 @@ class FavSearchController extends GetxController {
     super.onInit();
     searchType = int.parse(Get.parameters['searchType']!);
     mediaId = int.parse(Get.parameters['mediaId']!);
+    final arguments = Get.arguments;
+    final callback = arguments is Map ? arguments['onChanged'] : null;
+    if (callback is VoidCallback) _onChanged = callback;
   }
 
   // 清空搜索
@@ -88,6 +92,16 @@ class FavSearchController extends GetxController {
         }
       }
       SmartDialog.showToast('取消收藏');
+      _onChanged?.call();
     }
+  }
+
+  @override
+  void onClose() {
+    _onChanged = null;
+    // 滚动控制器由 FavSearchPage 释放，避免重复 dispose。
+    controller.value.dispose();
+    searchFocusNode.dispose();
+    super.onClose();
   }
 }

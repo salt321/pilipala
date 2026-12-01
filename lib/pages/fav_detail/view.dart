@@ -20,8 +20,9 @@ class FavDetailPage extends StatefulWidget {
 
 class _FavDetailPageState extends State<FavDetailPage> {
   late final ScrollController _controller = ScrollController();
-  final FavDetailController _favDetailController =
-      Get.put(FavDetailController());
+  late final String _controllerTag = 'fav_detail_${identityHashCode(this)}';
+  late final FavDetailController _favDetailController =
+      Get.put(FavDetailController(), tag: _controllerTag);
   late StreamController<bool> titleStreamC =
       StreamController<bool>.broadcast(); // a
   Future? _futureBuilderFuture;
@@ -60,6 +61,7 @@ class _FavDetailPageState extends State<FavDetailPage> {
 
   @override
   void dispose() {
+    Get.delete<FavDetailController>(tag: _controllerTag);
     _controller.dispose();
     titleStreamC.close();
     super.dispose();
@@ -115,9 +117,11 @@ class _FavDetailPageState extends State<FavDetailPage> {
                 actions: [
                   IconButton(
                     onPressed: () async {
+                      var changed = false;
                       await Get.toNamed(
-                          '/favSearch?searchType=0&mediaId=$mediaId');
-                      await _reloadContents();
+                          '/favSearch?searchType=0&mediaId=$mediaId',
+                          arguments: {'onChanged': () => changed = true});
+                      if (mounted && changed) await _reloadContents();
                     },
                     icon: const Icon(Icons.search_outlined),
                   ),
