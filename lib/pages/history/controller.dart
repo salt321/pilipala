@@ -34,7 +34,9 @@ class HistoryController extends GetxController {
   void _applyRemoval(ListRemoval event) {
     if (isClosed ||
         event.account != userInfo?.mid ||
-        event.target != RemovalTarget.history) return;
+        event.target != RemovalTarget.history) {
+      return;
+    }
     _revision++;
     if (event.clear) {
       historyList.clear();
@@ -238,8 +240,9 @@ class HistoryController extends GetxController {
                 List<HisListItem> result =
                     historyList.where((e) => e.checked!).toList();
                 for (HisListItem i in result) {
-                  if (isClosed || ListRemovalBus.account != userInfo?.mid)
+                  if (isClosed || ListRemovalBus.account != userInfo?.mid) {
                     break;
+                  }
                   final res = await UserHttp.delHistory(
                       ListRemovalBus.historyKey(i.kid, i.history?.business));
                   if (res['status'] != true) {

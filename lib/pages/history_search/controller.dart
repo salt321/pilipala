@@ -34,7 +34,9 @@ class HistorySearchController extends GetxController {
   void _applyRemoval(ListRemoval event) {
     if (isClosed ||
         event.account != _account ||
-        event.target != RemovalTarget.history) return;
+        event.target != RemovalTarget.history) {
+      return;
+    }
     _revision++;
     final before = historyList.length;
     if (event.clear) {
