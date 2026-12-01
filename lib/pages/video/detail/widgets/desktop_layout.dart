@@ -96,10 +96,11 @@ class DesktopVideoLayout extends StatelessWidget {
                         child: Offstage(
                             offstage: fullScreen,
                             child: MediaQuery(
-                              data: MediaQuery.of(context).copyWith(
-                                size: Size(detailWidth, constraints.maxHeight)),
-                              child: Material(
-                                color: colors.surface, child: details)))),
+                                data: MediaQuery.of(context).copyWith(
+                                    size: Size(
+                                        detailWidth, constraints.maxHeight)),
+                                child: Material(
+                                    color: colors.surface, child: details)))),
                   ]));
             })),
           ])),

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:pilipala/common/constants.dart';
 import 'package:pilipala/utils/feed_back.dart';
 
@@ -33,7 +32,8 @@ class ActionItem extends StatelessWidget {
       },
       borderRadius: StyleString.mdRadius,
       child: SizedBox(
-        width: (Get.size.width - 24) / 5,
+        // Desktop details occupy a pane, not the entire application window.
+        width: (MediaQuery.sizeOf(context).width - 24) / 5,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
