@@ -18,22 +18,35 @@ class _FavPageState extends State<FavPage> {
   final FavController _favController = Get.put(FavController());
   late Future _futureBuilderFuture;
   late ScrollController scrollController;
+  late VoidCallback _scrollListener;
 
   @override
   void initState() {
     super.initState();
     _futureBuilderFuture = _favController.queryFavFolder();
     scrollController = _favController.scrollController;
-    scrollController.addListener(
-      () {
-        if (scrollController.position.pixels >=
-            scrollController.position.maxScrollExtent - 300) {
-          EasyThrottle.throttle('history', const Duration(seconds: 1), () {
-            _favController.onLoad();
-          });
-        }
-      },
-    );
+    _scrollListener = () {
+      if (scrollController.position.pixels >=
+          scrollController.position.maxScrollExtent - 300) {
+        EasyThrottle.throttle('history', const Duration(seconds: 1), () {
+          _favController.onLoad();
+        });
+      }
+    };
+    scrollController.addListener(_scrollListener);
+  }
+
+  @override
+  void dispose() {
+    scrollController.removeListener(_scrollListener);
+    super.dispose();
+  }
+
+  Future<void> _refreshFolders() async {
+    if (!mounted) return;
+    final future = _favController.queryFavFolder();
+    setState(() => _futureBuilderFuture = future);
+    await future;
   }
 
   @override
@@ -61,11 +74,7 @@ class _FavPageState extends State<FavPage> {
               ? IconButton(
                   onPressed: () async {
                     await Get.toNamed('/favEdit');
-                    _favController.hasMore.value = true;
-                    _favController.currentPage = 1;
-                    setState(() {
-                      _futureBuilderFuture = _favController.queryFavFolder();
-                    });
+                    await _refreshFolders();
                   },
                   icon: const Icon(Icons.add_outlined),
                   tooltip: '新建收藏夹',
@@ -86,13 +95,7 @@ class _FavPageState extends State<FavPage> {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () async {
-          _favController.hasMore.value = true;
-          _favController.currentPage = 1;
-          setState(() {
-            _futureBuilderFuture = _favController.queryFavFolder(type: 'init');
-          });
-        },
+        onRefresh: _refreshFolders,
         child: _buildBody(),
       ),
     );
@@ -102,8 +105,32 @@ class _FavPageState extends State<FavPage> {
     return FutureBuilder(
       future: _futureBuilderFuture,
       builder: (context, snapshot) {
+        if (_favController.favFolderList.isNotEmpty) {
+          return Obx(() => CustomScrollView(
+                controller: scrollController,
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  if (_favController.loading.value)
+                    const SliverToBoxAdapter(child: LinearProgressIndicator()),
+                  SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                          (context, index) => FavItem(
+                              favFolderItem:
+                                  _favController.favFolderList[index],
+                              isOwner: _favController.isOwner.value),
+                          childCount: _favController.favFolderList.length)),
+                  if (_favController.loadError.value.isNotEmpty)
+                    SliverToBoxAdapter(
+                        child: ListTile(
+                            title: Text(_favController.loadError.value),
+                            trailing: TextButton(
+                                onPressed: _refreshFolders,
+                                child: const Text('重试')))),
+                ],
+              ));
+        }
         if (snapshot.connectionState == ConnectionState.done) {
-          Map? data = snapshot.data;
+          final Map? data = snapshot.data is Map ? snapshot.data as Map : null;
           if (data != null && data['status']) {
             return Obx(
               () => _favController.favFolderList.isEmpty
@@ -129,18 +156,17 @@ class _FavPageState extends State<FavPage> {
             );
           } else {
             return CustomScrollView(
-              physics: const NeverScrollableScrollPhysics(),
+              physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 HttpError(
                   errMsg: data?['msg'] ?? '请求异常',
                   btnText: data?['code'] == -101 ? '去登录' : null,
-                  fn: () {
+                  fn: () async {
                     if (data?['code'] == -101) {
-                      RoutePush.loginRedirectPush();
+                      await RoutePush.loginRedirectPush();
+                      await _refreshFolders();
                     } else {
-                      setState(() {
-                        _futureBuilderFuture = _favController.queryFavFolder();
-                      });
+                      await _refreshFolders();
                     }
                   },
                 ),
