@@ -28,6 +28,19 @@ class DynamicDetailController extends GetxController {
   Box setting = GStrorage.setting;
   RxInt replyReqCode = 200.obs;
   Future? _pendingReplies;
+  final RxString loadMoreError = ''.obs;
+  final RxBool loadingNextPage = false.obs;
+  bool _hasMore = true;
+  bool _refreshFailed = false;
+
+  bool get canLoadMore =>
+      currentPage > 0 &&
+      _hasMore &&
+      !_refreshFailed &&
+      !isLoadingMore &&
+      loadMoreError.value.isEmpty;
+
+  Future retryLoadMore() => queryReplyList(reqType: 'onLoad', retry: true);
 
   @override
   void onInit() {
@@ -52,7 +65,15 @@ class DynamicDetailController extends GetxController {
     sortTypeLabel.value = _sortType.labels;
   }
 
-  Future queryReplyList({reqType = 'init'}) {
+  Future queryReplyList({reqType = 'init', bool retry = false}) {
+    if (_pendingReplies != null) return _pendingReplies!;
+    if (reqType == 'onLoad' &&
+        (currentPage == 0 ||
+            !_hasMore ||
+            _refreshFailed ||
+            (!retry && loadMoreError.value.isNotEmpty))) {
+      return Future.value({'status': false, 'msg': '当前不可自动加载下一页'});
+    }
     return _pendingReplies ??= _requestReplies(reqType: reqType)
         .whenComplete(() => _pendingReplies = null);
   }
@@ -69,6 +90,10 @@ class DynamicDetailController extends GetxController {
     final account = BlackHttp.account;
     final nextPage = reqType == 'init' ? 1 : currentPage + 1;
     isLoadingMore = true;
+    if (reqType == 'onLoad') {
+      loadMoreError.value = '';
+      loadingNextPage.value = true;
+    }
     try {
       var res = await ReplyHttp.replyList(
         oid: oid!,
@@ -81,9 +106,10 @@ class DynamicDetailController extends GetxController {
       }
       if (res['status']) {
         List<ReplyItemModel> replies = res['data'].replies;
+        final hasMore = replies.length >= 20;
         acount.value = res['data'].page.acount;
         if (replies.isNotEmpty) {
-          noMore.value = '加载中...';
+          noMore.value = '上拉加载更多';
           if (replies.length < 20) {
             noMore.value = '没有更多了';
           }
@@ -103,17 +129,37 @@ class DynamicDetailController extends GetxController {
           replies.insertAll(0, res['data'].topReplies);
           replyList.value = replies;
         } else {
-          replyList.addAll(replies);
+          final ids =
+              replyList.map((reply) => reply.rpid).whereType<int>().toSet();
+          replyList.addAll(replies
+              .where((reply) => reply.rpid == null || ids.add(reply.rpid!)));
         }
         currentPage = nextPage;
+        _hasMore = hasMore;
+        _refreshFailed = false;
+        loadMoreError.value = '';
+      } else if (reqType == 'onLoad') {
+        loadMoreError.value = '评论分页加载失败（错误码 ${res['code'] ?? '未知'}）';
+      } else {
+        _refreshFailed = true;
+        loadMoreError.value = '';
       }
       replyReqCode.value = (res['code'] as num?)?.toInt() ?? -1;
       return res;
     } catch (error) {
       debugPrint('Dynamic replies failed: ${error.runtimeType}');
+      if (!isClosed && account == BlackHttp.account) {
+        if (reqType == 'onLoad') {
+          loadMoreError.value = '评论分页加载失败，请检查网络后重试';
+        } else {
+          _refreshFailed = true;
+          loadMoreError.value = '';
+        }
+      }
       return {'status': false, 'code': -1, 'msg': '评论加载失败，请检查网络后重试'};
     } finally {
       isLoadingMore = false;
+      loadingNextPage.value = false;
     }
   }
 

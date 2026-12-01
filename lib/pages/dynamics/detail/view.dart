@@ -117,8 +117,9 @@ class _DynamicDetailPageState extends State<DynamicDetailPage>
     scrollController.addListener(
       () {
         // 分页加载
-        if (scrollController.position.pixels >=
-            scrollController.position.maxScrollExtent - 300) {
+        if (_dynamicDetailController.canLoadMore &&
+            scrollController.position.pixels >=
+                scrollController.position.maxScrollExtent - 300) {
           EasyThrottle.throttle('replylist', const Duration(seconds: 2), () {
             _dynamicDetailController.queryReplyList(reqType: 'onLoad');
           });
@@ -320,16 +321,41 @@ class _DynamicDetailPageState extends State<DynamicDetailPage>
                                             100,
                                         child: Center(
                                           child: Obx(
-                                            () => Text(
-                                              _dynamicDetailController
-                                                  .noMore.value,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                color: Theme.of(context)
-                                                    .colorScheme
-                                                    .outline,
-                                              ),
-                                            ),
+                                            () => _dynamicDetailController
+                                                    .loadingNextPage.value
+                                                ? const CircularProgressIndicator()
+                                                : _dynamicDetailController
+                                                        .loadMoreError
+                                                        .value
+                                                        .isNotEmpty
+                                                    ? Column(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          Text(
+                                                              _dynamicDetailController
+                                                                  .loadMoreError
+                                                                  .value),
+                                                          TextButton(
+                                                            onPressed:
+                                                                _dynamicDetailController
+                                                                    .retryLoadMore,
+                                                            child: const Text(
+                                                                '重试本页'),
+                                                          ),
+                                                        ],
+                                                      )
+                                                    : Text(
+                                                        _dynamicDetailController
+                                                            .noMore.value,
+                                                        style: TextStyle(
+                                                          fontSize: 12,
+                                                          color:
+                                                              Theme.of(context)
+                                                                  .colorScheme
+                                                                  .outline,
+                                                        ),
+                                                      ),
                                           ),
                                         ),
                                       );

@@ -27,6 +27,73 @@ void main() {
   });
   tearDown(() => Get.reset());
 
+  test('分页失败停止自动请求，手动重试同页，去重后结束分页', () async {
+    Request();
+    Request.dio.interceptors.clear();
+    final pages = <int>[];
+    Request.dio.interceptors
+        .add(InterceptorsWrapper(onRequest: (options, handler) {
+      pages.add(options.queryParameters['pn'] as int);
+      if (pages.length == 1) {
+        handler.resolve(Response(requestOptions: options, data: {'code': -1}));
+      } else if (pages.length == 2) {
+        handler.resolve(
+            Response(requestOptions: options, data: {'code': 0, 'data': null}));
+      } else {
+        handler.resolve(Response(requestOptions: options, data: {
+          'code': 0,
+          'data': {
+            'page': {'acount': 21},
+            'config': <String, dynamic>{},
+            'upper': {'mid': 0},
+            'top_replies': [],
+            'replies': [
+              for (final id in [1, 21, 21])
+                {
+                  'rpid': id,
+                  'member': {
+                    'mid': '1',
+                    'level_info': {'current_level': 0},
+                    'pendant': <String, dynamic>{}
+                  },
+                  'content': {'message': '测试评论'},
+                  'up_action': <String, dynamic>{},
+                }
+            ],
+          },
+        }));
+      }
+    }));
+    final controller = DynamicDetailController(123, 17);
+    await controller.queryReplyList(reqType: 'onLoad');
+    expect(pages, isEmpty); // 首页未成功，不允许跳到下一页。
+    controller.currentPage = 1;
+    controller.replyList
+        .addAll(List.generate(20, (i) => ReplyItemModel(rpid: i + 1)));
+    await controller.queryReplyList(reqType: 'onLoad');
+    expect(controller.currentPage, 1);
+    expect(controller.replyList, hasLength(20));
+    expect(controller.loadMoreError.value, isNotEmpty);
+    expect(controller.canLoadMore, false);
+    await controller.queryReplyList(reqType: 'onLoad');
+    expect(pages, [2]);
+    await controller.retryLoadMore();
+    expect(controller.currentPage, 1);
+    expect(controller.loadingNextPage.value, false);
+    final first = controller.retryLoadMore();
+    final repeated = controller.retryLoadMore();
+    expect(identical(first, repeated), true);
+    await first;
+    expect(pages, [2, 2, 2]);
+    expect(controller.currentPage, 2);
+    expect(controller.replyList, hasLength(21));
+    expect(controller.loadMoreError.value, isEmpty);
+    expect(controller.noMore.value, '没有更多了');
+    await controller.queryReplyList(reqType: 'onLoad');
+    expect(pages, hasLength(3));
+    controller.scrollController.dispose();
+  });
+
   test('评论异常保留已有数据与页码，重复请求合并并释放加载状态', () async {
     Request();
     Request.dio.interceptors.clear();
