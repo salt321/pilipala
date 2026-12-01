@@ -57,7 +57,7 @@ class OfflineMediaController extends GetxController {
     OfflinePlayMode playMode = OfflinePlayMode.sequential,
   }) {
     if (items.isEmpty) {
-      SmartDialog.showToast('播放列表中没有可用的离线视频');
+      SmartDialog.showToast('播放列表中没有可用的视频');
       return;
     }
     Get.back();
@@ -88,10 +88,7 @@ class OfflineMediaController extends GetxController {
   }
 
   List<OfflineMediaItem> itemsOf(OfflinePlaylist playlist) {
-    return playlist.cacheKeys
-        .map((key) => _mediaByCacheKey[key])
-        .whereType<OfflineMediaItem>()
-        .toList(growable: false);
+    return playlistService.resolveItems(playlist, _mediaByCacheKey.values);
   }
 
   Future<void> createPlaylist(String name, Iterable<String> cacheKeys) async {

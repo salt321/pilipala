@@ -53,19 +53,20 @@ class OfflineVideoDetailPanel extends StatelessWidget {
                 runSpacing: 8,
                 children: [
                   const Chip(
-                    avatar: Icon(Icons.offline_pin, size: 18),
-                    label: Text('本地离线文件'),
+                    avatar: Icon(Icons.playlist_play, size: 18),
+                    label: Text('本地播放列表 · 缓存优先'),
                   ),
                   if (item.qualityLabel.isNotEmpty)
                     Chip(label: Text(item.qualityLabel)),
                   Chip(label: Text(Utils.timeFormat(item.durationSeconds))),
-                  Chip(label: Text(_formatBytes(item.sizeBytes))),
+                  if (item.sizeBytes > 0)
+                    Chip(label: Text(_formatBytes(item.sizeBytes))),
                 ],
               ),
               const SizedBox(height: 12),
               Text(
-                '离线模式不会加载 Bilibili 原始分 P、合集、评论或互动状态。'
-                '点赞、投币、收藏和转发等在线操作已隐藏。',
+                '此队列按你保存的具体视频和分 P 播放；有缓存时优先读取文件，否则需要联网。'
+                '简化详情不加载原始合集、评论或互动状态，在线互动请从视频原页面操作。',
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.outline,
                   height: 1.5,

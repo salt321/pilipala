@@ -208,7 +208,7 @@ class VideoDetailController extends GetxController
         mode: OfflinePlayMode.fromValue(argMap['offlinePlayMode']),
       );
       watchLaterTitle.value = argMap['playlistTitle'] as String? ?? '离线缓存';
-      tabs.assignAll(const ['离线详情', '评论']);
+      tabs.assignAll(const ['列表详情', '评论']);
       autoPlay.value = true;
       enableHeart = false;
       lockMediaPlaylist.value = true;
@@ -366,6 +366,10 @@ class VideoDetailController extends GetxController
   Future queryVideoUrl({bool resumeHistoryProgress = true}) async {
     offlineSourceReady.value = false;
     if (isOffline) return _initializeOfflineSource();
+    return _queryOnlineVideoUrl(resumeHistoryProgress: resumeHistoryProgress);
+  }
+
+  Future _queryOnlineVideoUrl({bool resumeHistoryProgress = true}) async {
     var result =
         await VideoHttp.videoUrl(cid: cid.value, bvid: bvid, qn: cacheVideoQa);
     if (result['status']) {
@@ -519,17 +523,22 @@ class VideoDetailController extends GetxController
   Future<Map<String, dynamic>> _initializeOfflineSource() async {
     final OfflineMediaItem? item = offlineCurrentItem.value;
     if (item == null) throw StateError('离线媒体信息不存在');
-    if (!await File(item.videoPath).exists()) {
-      throw StateError('离线视频文件不存在');
-    }
-    if (item.hasAudio && !await File(item.audioPath).exists()) {
-      throw StateError('离线音频文件不存在');
-    }
     bvid = item.bvid;
     cid.value = item.cid;
     danmakuCid.value = item.cid;
     oid.value = IdUtils.bv2av(item.bvid);
     cover.value = item.coverPath;
+    final cached = item.videoPath.isNotEmpty &&
+        await File(item.videoPath).exists() &&
+        (!item.hasAudio || await File(item.audioPath).exists());
+    if (isClosed) throw StateError('Player closed');
+    if (!cached) {
+      final result = await _queryOnlineVideoUrl(resumeHistoryProgress: false);
+      if (result['status'] != true) {
+        throw StateError('视频未缓存且在线加载失败，请检查网络或视频权限');
+      }
+      return Map<String, dynamic>.from(result);
+    }
     videoUrl = item.videoPath;
     audioUrl = item.audioPath;
     defaultST = Duration.zero;
@@ -579,7 +588,7 @@ class VideoDetailController extends GetxController
       return true;
     } catch (_) {
       offlineCurrentItem.value = offlineItems[previous];
-      SmartDialog.showToast('无法播放离线项目，请检查缓存文件后重试');
+      SmartDialog.showToast('无法播放该项目，请检查缓存、网络或视频权限后重试');
       return false;
     } finally {
       _offlineSwitching = false;
