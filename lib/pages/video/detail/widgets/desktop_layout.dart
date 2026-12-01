@@ -139,38 +139,49 @@ class _DesktopVideoLayoutState extends State<DesktopVideoLayout> {
                                     setState(() => _edgeHovered = true),
                                 onExit: (_) =>
                                     setState(() => _edgeHovered = false),
-                                child: Center(
+                                child: Align(
+                                    alignment: Alignment.centerRight,
                                     child: IgnorePointer(
-                                  ignoring: !_expanded && !_edgeHovered,
-                                  child: AnimatedOpacity(
-                                    opacity: _expanded || _edgeHovered ? 1 : 0,
-                                    duration: const Duration(milliseconds: 120),
-                                    child: SizedBox(
-                                        width: 24,
-                                        height: 72,
-                                        child: Material(
-                                            color:
-                                                colors.surfaceContainerHighest,
-                                            borderRadius:
-                                                BorderRadius.circular(6),
-                                            child: IconButton(
-                                              key: const ValueKey(
-                                                  'video-details-toggle'),
-                                              tooltip: _expanded
-                                                  ? '恢复简介与评论'
-                                                  : '收起简介与评论，展开视频',
-                                              padding: EdgeInsets.zero,
-                                              iconSize: 18,
-                                              onPressed: () => setState(() {
-                                                _expanded = !_expanded;
-                                                _edgeHovered = false;
-                                              }),
-                                              icon: Icon(_expanded
-                                                  ? Icons.chevron_left
-                                                  : Icons.chevron_right),
-                                            ))),
-                                  ),
-                                )),
+                                      ignoring: !_expanded && !_edgeHovered,
+                                      child: AnimatedOpacity(
+                                        opacity:
+                                            _expanded || _edgeHovered ? 1 : 0,
+                                        duration:
+                                            const Duration(milliseconds: 120),
+                                        child: SizedBox(
+                                            width: 12,
+                                            height: 72,
+                                            child: Material(
+                                                color: colors.inverseSurface
+                                                    .withValues(alpha: .85),
+                                                borderRadius: const BorderRadius
+                                                    .horizontal(
+                                                    left: Radius.circular(10)),
+                                                child: IconButton(
+                                                  key: const ValueKey(
+                                                      'video-details-toggle'),
+                                                  tooltip: _expanded
+                                                      ? '恢复简介与评论'
+                                                      : '收起简介与评论，展开视频',
+                                                  padding: EdgeInsets.zero,
+                                                  constraints:
+                                                      const BoxConstraints
+                                                          .tightFor(
+                                                          width: 12,
+                                                          height: 72),
+                                                  iconSize: 12,
+                                                  color:
+                                                      colors.onInverseSurface,
+                                                  onPressed: () => setState(() {
+                                                    _expanded = !_expanded;
+                                                    _edgeHovered = false;
+                                                  }),
+                                                  icon: Icon(_expanded
+                                                      ? Icons.chevron_left
+                                                      : Icons.chevron_right),
+                                                ))),
+                                      ),
+                                    )),
                               )),
                       ]));
                 })),

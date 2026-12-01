@@ -548,10 +548,7 @@ class _VideoDetailPageState extends State<VideoDetailPage>
           ? const SizedBox()
           : PLVideoPlayer(
               controller: plPlayerController!,
-              headerControl: mobile
-                  ? vdCtr.headerControl
-                  : const PreferredSize(
-                      preferredSize: Size.zero, child: SizedBox.shrink()),
+              headerControl: vdCtr.headerControl,
               danmuWidget: vdCtr.isOffline
                   ? null
                   : PlDanmaku(

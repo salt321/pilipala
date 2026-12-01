@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:async';
 
 import 'package:floating/floating.dart';
 import 'package:flutter/material.dart';
@@ -44,7 +45,7 @@ class HeaderControl extends StatefulWidget implements PreferredSizeWidget {
   State<HeaderControl> createState() => _HeaderControlState();
 
   @override
-  Size get preferredSize => throw UnimplementedError();
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
 }
 
 class _HeaderControlState extends State<HeaderControl> {
@@ -60,6 +61,7 @@ class _HeaderControlState extends State<HeaderControl> {
   late String heroTag;
   late VideoIntroController videoIntroController;
   late VideoDetailData videoDetail;
+  StreamSubscription<bool>? _fullscreenSubscription;
 
   @override
   void initState() {
@@ -75,7 +77,10 @@ class _HeaderControlState extends State<HeaderControl> {
   }
 
   void fullScreenStatusListener() {
-    widget.videoDetailCtr!.plPlayerController.isFullScreen.listen((bool val) {
+    isFullScreen.value = widget.controller!.isFullScreen.value;
+    _fullscreenSubscription = widget
+        .videoDetailCtr!.plPlayerController.isFullScreen
+        .listen((bool val) {
       isFullScreen.value = val;
 
       /// TODO setState() called after dispose()
@@ -83,6 +88,12 @@ class _HeaderControlState extends State<HeaderControl> {
         setState(() {});
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _fullscreenSubscription?.cancel();
+    super.dispose();
   }
 
   /// 设置面板
@@ -572,7 +583,12 @@ class _HeaderControlState extends State<HeaderControl> {
 
   /// 选择画质
   void showSetVideoQa() {
-    final List<FormatItem> videoFormat = videoInfo.supportFormats!;
+    videoInfo = widget.videoDetailCtr!.data;
+    final List<FormatItem> videoFormat = videoInfo.supportFormats ?? [];
+    if (videoFormat.isEmpty) {
+      SmartDialog.showToast('当前视频没有可切换的清晰度');
+      return;
+    }
     final VideoQuality currentVideoQa = widget.videoDetailCtr!.currentVideoQa;
 
     /// 总质量分类
@@ -600,6 +616,9 @@ class _HeaderControlState extends State<HeaderControl> {
 
     showModalBottomSheet(
       context: context,
+      constraints: Platform.isMacOS || Platform.isWindows || Platform.isLinux
+          ? const BoxConstraints(maxWidth: 480)
+          : null,
       elevation: 0,
       backgroundColor: Colors.transparent,
       builder: (BuildContext context) {
@@ -1171,6 +1190,31 @@ class _HeaderControlState extends State<HeaderControl> {
 
   @override
   Widget build(BuildContext context) {
+    if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) {
+      return Align(
+          alignment: Alignment.topRight,
+          child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Material(
+                  color: Colors.black.withValues(alpha: .55),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (!widget.videoDetailCtr!.isOffline)
+                      TextButton.icon(
+                          style: TextButton.styleFrom(
+                              foregroundColor: Colors.white),
+                          onPressed: showSetVideoQa,
+                          icon:
+                              const Icon(Icons.high_quality_outlined, size: 20),
+                          label: Text(
+                              '清晰度 · ${widget.videoDetailCtr!.currentVideoQa.description}')),
+                    IconButton(
+                        tooltip: '播放设置',
+                        color: Colors.white,
+                        onPressed: showSettingSheet,
+                        icon: const Icon(Icons.settings_outlined)),
+                  ]))));
+    }
     final _ = widget.controller!;
     const TextStyle textStyle = TextStyle(
       color: Colors.white,
