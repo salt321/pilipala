@@ -121,8 +121,9 @@ class HistoryController extends GetxController {
   // 观看历史暂停状态
   Future historyStatus() async {
     var res = await UserHttp.historyStatus();
-    if (isClosed || userInfo?.mid != userInfoCache.get('userInfoCache')?.mid)
+    if (isClosed || userInfo?.mid != userInfoCache.get('userInfoCache')?.mid) {
       return;
+    }
     if (res.data['code'] == 0) {
       pauseStatus.value = res.data['data'];
       localCache.put(LocalCacheKey.historyPause, res.data['data']);
