@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../utils/list_removal.dart';
 
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:html/parser.dart';
@@ -183,6 +184,7 @@ class UserHttp {
 
   // 清空历史记录
   static Future clearHistory() async {
+    final account = ListRemovalBus.account;
     var res = await Request().post(
       Api.clearHistory,
       data: {
@@ -190,6 +192,10 @@ class UserHttp {
         'csrf': await Request.getCsrf(),
       },
     );
+    if (res.data['code'] == 0) {
+      ListRemovalBus.publish(
+          ListRemoval(account, RemovalTarget.history, clear: true));
+    }
     return res;
   }
 
@@ -214,6 +220,7 @@ class UserHttp {
 
   // 移除已观看
   static Future toViewDel({int? aid}) async {
+    final account = ListRemovalBus.account;
     final Map<String, dynamic> params = {
       'jsonp': 'jsonp',
       'csrf': await Request.getCsrf(),
@@ -225,6 +232,8 @@ class UserHttp {
       data: params,
     );
     if (res.data['code'] == 0) {
+      ListRemovalBus.publish(
+          ListRemoval(account, RemovalTarget.watchLater, key: aid?.toString()));
       return {'status': true, 'msg': 'yeah！成功移除'};
     } else {
       return {'status': false, 'msg': res.data['message']};
@@ -252,6 +261,7 @@ class UserHttp {
 
   // 清空稍后再看
   static Future toViewClear() async {
+    final account = ListRemovalBus.account;
     var res = await Request().post(
       Api.toViewClear,
       data: {
@@ -260,6 +270,8 @@ class UserHttp {
       },
     );
     if (res.data['code'] == 0) {
+      ListRemovalBus.publish(
+          ListRemoval(account, RemovalTarget.watchLater, clear: true));
       return {'status': true, 'msg': '操作完成'};
     } else {
       return {'status': false, 'msg': res.data['message']};
@@ -268,6 +280,7 @@ class UserHttp {
 
   // 删除历史记录
   static Future delHistory(kid) async {
+    final account = ListRemovalBus.account;
     var res = await Request().post(
       Api.delHistory,
       data: {
@@ -277,6 +290,8 @@ class UserHttp {
       },
     );
     if (res.data['code'] == 0) {
+      ListRemovalBus.publish(
+          ListRemoval(account, RemovalTarget.history, key: kid.toString()));
       return {'status': true, 'msg': '已删除'};
     } else {
       return {'status': false, 'msg': res.data['message']};
