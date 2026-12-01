@@ -170,8 +170,10 @@ class _MediaPageState extends State<MediaPage>
         Row(children: [
           _statItem(context, '动态', loggedIn ? stat.dynamicCount : null,
               () => _account.pushDynamic()),
+          _statDivider(context),
           _statItem(context, '关注', loggedIn ? stat.following : null,
               () => _account.pushFollow()),
+          _statDivider(context),
           _statItem(context, '粉丝', loggedIn ? stat.follower : null,
               () => _account.pushFans()),
         ]),
@@ -194,6 +196,16 @@ class _MediaPageState extends State<MediaPage>
         ]),
       ),
     ));
+  }
+
+  Widget _statDivider(BuildContext context) {
+    return SizedBox(
+      width: 1,
+      height: 28,
+      child: ColoredBox(
+        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
+      ),
+    );
   }
 
   Widget _featureGrid(BuildContext context) {
