@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_volume_controller/flutter_volume_controller.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
@@ -20,6 +21,7 @@ import 'package:pilipala/services/service_locator.dart';
 import 'package:pilipala/utils/feed_back.dart';
 import 'package:pilipala/utils/global_data_cache.dart';
 import 'package:pilipala/utils/storage.dart';
+import 'package:pilipala/services/playlist_progress.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:status_bar_control/status_bar_control.dart';
 import 'package:universal_platform/universal_platform.dart';
@@ -98,6 +100,30 @@ class PlPlayerController {
   // 记录历史记录
   String _bvid = '';
   int _cid = 0;
+  int _lastSavedProgressSecond = -10;
+  bool _progressWriteWarning = false;
+  int? _progressAccount;
+
+  void _saveLocalProgress({bool force = false, bool completed = false}) {
+    if (videoType == 'live' || _bvid.isEmpty || _cid <= 0) return;
+    if (_progressAccount != PlaylistProgress.account) return;
+    final second = position.value.inSeconds;
+    if (!force && (second - _lastSavedProgressSecond).abs() < 10) return;
+    _lastSavedProgressSecond = second;
+    PlaylistProgress.save(
+            bvid: _bvid,
+            cid: _cid,
+            positionMs: position.value.inMilliseconds,
+            durationMs: duration.value.inMilliseconds,
+            completed: completed)
+        .catchError((Object _) {
+      if (!_progressWriteWarning) {
+        _progressWriteWarning = true;
+        SmartDialog.showToast('本机历史进度保存失败，请检查存储空间');
+      }
+    });
+  }
+
   int _heartDuration = 0;
   bool _enableHeart = true;
   bool _isFirstTime = true;
@@ -343,6 +369,10 @@ class PlPlayerController {
     bool enableSubTitle = false,
   }) async {
     try {
+      _saveLocalProgress(
+          force: true,
+          completed: playerStatus.status.value == PlayerStatus.completed);
+      _lastSavedProgressSecond = -10;
       _autoPlay = autoplay;
       _looping = looping;
       // 初始化视频倍速
@@ -353,6 +383,7 @@ class PlPlayerController {
       _direction.value = direction ?? 'horizontal';
       _bvid = bvid;
       _cid = cid;
+      _progressAccount = PlaylistProgress.account;
       _enableHeart = enableHeart;
       _isFirstTime = isFirstTime;
       _durationIsAuthoritative = durationIsAuthoritative &&
@@ -561,6 +592,7 @@ class PlPlayerController {
         }),
         videoPlayerController!.stream.completed.listen((event) {
           if (event) {
+            _saveLocalProgress(force: true, completed: true);
             playerStatus.status.value = PlayerStatus.completed;
 
             /// 触发回调事件
@@ -575,6 +607,9 @@ class PlPlayerController {
         videoPlayerController!.stream.position.listen((event) {
           _position.value = event;
           updatePositionSecond();
+          if (playerStatus.status.value == PlayerStatus.playing) {
+            _saveLocalProgress();
+          }
           if (!isSliderMoving.value) {
             _sliderPosition.value = event;
             updateSliderPositionSecond();
@@ -1060,6 +1095,9 @@ class PlPlayerController {
   }
 
   Future<void> dispose({String type = 'single'}) async {
+    _saveLocalProgress(
+        force: true,
+        completed: playerStatus.status.value == PlayerStatus.completed);
     // 每次减1，最后销毁
     if (type == 'single' && playerCount.value > 1) {
       _playerCount.value -= 1;
