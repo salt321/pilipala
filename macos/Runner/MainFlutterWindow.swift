@@ -5,6 +5,9 @@ import WebKit
 class MainFlutterWindow: NSWindow {
   private var loginChannel: FlutterMethodChannel?
   private var webLogin: DesktopWebLogin?
+  private var playerWindowChannel: FlutterMethodChannel?
+  private var playerWindowFrame: NSRect?
+  private var playerWindowStyle: NSWindow.StyleMask?
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController.init()
     self.contentViewController = flutterViewController
@@ -13,6 +16,40 @@ class MainFlutterWindow: NSWindow {
     self.center()
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    let windowChannel = FlutterMethodChannel(name: "pilipala/desktop_window",
+      binaryMessenger: flutterViewController.engine.binaryMessenger)
+    playerWindowChannel = windowChannel
+    windowChannel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else {
+        result(FlutterError(code: "window_closed", message: "窗口已关闭", details: nil))
+        return
+      }
+      switch call.method {
+      case "enterPlayerFullscreen":
+        // If macOS itself already owns fullscreen, leave that state untouched.
+        if self.playerWindowFrame == nil && !self.styleMask.contains(.fullScreen) {
+          guard let screen = self.screen else {
+            result(FlutterError(code: "screen_unavailable", message: "无法获取当前显示器", details: nil))
+            return
+          }
+          self.playerWindowFrame = self.frame
+          self.playerWindowStyle = self.styleMask
+          self.styleMask = [.borderless, .resizable]
+          self.setFrame(screen.frame, display: true)
+        }
+        result(nil)
+      case "exitPlayerFullscreen":
+        if let frame = self.playerWindowFrame, let style = self.playerWindowStyle {
+          self.styleMask = style
+          self.setFrame(frame, display: true)
+          self.playerWindowFrame = nil
+          self.playerWindowStyle = nil
+        }
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
     let channel = FlutterMethodChannel(
       name: "pilipala/desktop_login", binaryMessenger: flutterViewController.engine.binaryMessenger)
     loginChannel = channel

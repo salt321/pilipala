@@ -43,6 +43,11 @@ Future<void> verticalScreen() async {
 }
 
 Future<void> enterFullScreen() async {
+  if (Platform.isMacOS) {
+    await const MethodChannel('pilipala/desktop_window')
+        .invokeMethod<void>('enterPlayerFullscreen');
+    return;
+  }
   await SystemChrome.setEnabledSystemUIMode(
     SystemUiMode.immersiveSticky,
   );
@@ -50,6 +55,11 @@ Future<void> enterFullScreen() async {
 
 //退出全屏显示
 Future<void> exitFullScreen() async {
+  if (Platform.isMacOS) {
+    await const MethodChannel('pilipala/desktop_window')
+        .invokeMethod<void>('exitPlayerFullscreen');
+    return;
+  }
   dynamic document;
   late SystemUiMode mode = SystemUiMode.edgeToEdge;
   try {
@@ -65,7 +75,7 @@ Future<void> exitFullScreen() async {
         overlays: SystemUiOverlay.values,
       );
       await SystemChrome.setPreferredOrientations([]);
-    } else if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) {
+    } else if (Platform.isWindows || Platform.isLinux) {
       await const MethodChannel('com.alexmercerind/media_kit_video')
           .invokeMethod(
         'Utils.ExitNativeFullscreen',

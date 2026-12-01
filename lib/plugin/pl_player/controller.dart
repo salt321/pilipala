@@ -79,6 +79,7 @@ class PlPlayerController {
   final Rx<bool> _doubleSpeedStatus = false.obs;
   final Rx<bool> _controlsLock = false.obs;
   final Rx<bool> _isFullScreen = false.obs;
+  Future<void>? _desktopFullscreenTask;
   final Rx<bool> _subTitleOpen = false.obs;
   final Rx<int> _subTitleCode = (-1).obs;
   // 默认投稿视频格式
@@ -977,6 +978,18 @@ class PlPlayerController {
 
   // 全屏
   Future<void> triggerFullScreen({bool status = true}) async {
+    if (Platform.isMacOS) {
+      if (_desktopFullscreenTask != null) return _desktopFullscreenTask;
+      if (isFullScreen.value == status) return;
+      final task = _setDesktopFullscreen(status);
+      _desktopFullscreenTask = task;
+      try {
+        await task;
+      } finally {
+        _desktopFullscreenTask = null;
+      }
+      return;
+    }
     FullScreenMode mode = FullScreenModeCode.fromCode(
         setting.get(SettingBoxKey.fullScreenMode, defaultValue: 0))!;
     final mobile = Platform.isAndroid || Platform.isIOS;
@@ -1004,6 +1017,19 @@ class PlPlayerController {
       exitFullScreen();
       if (mobile) await verticalScreen();
       toggleFullScreen(false);
+    }
+  }
+
+  Future<void> _setDesktopFullscreen(bool active) async {
+    try {
+      if (active) {
+        await enterFullScreen();
+      } else {
+        await exitFullScreen();
+      }
+      toggleFullScreen(active);
+    } catch (_) {
+      SmartDialog.showToast('窗口全屏切换失败，请重试');
     }
   }
 
@@ -1103,6 +1129,10 @@ class PlPlayerController {
   }
 
   Future<void> dispose({String type = 'single'}) async {
+    if (Platform.isMacOS) {
+      await _desktopFullscreenTask;
+      if (isFullScreen.value) await triggerFullScreen(status: false);
+    }
     _saveLocalProgress(
         force: true,
         completed: playerStatus.status.value == PlayerStatus.completed);
