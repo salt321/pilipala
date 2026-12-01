@@ -16,6 +16,7 @@ import 'package:pilipala/plugin/pl_socket/index.dart';
 import 'package:pilipala/utils/live.dart';
 import '../../models/live/room_info_h5.dart';
 import '../../utils/storage.dart';
+import 'live_playback_recovery.dart';
 
 class LiveRoomController extends GetxController {
   String cover = '';
@@ -48,6 +49,66 @@ class LiveRoomController extends GetxController {
   RxBool danmakuSwitch = true.obs;
   String buvid = '';
   RxBool isPortrait = false.obs;
+  final reconnectMessage = ''.obs;
+  final canRetryPlayback = false.obs;
+  Future? _sourceRequest;
+  Timer? _playbackMonitor;
+  StreamSubscription? _playbackErrors;
+  bool _playbackClosed = false;
+  bool _playbackFailed = false;
+  Duration _lastPosition = Duration.zero;
+  late final LivePlaybackRecovery _recovery = LivePlaybackRecovery(
+    reconnect: () async {
+      final result = await queryLiveInfo();
+      if (result['ended'] == true) return LiveReconnectResult.ended;
+      return result['status'] == true
+          ? LiveReconnectResult.opened
+          : LiveReconnectResult.failed;
+    },
+    onState: (message, retryable) {
+      if (_playbackClosed || isClosed) return;
+      reconnectMessage.value = message;
+      canRetryPlayback.value = retryable;
+    },
+  );
+
+  void retryPlayback() => _recovery.retry();
+
+  void _monitorPlayback() {
+    _playbackErrors?.cancel();
+    _playbackFailed = false;
+    _lastPosition = plPlayerController.position.value;
+    _playbackErrors =
+        plPlayerController.videoPlayerController?.stream.error.listen((_) {
+      _playbackFailed = true;
+    });
+    _playbackMonitor ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_playbackClosed || isClosed || _sourceRequest != null) return;
+      final position = plPlayerController.position.value;
+      final progressed = position > _lastPosition;
+      _lastPosition = position;
+      final status = plPlayerController.playerStatus.status.value;
+      _recovery.observe(
+        progressed: progressed,
+        paused: status == PlayerStatus.paused &&
+            !plPlayerController.isBuffering.value &&
+            !_playbackFailed,
+        failed: _playbackFailed ||
+            status == PlayerStatus.completed ||
+            plPlayerController.dataStatus.status.value == DataStatus.error,
+      );
+      if (progressed) _playbackFailed = false;
+    });
+  }
+
+  void stopPlaybackRecovery() {
+    _playbackClosed = true;
+    _playbackMonitor?.cancel();
+    _playbackMonitor = null;
+    _playbackErrors?.cancel();
+    _playbackErrors = null;
+    _recovery.dispose();
+  }
 
   @override
   void onInit() {
@@ -134,16 +195,28 @@ class LiveRoomController extends GetxController {
       autoplay: true,
     );
     plPlayerController.isOpenDanmu.value = danmakuSwitch.value;
+    if (plPlayerController.dataStatus.status.value == DataStatus.error) {
+      throw StateError('live player initialization failed');
+    }
     heartBeat();
   }
 
-  Future queryLiveInfo() async {
+  Future queryLiveInfo() {
+    if (_playbackClosed || isClosed)
+      return Future.value({'status': false, 'msg': '直播间已关闭'});
+    return _sourceRequest ??=
+        _requestLiveInfo().whenComplete(() => _sourceRequest = null);
+  }
+
+  Future _requestLiveInfo() async {
     try {
       final res = await LiveHttp.liveRoomInfo(roomId: roomId, qn: currentQn);
-      if (isClosed) return {'status': false, 'msg': '直播间已关闭'};
+      if (isClosed || _playbackClosed)
+        return {'status': false, 'msg': '直播间已关闭'};
       if (res['status'] != true) return res;
       final info = res['data'] as RoomInfoModel;
-      if (info.liveStatus != 1) return {'status': false, 'msg': '主播暂未开播'};
+      if (info.liveStatus != 1)
+        return {'status': false, 'ended': true, 'msg': '主播暂未开播'};
       isPortrait.value = info.isPortrait ?? false;
       final item = selectPlayableCodec(info);
       if (item == null) return {'status': false, 'msg': '接口未提供可用直播地址，请重试'};
@@ -163,6 +236,9 @@ class LiveRoomController extends GetxController {
         return {'status': false, 'msg': '直播地址格式异常，请重试'};
       }
       await playerInit(url);
+      if (isClosed || _playbackClosed)
+        return {'status': false, 'msg': '直播间已关闭'};
+      _monitorPlayback();
       return res;
     } catch (_) {
       return {'status': false, 'msg': '直播地址解析或播放器初始化失败，请重试'};
@@ -190,6 +266,7 @@ class LiveRoomController extends GetxController {
 
   // 修改画质
   void changeQn(int qn) async {
+    if (_sourceRequest != null) return;
     tempCurrentQn = currentQn;
     if (currentQn == qn) {
       return;
@@ -332,6 +409,7 @@ class LiveRoomController extends GetxController {
 
   @override
   void onClose() {
+    stopPlaybackRecovery();
     heartBeat();
     plSocket?.onClose();
     super.onClose();
