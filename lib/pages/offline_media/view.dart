@@ -48,11 +48,20 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
   }
 
   Future<void> _confirmDelete(OfflineMediaItem item) async {
+    String impact;
+    try {
+      impact =
+          await _controller.playlistService.cacheRemovalImpact([item.cacheKey]);
+    } catch (_) {
+      if (mounted) Get.snackbar('无法删除', '未能读取缓存引用，请重试');
+      return;
+    }
+    if (!mounted) return;
     final bool? confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('删除离线缓存'),
-        content: Text('确定删除“${item.title}”吗？'),
+        content: Text('确定删除“${item.title}”吗？\n$impact'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -149,11 +158,15 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
         Get.snackbar('无法缓存', '列表为空或项目缺少视频信息，请重新加入视频');
         return;
       }
+      final free = await _controller.cacheService.availableBytes();
+      if (!mounted) return;
       final confirmed = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
                   title: const Text('批量缓存播放列表'),
                   content: Text('将依次处理 ${items.length} 个项目，已缓存项目会跳过。'
+                      '\n${free == null ? '可用空间未知，请确认设备存储空间。' : '当前可用空间：${_formatBytes(free)}。'}'
+                      '\n总下载大小取决于实际视频源；至少保留 32 MiB 安全余量。\n'
                       '需要网络并占用本机存储空间，建议使用 Wi-Fi。'
                       '${missing > 0 ? '\n另有 $missing 个旧项目缺少信息，无法缓存，请重新加入。' : ''}'
                       '\n请保持此页面打开；停止后保留已经完成的缓存。'),

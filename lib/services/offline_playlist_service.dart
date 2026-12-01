@@ -80,6 +80,16 @@ class OfflinePlaylistService {
     return result;
   }
 
+  Future<String> cacheRemovalImpact(Iterable<String> cacheKeys) async {
+    final keys = cacheKeys.toSet();
+    final lists = await listPlaylists();
+    final affected =
+        lists.where((list) => list.cacheKeys.any(keys.contains)).toList();
+    final names = affected.take(3).map((list) => '“${list.name}”').join('、');
+    return '${affected.isEmpty ? '没有播放列表引用这些缓存。' : '影响 ${affected.length} 个播放列表：$names${affected.length > 3 ? '等' : ''}。'}'
+        '\n本地文件将永久删除；已保存在线视频信息的项目保留，可联网播放；仅缓存引用将从所有列表移除。此操作无法撤销。';
+  }
+
   Future<OfflinePlaylist> create({
     required String name,
     required Iterable<String> cacheKeys,

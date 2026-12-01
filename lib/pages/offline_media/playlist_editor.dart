@@ -6,6 +6,7 @@ import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 import 'package:pilipala/pages/offline_media/media_selector.dart';
 import 'package:pilipala/plugin/pl_player/controller.dart';
+import 'package:pilipala/services/offline_playlist_service.dart';
 
 class OfflinePlaylistEditorSheet extends StatefulWidget {
   const OfflinePlaylistEditorSheet({
@@ -105,6 +106,20 @@ class _OfflinePlaylistEditorSheetState
     final selected = await showDialog<List<OfflineMediaItem>>(
         context: context, builder: (_) => OfflineMediaSelector(items: choices));
     if (!mounted || selected == null) return;
+    String impact = '';
+    if (action == 'delete') {
+      try {
+        impact = await OfflinePlaylistService.instance
+            .cacheRemovalImpact(selected.map((item) => item.cacheKey));
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: Text('未能读取缓存引用，请重试')));
+        }
+        return;
+      }
+      if (!mounted) return;
+    }
     if (action == 'delete' || (action == 'remove' && selected.length > 1)) {
       final confirmed = await showDialog<bool>(
           context: context,
@@ -113,7 +128,7 @@ class _OfflinePlaylistEditorSheetState
                       ? '删除 ${selected.length} 个缓存？'
                       : '删除 ${selected.length} 个列表项目？'),
                   content: Text(action == 'delete'
-                      ? '将停止当前播放并永久删除本地文件。已保存在线视频信息的列表项目仍可联网播放；仅缓存引用会被移除。此操作无法撤销。'
+                      ? '将停止当前播放。\n$impact'
                       : '将从当前列表删除所选项目并自动保存，本地缓存文件仍保留。'),
                   actions: [
                     TextButton(
