@@ -17,6 +17,7 @@ import 'api.dart';
 import 'constants.dart';
 import 'interceptor.dart';
 import 'black.dart';
+import 'load_failure.dart';
 import '../utils/blacklist_filter.dart';
 
 class Request {
@@ -221,6 +222,16 @@ class Request {
    */
   get(url, {data, options, cancelToken, extra}) async {
     final path = Uri.parse(url.toString()).path;
+    final classifyFailure = {
+      Api.replyList,
+      Api.userFavFolder,
+      Api.userFavFolderDetail,
+      Api.liveList,
+      Api.liveRoomInfo,
+      Api.liveRoomInfoH5,
+      Api.getFollowingLive,
+      '/room/v3/area/getRoomList',
+    }.any((endpoint) => Uri.parse(endpoint).path == path);
     final filterContent = {
       Api.recommendListWeb,
       Uri.parse(Api.recommendListApp).path,
@@ -268,8 +279,29 @@ class Request {
         response.data =
             BlacklistFilter.filter(response.data, BlackHttp.blockedIds);
       }
+      if (classifyFailure &&
+          response.data is Map &&
+          response.data['code'] != 0) {
+        final failure = LoadFailure.fromApi(response.data['code']);
+        response.data = {
+          ...response.data as Map,
+          'message': failure.message,
+          'failure_kind': failure.kind
+        };
+      }
       return response;
     } on DioException catch (e) {
+      if (classifyFailure) {
+        final failure = LoadFailure.fromDio(e);
+        return Response(
+            requestOptions: RequestOptions(),
+            statusCode: e.response?.statusCode,
+            data: {
+              'message': failure.message,
+              'failure_kind': failure.kind,
+              'http_status': e.response?.statusCode
+            });
+      }
       Response errResponse = Response(
         data: {
           'message': await ApiInterceptor.dioError(e)
