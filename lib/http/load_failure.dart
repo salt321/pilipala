@@ -6,7 +6,7 @@ class LoadFailure {
   final String kind;
   final String message;
 
-  factory LoadFailure.fromApi(dynamic code) {
+  factory LoadFailure.fromApi(dynamic code, {bool comments = false}) {
     final value = code is int ? code : int.tryParse(code?.toString() ?? '');
     switch (value) {
       case -101:
@@ -16,7 +16,9 @@ class LoadFailure {
       case -404:
         return const LoadFailure('unavailable', '内容不存在或已不可用');
       case 12002:
-        return const LoadFailure('comments_closed', '评论区已关闭');
+        return comments
+            ? const LoadFailure('comments_closed', '评论区已关闭')
+            : const LoadFailure('unknown', '请求失败（接口状态码 12002），请稍后重试');
       case -352:
       case -412:
         return const LoadFailure('restricted', '请求受到访问限制，请稍后重试');
@@ -40,14 +42,18 @@ class LoadFailure {
         return const LoadFailure('cancelled', '请求已取消，可重新加载');
       case DioExceptionType.badResponse:
         final status = error.response?.statusCode;
-        if (status == 401)
+        if (status == 401) {
           return const LoadFailure('authentication', '服务器要求身份验证，请重新登录');
-        if (status == 403)
+        }
+        if (status == 403) {
           return const LoadFailure('permission', '服务器拒绝访问，请确认权限或稍后重试');
-        if (status == 404)
+        }
+        if (status == 404) {
           return const LoadFailure('http_not_found', '请求的接口地址不存在，不代表内容已删除');
-        if (status == 429)
+        }
+        if (status == 429) {
           return const LoadFailure('restricted', '请求过于频繁，请稍后重试');
+        }
         return LoadFailure('server', '服务器响应异常（HTTP ${status ?? '未知'}），请稍后重试');
       case DioExceptionType.unknown:
         return const LoadFailure('unknown', '请求发生异常，暂时无法确认原因，请重试');

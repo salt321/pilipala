@@ -282,7 +282,8 @@ class Request {
       if (classifyFailure &&
           response.data is Map &&
           response.data['code'] != 0) {
-        final failure = LoadFailure.fromApi(response.data['code']);
+        final failure = LoadFailure.fromApi(response.data['code'],
+            comments: path == Api.replyList);
         response.data = {
           ...response.data as Map,
           'message': failure.message,

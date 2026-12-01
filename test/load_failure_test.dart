@@ -7,7 +7,8 @@ void main() {
     expect(LoadFailure.fromApi(-101).kind, 'authentication');
     expect(LoadFailure.fromApi('-403').kind, 'permission');
     expect(LoadFailure.fromApi(-404).kind, 'unavailable');
-    expect(LoadFailure.fromApi(12002).kind, 'comments_closed');
+    expect(LoadFailure.fromApi(12002, comments: true).kind, 'comments_closed');
+    expect(LoadFailure.fromApi(12002).kind, 'unknown');
     expect(LoadFailure.fromApi(-352).kind, 'restricted');
     expect(LoadFailure.fromApi(98765).message, contains('98765'));
     expect(LoadFailure.fromApi(null).kind, 'unknown');
