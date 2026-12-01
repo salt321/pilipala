@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:pilipala/http/html.dart';
+import 'package:pilipala/http/black.dart';
 import 'package:pilipala/http/reply.dart';
 import 'package:pilipala/models/common/reply_sort_type.dart';
 import 'package:pilipala/models/video/reply/item.dart';
@@ -26,6 +27,7 @@ class DynamicDetailController extends GetxController {
   RxString sortTypeLabel = ReplySortType.time.labels.obs;
   Box setting = GStrorage.setting;
   RxInt replyReqCode = 200.obs;
+  Future? _pendingReplies;
 
   @override
   void onInit() {
@@ -50,7 +52,12 @@ class DynamicDetailController extends GetxController {
     sortTypeLabel.value = _sortType.labels;
   }
 
-  Future queryReplyList({reqType = 'init'}) async {
+  Future queryReplyList({reqType = 'init'}) {
+    return _pendingReplies ??= _requestReplies(reqType: reqType)
+        .whenComplete(() => _pendingReplies = null);
+  }
+
+  Future _requestReplies({required String reqType}) async {
     if ((oid ?? 0) <= 0 || type == null) {
       isLoadingMore = false;
       return <String, dynamic>{
@@ -59,50 +66,60 @@ class DynamicDetailController extends GetxController {
         'msg': '该动态没有可用的评论标识',
       };
     }
-    if (reqType == 'init') {
-      currentPage = 0;
-    }
-    var res = await ReplyHttp.replyList(
-      oid: oid!,
-      pageNum: currentPage + 1,
-      type: type!,
-      sort: _sortType.index,
-    );
-    if (res['status']) {
-      List<ReplyItemModel> replies = res['data'].replies;
-      acount.value = res['data'].page.acount;
-      if (replies.isNotEmpty) {
-        currentPage++;
-        noMore.value = '加载中...';
-        if (replies.length < 20) {
-          noMore.value = '没有更多了';
-        }
-      } else {
-        noMore.value = currentPage == 0 ? '还没有评论' : '没有更多了';
+    final account = BlackHttp.account;
+    final nextPage = reqType == 'init' ? 1 : currentPage + 1;
+    isLoadingMore = true;
+    try {
+      var res = await ReplyHttp.replyList(
+        oid: oid!,
+        pageNum: nextPage,
+        type: type!,
+        sort: _sortType.index,
+      );
+      if (isClosed || account != BlackHttp.account) {
+        return {'status': false, 'msg': '页面或账号已变化，请重新打开详情'};
       }
-      if (reqType == 'init') {
-        // 添加置顶回复
-        if (res['data'].upper.top != null) {
-          bool flag = res['data']
-              .topReplies
-              .any((reply) => reply.rpid == res['data'].upper.top.rpid);
-          if (!flag) {
-            replies.insert(0, res['data'].upper.top);
+      if (res['status']) {
+        List<ReplyItemModel> replies = res['data'].replies;
+        acount.value = res['data'].page.acount;
+        if (replies.isNotEmpty) {
+          noMore.value = '加载中...';
+          if (replies.length < 20) {
+            noMore.value = '没有更多了';
           }
+        } else {
+          noMore.value = reqType == 'init' ? '还没有评论' : '没有更多了';
         }
-        replies.insertAll(0, res['data'].topReplies);
-        replyList.value = replies;
-      } else {
-        replyList.addAll(replies);
+        if (reqType == 'init') {
+          // 添加置顶回复
+          if (res['data'].upper.top != null) {
+            bool flag = res['data']
+                .topReplies
+                .any((reply) => reply.rpid == res['data'].upper.top.rpid);
+            if (!flag) {
+              replies.insert(0, res['data'].upper.top);
+            }
+          }
+          replies.insertAll(0, res['data'].topReplies);
+          replyList.value = replies;
+        } else {
+          replyList.addAll(replies);
+        }
+        currentPage = nextPage;
       }
+      replyReqCode.value = (res['code'] as num?)?.toInt() ?? -1;
+      return res;
+    } catch (error) {
+      debugPrint('Dynamic replies failed: ${error.runtimeType}');
+      return {'status': false, 'code': -1, 'msg': '评论加载失败，请检查网络后重试'};
+    } finally {
+      isLoadingMore = false;
     }
-    replyReqCode.value = (res['code'] as num?)?.toInt() ?? -1;
-    isLoadingMore = false;
-    return res;
   }
 
   // 排序搜索评论
   queryBySort() {
+    if (_pendingReplies != null) return _pendingReplies;
     feedBack();
     switch (_sortType) {
       case ReplySortType.time:
@@ -114,8 +131,7 @@ class DynamicDetailController extends GetxController {
     }
     sortTypeTitle.value = _sortType.titles;
     sortTypeLabel.value = _sortType.labels;
-    replyList.clear();
-    queryReplyList(reqType: 'init');
+    return queryReplyList(reqType: 'init');
   }
 
   // 根据jumpUrl获取动态html

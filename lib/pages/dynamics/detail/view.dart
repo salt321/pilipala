@@ -195,10 +195,9 @@ class _DynamicDetailPageState extends State<DynamicDetailPage>
         // actions: _detailModel != null ? appBarAction() : [],
       ),
       body: RefreshIndicator(
-        onRefresh: () async {
-          await _dynamicDetailController.queryReplyList();
-        },
+        onRefresh: _reloadReplies,
         child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
           controller: scrollController,
           slivers: [
             if (action != 'comment')
@@ -248,8 +247,7 @@ class _DynamicDetailPageState extends State<DynamicDetailPage>
                       SizedBox(
                         height: 35,
                         child: TextButton.icon(
-                          onPressed: () =>
-                              _dynamicDetailController.queryBySort(),
+                          onPressed: () => _reloadReplies(changeSort: true),
                           icon: const Icon(Icons.sort, size: 16),
                           label: Obx(() => Text(
                                 _dynamicDetailController.sortTypeLabel.value,
@@ -266,77 +264,98 @@ class _DynamicDetailPageState extends State<DynamicDetailPage>
             FutureBuilder(
               future: _futureBuilderFuture,
               builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.done) {
-                  if (snapshot.hasError || snapshot.data is! Map) {
+                final hasReplies =
+                    _dynamicDetailController.replyList.isNotEmpty;
+                if (snapshot.connectionState == ConnectionState.done ||
+                    hasReplies) {
+                  if ((snapshot.hasError || snapshot.data is! Map) &&
+                      !hasReplies) {
                     return HttpError(
-                      errMsg: snapshot.error?.toString() ?? '评论加载失败',
+                      errMsg: '评论加载失败，请重试',
                       fn: _reloadReplies,
                     );
                   }
-                  final Map data = snapshot.data as Map;
-                  if (data['status'] == true) {
+                  final Map data = snapshot.data is Map
+                      ? snapshot.data as Map
+                      : {'status': true};
+                  if (data['status'] == true || hasReplies) {
                     RxList<ReplyItemModel> replyList =
                         _dynamicDetailController.replyList;
                     // 请求成功
-                    return Obx(
-                      () => replyList.isEmpty &&
-                              _dynamicDetailController.isLoadingMore
-                          ? SliverList(
-                              delegate:
-                                  SliverChildBuilderDelegate((context, index) {
-                                return const VideoReplySkeleton();
-                              }, childCount: 8),
-                            )
-                          : SliverList(
-                              delegate: SliverChildBuilderDelegate(
-                                (context, index) {
-                                  if (index == replyList.length) {
-                                    return Container(
-                                      padding: EdgeInsets.only(
-                                          bottom: MediaQuery.of(context)
-                                              .padding
-                                              .bottom),
-                                      height: MediaQuery.of(context)
-                                              .padding
-                                              .bottom +
-                                          100,
-                                      child: Center(
-                                        child: Obx(
-                                          () => Text(
-                                            _dynamicDetailController
-                                                .noMore.value,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .outline,
+                    return SliverMainAxisGroup(slivers: [
+                      if (snapshot.connectionState != ConnectionState.done)
+                        const SliverToBoxAdapter(
+                            child: LinearProgressIndicator()),
+                      if (snapshot.connectionState == ConnectionState.done &&
+                          data['status'] != true)
+                        SliverToBoxAdapter(
+                            child: ListTile(
+                          title:
+                              Text(data['msg']?.toString() ?? '评论刷新失败，已保留原内容'),
+                          trailing: TextButton(
+                              onPressed: _reloadReplies,
+                              child: const Text('重试')),
+                        )),
+                      Obx(
+                        () => replyList.isEmpty &&
+                                _dynamicDetailController.isLoadingMore
+                            ? SliverList(
+                                delegate: SliverChildBuilderDelegate(
+                                    (context, index) {
+                                  return const VideoReplySkeleton();
+                                }, childCount: 8),
+                              )
+                            : SliverList(
+                                delegate: SliverChildBuilderDelegate(
+                                  (context, index) {
+                                    if (index == replyList.length) {
+                                      return Container(
+                                        padding: EdgeInsets.only(
+                                            bottom: MediaQuery.of(context)
+                                                .padding
+                                                .bottom),
+                                        height: MediaQuery.of(context)
+                                                .padding
+                                                .bottom +
+                                            100,
+                                        child: Center(
+                                          child: Obx(
+                                            () => Text(
+                                              _dynamicDetailController
+                                                  .noMore.value,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .outline,
+                                              ),
                                             ),
                                           ),
                                         ),
-                                      ),
-                                    );
-                                  } else {
-                                    return ReplyItem(
-                                      replyItem: replyList[index],
-                                      showReplyRow: true,
-                                      replyLevel: '1',
-                                      replyReply:
-                                          (replyItem, currentReply, loadMore) =>
-                                              replyReply(replyItem,
-                                                  currentReply, loadMore),
-                                      replyType: ReplyType.values[replyType],
-                                      addReply: (replyItem) {
-                                        replyList[index]
-                                            .replies!
-                                            .add(replyItem);
-                                      },
-                                    );
-                                  }
-                                },
-                                childCount: replyList.length + 1,
+                                      );
+                                    } else {
+                                      return ReplyItem(
+                                        replyItem: replyList[index],
+                                        showReplyRow: true,
+                                        replyLevel: '1',
+                                        replyReply: (replyItem, currentReply,
+                                                loadMore) =>
+                                            replyReply(replyItem, currentReply,
+                                                loadMore),
+                                        replyType: ReplyType.values[replyType],
+                                        addReply: (replyItem) {
+                                          replyList[index]
+                                              .replies!
+                                              .add(replyItem);
+                                        },
+                                      );
+                                    }
+                                  },
+                                  childCount: replyList.length + 1,
+                                ),
                               ),
-                            ),
-                    );
+                      )
+                    ]);
                   } else {
                     // 请求错误
                     return HttpError(
@@ -409,11 +428,15 @@ class _DynamicDetailPageState extends State<DynamicDetailPage>
     );
   }
 
-  void _reloadReplies() {
+  Future<void> _reloadReplies({bool changeSort = false}) async {
     if (oid <= 0) return;
+    final future = changeSort
+        ? _dynamicDetailController.queryBySort()
+        : _dynamicDetailController.queryReplyList();
     setState(() {
-      _futureBuilderFuture = _dynamicDetailController.queryReplyList();
+      _futureBuilderFuture = future;
     });
+    await future;
   }
 }
 

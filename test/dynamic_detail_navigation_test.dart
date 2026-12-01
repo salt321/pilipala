@@ -1,11 +1,15 @@
 import 'dart:io';
+import 'package:dio/dio.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get/get.dart';
+import 'package:get/get.dart' hide Response;
+import 'package:pilipala/http/index.dart';
 import 'package:hive/hive.dart';
 import 'package:pilipala/models/dynamics/result.dart';
 import 'package:pilipala/pages/dynamics/detail/view.dart';
+import 'package:pilipala/pages/dynamics/detail/controller.dart';
+import 'package:pilipala/models/video/reply/item.dart';
 import 'package:pilipala/utils/storage.dart';
 
 void main() {
@@ -15,12 +19,99 @@ void main() {
     Hive.init(directory.path);
     GStrorage.setting = await Hive.openBox('settings');
     GStrorage.userInfo = await Hive.openBox('user');
+    GStrorage.localCache = await Hive.openBox('cache');
   });
   tearDownAll(() async {
     await Hive.close();
     await directory.delete(recursive: true);
   });
   tearDown(() => Get.reset());
+
+  test('评论异常保留已有数据与页码，重复请求合并并释放加载状态', () async {
+    Request();
+    Request.dio.interceptors.clear();
+    var requests = 0;
+    Request.dio.interceptors
+        .add(InterceptorsWrapper(onRequest: (options, handler) {
+      requests++;
+      handler.resolve(
+          Response(requestOptions: options, data: {'code': 0, 'data': null}));
+    }));
+    final controller = DynamicDetailController(123, 17);
+    controller.currentPage = 2;
+    controller.replyList.add(ReplyItemModel(rpid: 1));
+    final first = controller.queryReplyList();
+    final second = controller.queryReplyList();
+    expect(identical(first, second), true);
+    final result = await first;
+    expect(result['status'], false);
+    expect(requests, 1);
+    expect(controller.replyList.single.rpid, 1);
+    expect(controller.currentPage, 2);
+    expect(controller.isLoadingMore, false);
+    await controller.queryReplyList();
+    expect(requests, 2);
+    controller.scrollController.dispose();
+  });
+
+  testWidgets('首次评论失败后下拉刷新恢复，正文不被错误遮住', (tester) async {
+    Request();
+    Request.dio.interceptors.clear();
+    var requests = 0;
+    Request.dio.interceptors
+        .add(InterceptorsWrapper(onRequest: (options, handler) {
+      requests++;
+      handler.resolve(Response(
+          requestOptions: options,
+          data: requests == 1
+              ? {'code': -1, 'message': '模拟评论失败'}
+              : {
+                  'code': 0,
+                  'data': {
+                    'page': {'acount': 0},
+                    'config': <String, dynamic>{},
+                    'upper': {'mid': 0},
+                    'replies': [],
+                    'top_replies': [],
+                  }
+                }));
+    }));
+    final item = DynamicItemModel.fromJson({
+      'id_str': 'reload-test',
+      'type': 'DYNAMIC_TYPE_WORD',
+      'basic': {'comment_id_str': '123', 'comment_type': 17},
+      'modules': {
+        'module_dynamic': {
+          'desc': {'text': '正文始终保留'}
+        }
+      },
+    });
+    await tester.pumpWidget(GetMaterialApp(
+      home: Scaffold(
+          body: TextButton(
+              onPressed: () => Get.toNamed('/dynamicDetail',
+                  arguments: {'item': item, 'floor': 1}),
+              child: const Text('打开'))),
+      getPages: [
+        GetPage(name: '/dynamicDetail', page: () => const DynamicDetailPage())
+      ],
+    ));
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    expect(find.text('模拟评论失败'), findsOneWidget);
+    expect(find.text('正文始终保留'), findsOneWidget);
+    final refresh = tester
+        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+        .onRefresh();
+    await tester.pumpAndSettle();
+    await refresh;
+    expect(requests, 2);
+    expect(find.text('模拟评论失败'), findsNothing);
+    expect(find.text('还没有评论'), findsOneWidget);
+    expect(find.text('正文始终保留'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('引用原文无评论标识时详情仍显示正文且不触发 Obx 错误', (tester) async {
     final item = DynamicItemModel.fromJson({
