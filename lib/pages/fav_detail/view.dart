@@ -26,6 +26,14 @@ class _FavDetailPageState extends State<FavDetailPage> {
       StreamController<bool>.broadcast(); // a
   Future? _futureBuilderFuture;
   late String mediaId;
+  Future<void> _reloadContents({bool retry = false}) async {
+    if (!mounted) return;
+    final future = retry
+        ? _favDetailController.retryContents()
+        : _favDetailController.refreshFavContents();
+    setState(() => _futureBuilderFuture = future);
+    await future;
+  }
 
   @override
   void initState() {
@@ -60,210 +68,237 @@ class _FavDetailPageState extends State<FavDetailPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: CustomScrollView(
-        controller: _controller,
-        slivers: [
-          SliverAppBar(
-            expandedHeight: 260 - MediaQuery.of(context).padding.top,
-            pinned: true,
-            titleSpacing: 0,
-            title: StreamBuilder(
-              stream: titleStreamC.stream.distinct(),
-              initialData: false,
-              builder: (context, AsyncSnapshot snapshot) {
-                return AnimatedOpacity(
-                  opacity: snapshot.data ? 1 : 0,
-                  curve: Curves.easeOut,
-                  duration: const Duration(milliseconds: 500),
-                  child: Row(
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+      body: RefreshIndicator(
+          onRefresh: _reloadContents,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            controller: _controller,
+            slivers: [
+              SliverAppBar(
+                expandedHeight: 260 - MediaQuery.of(context).padding.top,
+                pinned: true,
+                titleSpacing: 0,
+                title: StreamBuilder(
+                  stream: titleStreamC.stream.distinct(),
+                  initialData: false,
+                  builder: (context, AsyncSnapshot snapshot) {
+                    return AnimatedOpacity(
+                      opacity: snapshot.data ? 1 : 0,
+                      curve: Curves.easeOut,
+                      duration: const Duration(milliseconds: 500),
+                      child: Row(
                         children: [
-                          Obx(
-                            () => Text(
-                              _favDetailController.title.value,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                          ),
-                          Obx(
-                            () => Text(
-                              '共${_favDetailController.mediaCount}条视频',
-                              style: Theme.of(context).textTheme.labelMedium,
-                            ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Obx(
+                                () => Text(
+                                  _favDetailController.title.value,
+                                  style:
+                                      Theme.of(context).textTheme.titleMedium,
+                                ),
+                              ),
+                              Obx(
+                                () => Text(
+                                  '共${_favDetailController.mediaCount}条视频',
+                                  style:
+                                      Theme.of(context).textTheme.labelMedium,
+                                ),
+                              )
+                            ],
                           )
                         ],
-                      )
+                      ),
+                    );
+                  },
+                ),
+                actions: [
+                  IconButton(
+                    onPressed: () async {
+                      await Get.toNamed(
+                          '/favSearch?searchType=0&mediaId=$mediaId');
+                      await _reloadContents();
+                    },
+                    icon: const Icon(Icons.search_outlined),
+                  ),
+                  PopupMenuButton<String>(
+                    icon: const Icon(Icons.more_vert_outlined),
+                    position: PopupMenuPosition.under,
+                    onSelected: (String type) {},
+                    itemBuilder: (BuildContext context) =>
+                        <PopupMenuEntry<String>>[
+                      PopupMenuItem<String>(
+                        onTap: () => _favDetailController.onEditFavFolder(),
+                        value: 'edit',
+                        child: const Text('编辑收藏夹'),
+                      ),
+                      PopupMenuItem<String>(
+                        onTap: () => _favDetailController.onDelFavFolder(),
+                        value: 'pause',
+                        child: const Text('删除收藏夹'),
+                      ),
                     ],
                   ),
-                );
-              },
-            ),
-            actions: [
-              IconButton(
-                onPressed: () async {
-                  await Get.toNamed('/favSearch?searchType=0&mediaId=$mediaId');
-                  await _favDetailController.refreshFavContents();
-                },
-                icon: const Icon(Icons.search_outlined),
-              ),
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert_outlined),
-                position: PopupMenuPosition.under,
-                onSelected: (String type) {},
-                itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
-                  PopupMenuItem<String>(
-                    onTap: () => _favDetailController.onEditFavFolder(),
-                    value: 'edit',
-                    child: const Text('编辑收藏夹'),
-                  ),
-                  PopupMenuItem<String>(
-                    onTap: () => _favDetailController.onDelFavFolder(),
-                    value: 'pause',
-                    child: const Text('删除收藏夹'),
-                  ),
+                  const SizedBox(width: 14),
                 ],
-              ),
-              const SizedBox(width: 14),
-            ],
-            flexibleSpace: FlexibleSpaceBar(
-              background: Container(
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(
-                      color:
-                          Theme.of(context).dividerColor.withValues(alpha: 0.2),
+                flexibleSpace: FlexibleSpaceBar(
+                  background: Container(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: Theme.of(context)
+                              .dividerColor
+                              .withValues(alpha: 0.2),
+                        ),
+                      ),
+                    ),
+                    padding: EdgeInsets.only(
+                        top: kTextTabBarHeight +
+                            MediaQuery.of(context).padding.top +
+                            30,
+                        left: 20,
+                        right: 20),
+                    child: SizedBox(
+                      height: 200,
+                      child: Row(
+                        // mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Hero(
+                            tag: _favDetailController.heroTag,
+                            child: NetworkImgLayer(
+                              width: 180,
+                              height: 110,
+                              src: _favDetailController.item!.cover,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.start,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const SizedBox(height: 4),
+                                Obx(
+                                  () => Text(
+                                    _favDetailController.title.value,
+                                    style: TextStyle(
+                                        fontSize: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium!
+                                            .fontSize,
+                                        fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  _favDetailController.item!.upper!.name!,
+                                  style: TextStyle(
+                                      fontSize: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall!
+                                          .fontSize,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .outline),
+                                )
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-                padding: EdgeInsets.only(
-                    top: kTextTabBarHeight +
-                        MediaQuery.of(context).padding.top +
-                        30,
-                    left: 20,
-                    right: 20),
-                child: SizedBox(
-                  height: 200,
-                  child: Row(
-                    // mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Hero(
-                        tag: _favDetailController.heroTag,
-                        child: NetworkImgLayer(
-                          width: 180,
-                          height: 110,
-                          src: _favDetailController.item!.cover,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.start,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SizedBox(height: 4),
-                            Obx(
-                              () => Text(
-                                _favDetailController.title.value,
-                                style: TextStyle(
-                                    fontSize: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium!
-                                        .fontSize,
-                                    fontWeight: FontWeight.bold),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 15, bottom: 8, left: 14),
+                  child: Obx(
+                    () => Text(
+                      '共${_favDetailController.mediaCount}条视频',
+                      style: TextStyle(
+                          fontSize:
+                              Theme.of(context).textTheme.labelMedium!.fontSize,
+                          color: Theme.of(context).colorScheme.outline,
+                          letterSpacing: 1),
+                    ),
+                  ),
+                ),
+              ),
+              FutureBuilder(
+                future: _futureBuilderFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.done ||
+                      _favDetailController.favList.isNotEmpty) {
+                    final Map data = snapshot.data is Map
+                        ? snapshot.data as Map
+                        : {'status': false, 'msg': '收藏内容加载失败'};
+                    if (data['status'] == true ||
+                        _favDetailController.favList.isNotEmpty) {
+                      return Obx(
+                        () => _favDetailController.favList.isEmpty
+                            ? const NoData()
+                            : SliverList(
+                                delegate: SliverChildBuilderDelegate(
+                                    (context, index) {
+                                  return FavVideoCardH(
+                                    videoItem:
+                                        _favDetailController.favList[index],
+                                    isOwner: _favDetailController.isOwner,
+                                    callFn: () => _favDetailController
+                                        .onCancelFav(_favDetailController
+                                            .favList[index].id),
+                                  );
+                                },
+                                    childCount:
+                                        _favDetailController.favList.length),
                               ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              _favDetailController.item!.upper!.name!,
-                              style: TextStyle(
-                                  fontSize: Theme.of(context)
-                                      .textTheme
-                                      .labelSmall!
-                                      .fontSize,
-                                  color: Theme.of(context).colorScheme.outline),
-                            )
-                          ],
-                        ),
-                      ),
-                    ],
+                      );
+                    } else {
+                      return HttpError(
+                        errMsg: data['msg'],
+                        fn: _reloadContents,
+                      );
+                    }
+                  } else {
+                    // 骨架屏
+                    return SliverList(
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        return const VideoCardHSkeleton();
+                      }, childCount: 10),
+                    );
+                  }
+                },
+              ),
+              SliverToBoxAdapter(
+                child: Container(
+                  height: MediaQuery.of(context).padding.bottom + 60,
+                  padding: EdgeInsets.only(
+                      bottom: MediaQuery.of(context).padding.bottom),
+                  child: Center(
+                    child: Obx(
+                      () => _favDetailController.loading.value
+                          ? const CircularProgressIndicator()
+                          : _favDetailController.loadError.value.isNotEmpty
+                              ? TextButton(
+                                  onPressed: () => _reloadContents(retry: true),
+                                  child: Text(
+                                      '${_favDetailController.loadError.value} · 重试'),
+                                )
+                              : Text(
+                                  _favDetailController.loadingText.value,
+                                  style: TextStyle(
+                                      color:
+                                          Theme.of(context).colorScheme.outline,
+                                      fontSize: 13),
+                                ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 15, bottom: 8, left: 14),
-              child: Obx(
-                () => Text(
-                  '共${_favDetailController.mediaCount}条视频',
-                  style: TextStyle(
-                      fontSize:
-                          Theme.of(context).textTheme.labelMedium!.fontSize,
-                      color: Theme.of(context).colorScheme.outline,
-                      letterSpacing: 1),
-                ),
-              ),
-            ),
-          ),
-          FutureBuilder(
-            future: _futureBuilderFuture,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.done) {
-                Map data = snapshot.data;
-                if (data['status']) {
-                  return Obx(
-                    () => _favDetailController.favList.isEmpty
-                        ? const NoData()
-                        : SliverList(
-                            delegate:
-                                SliverChildBuilderDelegate((context, index) {
-                              return FavVideoCardH(
-                                videoItem: _favDetailController.favList[index],
-                                isOwner: _favDetailController.isOwner,
-                                callFn: () => _favDetailController.onCancelFav(
-                                    _favDetailController.favList[index].id),
-                              );
-                            }, childCount: _favDetailController.favList.length),
-                          ),
-                  );
-                } else {
-                  return HttpError(
-                    errMsg: data['msg'],
-                    fn: () => setState(() {}),
-                  );
-                }
-              } else {
-                // 骨架屏
-                return SliverList(
-                  delegate: SliverChildBuilderDelegate((context, index) {
-                    return const VideoCardHSkeleton();
-                  }, childCount: 10),
-                );
-              }
-            },
-          ),
-          SliverToBoxAdapter(
-            child: Container(
-              height: MediaQuery.of(context).padding.bottom + 60,
-              padding: EdgeInsets.only(
-                  bottom: MediaQuery.of(context).padding.bottom),
-              child: Center(
-                child: Obx(
-                  () => Text(
-                    _favDetailController.loadingText.value,
-                    style: TextStyle(
-                        color: Theme.of(context).colorScheme.outline,
-                        fontSize: 13),
-                  ),
-                ),
-              ),
-            ),
-          )
-        ],
-      ),
+              )
+            ],
+          )),
       floatingActionButton: Obx(
         () => _favDetailController.mediaCount > 0
             ? FloatingActionButton.extended(

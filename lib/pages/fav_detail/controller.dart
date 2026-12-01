@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/http/search.dart';
+import 'package:pilipala/http/black.dart';
 import 'package:pilipala/http/user.dart';
 import 'package:pilipala/http/video.dart';
 import 'package:pilipala/models/common/search_type.dart';
@@ -26,6 +27,12 @@ class FavDetailController extends GetxController {
   RxString loadingText = '加载中...'.obs;
   RxInt mediaCount = 0.obs;
   late String isOwner;
+  Future? _pending;
+  final loadError = ''.obs;
+  final loading = false.obs;
+  bool _hasMore = true;
+  String _lastRequestType = 'init';
+  Future retryContents() => queryUserFavFolderDetail(type: _lastRequestType);
 
   @override
   void onInit() {
@@ -39,38 +46,61 @@ class FavDetailController extends GetxController {
     super.onInit();
   }
 
-  Future<dynamic> queryUserFavFolderDetail({type = 'init'}) async {
-    if (type == 'onLoad' && favList.length >= mediaCount.value) {
+  Future<dynamic> queryUserFavFolderDetail({type = 'init'}) {
+    return _pending ??=
+        _requestFolderDetail(type).whenComplete(() => _pending = null);
+  }
+
+  Future<dynamic> _requestFolderDetail(String type) async {
+    if (type == 'onLoad' && (!_hasMore || currentPage == 1)) {
       loadingText.value = '没有更多了';
-      return;
+      return {'status': true};
     }
+    final page = type == 'init' ? 1 : currentPage;
+    _lastRequestType = type;
+    final account = BlackHttp.account;
     isLoadingMore = true;
-    var res = await UserHttp.userFavFolderDetail(
-      pn: currentPage,
-      ps: 20,
-      mediaId: mediaId!,
-    );
-    if (res['status']) {
-      favInfo.value = res['data'].info;
-      if (currentPage == 1 && type == 'init') {
-        favList.value = res['data'].medias;
-        mediaCount.value = res['data'].info['media_count'];
-      } else if (type == 'onLoad') {
-        favList.addAll(res['data'].medias);
+    loading.value = true;
+    loadError.value = '';
+    try {
+      var res = await UserHttp.userFavFolderDetail(
+        pn: page,
+        ps: 20,
+        mediaId: mediaId!,
+      );
+      if (isClosed || account != BlackHttp.account) {
+        return {'status': false, 'msg': '账号或页面已变化'};
       }
-      if (favList.length >= mediaCount.value) {
-        loadingText.value = '没有更多了';
+      if (res['status']) {
+        favInfo.value = res['data'].info;
+        if (type == 'init') {
+          favList.value = res['data'].medias;
+          mediaCount.value = res['data'].info['media_count'];
+        } else if (type == 'onLoad') {
+          final ids = favList.map((item) => item.id).whereType<int>().toSet();
+          favList.addAll((res['data'].medias as List<FavDetailItemData>)
+              .where((item) => item.id == null || ids.add(item.id!)));
+        }
+        _hasMore = res['data'].hasMore ?? (favList.length < mediaCount.value);
+        loadingText.value = _hasMore ? '上拉加载更多' : '没有更多了';
+        currentPage = page + 1;
+      } else {
+        loadError.value = res['msg']?.toString() ?? '收藏内容加载失败';
       }
+      return res;
+    } catch (error) {
+      debugPrint('Favorite contents failed: ${error.runtimeType}');
+      if (!isClosed && account == BlackHttp.account) {
+        loadError.value = '收藏内容加载失败，请重试';
+      }
+      return {'status': false, 'msg': '收藏内容加载失败，请重试'};
+    } finally {
+      isLoadingMore = false;
+      loading.value = false;
     }
-    currentPage += 1;
-    isLoadingMore = false;
-    return res;
   }
 
   Future<dynamic> refreshFavContents() {
-    currentPage = 1;
-    isLoadingMore = false;
-    loadingText.value = '加载中...';
     return queryUserFavFolderDetail(type: 'init');
   }
 
@@ -100,7 +130,8 @@ class FavDetailController extends GetxController {
   }
 
   onLoad() {
-    queryUserFavFolderDetail(type: 'onLoad');
+    if (loading.value || loadError.value.isNotEmpty) return;
+    return queryUserFavFolderDetail(type: 'onLoad');
   }
 
   onDelFavFolder() async {

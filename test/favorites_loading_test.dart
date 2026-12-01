@@ -6,6 +6,8 @@ import 'package:pilipala/http/index.dart';
 import 'package:pilipala/models/user/info.dart';
 import 'package:pilipala/models/user/fav_folder.dart';
 import 'package:pilipala/pages/fav/controller.dart';
+import 'package:pilipala/pages/fav_detail/controller.dart';
+import 'package:pilipala/models/user/fav_detail.dart';
 import 'package:pilipala/utils/storage.dart';
 
 void main() {
@@ -53,5 +55,49 @@ void main() {
     expect(controller.currentPage, 2);
     expect(controller.loading.value, false);
     controller.scrollController.dispose();
+  });
+  test('收藏视频分页失败不跳页，重试原页并保留已有视频', () async {
+    // 本测试只验证分页状态，访客模式避免触发账号黑名单同步。
+    await GStrorage.userInfo.delete('userInfoCache');
+    Request();
+    Request.dio.interceptors.clear();
+    final pages = <int>[];
+    Request.dio.interceptors
+        .add(InterceptorsWrapper(onRequest: (options, handler) {
+      // 过滤层黑名单同步不属于本测试。
+      if (options.path.contains('black')) {
+        handler.resolve(Response(requestOptions: options, data: {
+          'code': 0,
+          'data': {'list': [], 'total': 0}
+        }));
+        return;
+      }
+      pages.add(options.queryParameters['pn'] as int);
+      handler.resolve(Response(
+          requestOptions: options,
+          data: pages.length == 1
+              ? {'code': -1, 'message': '模拟分页失败'}
+              : {
+                  'code': 0,
+                  'data': {
+                    'info': {'media_count': 1},
+                    'medias': [],
+                    'has_more': false
+                  }
+                }));
+    }));
+    final controller = FavDetailController()..mediaId = 123;
+    controller.currentPage = 2;
+    controller.favList.add(FavDetailItemData(id: 1));
+    controller.mediaCount.value = 2;
+    await controller.queryUserFavFolderDetail(type: 'onLoad');
+    expect(controller.currentPage, 2);
+    expect(controller.favList, hasLength(1));
+    expect(controller.loadError.value, isNotEmpty);
+    await controller.retryContents();
+    expect(pages, [2, 2]);
+    expect(controller.currentPage, 3);
+    expect(controller.favList, hasLength(1));
+    expect(controller.loading.value, false);
   });
 }
