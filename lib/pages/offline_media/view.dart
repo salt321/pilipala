@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:pilipala/common/widgets/add_to_playlist.dart';
 import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 import 'package:pilipala/pages/offline_media/controller.dart';
@@ -339,6 +340,11 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
                         ),
                       ],
                     ),
+                  ),
+                  IconButton(
+                    tooltip: '加入播放列表',
+                    onPressed: () => addCachedVideoToPlaylist(context, item),
+                    icon: const Icon(Icons.playlist_add_rounded),
                   ),
                   IconButton(
                     tooltip: '删除',

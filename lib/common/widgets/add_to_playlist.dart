@@ -1,6 +1,21 @@
 import 'package:flutter/material.dart';
+import '../../models/offline_media.dart';
 import '../../models/playlist_video.dart';
 import '../../services/offline_playlist_service.dart';
+
+/// Keep the exact cached part identity without copying or downloading media.
+Future<void> addCachedVideoToPlaylist(
+    BuildContext context, OfflineMediaItem item) {
+  return addVideoToPlaylist(
+      context,
+      PlaylistVideo(
+        bvid: item.bvid,
+        cid: item.cid,
+        title: item.title,
+        ownerName: item.ownerName,
+        durationSeconds: item.durationSeconds,
+      ));
+}
 
 /// Uses the existing local list store for both cached and online videos.
 Future<void> addVideoToPlaylist(

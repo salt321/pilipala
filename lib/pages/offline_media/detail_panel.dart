@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:pilipala/common/widgets/add_to_playlist.dart';
 import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/pages/video/detail/controller.dart';
 import 'package:pilipala/utils/utils.dart';
@@ -48,6 +49,19 @@ class OfflineVideoDetailPanel extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 14),
+              Material(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(12),
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.playlist_add_rounded),
+                  title: const Text('加入播放列表'),
+                  subtitle: const Text('添加当前视频，无需重复下载'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => addCachedVideoToPlaylist(context, item),
+                ),
+              ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 secondary: const Icon(Icons.history),
