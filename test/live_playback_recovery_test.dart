@@ -3,6 +3,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pilipala/pages/live_room/live_playback_recovery.dart';
 
 void main() {
+  testWidgets('重复打开地址但没有播放进度仍在第五次后停止', (tester) async {
+    var calls = 0;
+    var retryable = false;
+    final recovery = LivePlaybackRecovery(
+        reconnect: () async {
+          calls++;
+          return LiveReconnectResult.opened;
+        },
+        onState: (_, retry) => retryable = retry);
+    for (var attempt = 0; attempt < 6; attempt++) {
+      for (var second = 0; second < 20; second++) {
+        recovery.observe(progressed: false, paused: false);
+      }
+      await tester.pump(const Duration(seconds: 2));
+    }
+    expect(calls, 5);
+    expect(retryable, true);
+    recovery.dispose();
+  });
   testWidgets('重连最多五次，失败后允许手动启动新一轮', (tester) async {
     var calls = 0;
     var retryable = false;

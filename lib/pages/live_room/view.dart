@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:async';
 
 import 'package:floating/floating.dart';
 import 'package:flutter/gestures.dart';
@@ -33,6 +34,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   final ScrollController _scrollController = ScrollController();
   late AnimationController fabAnimationCtr;
   bool _shouldAutoScroll = true;
+  StreamSubscription? _messageSubscription;
   final int roomId = int.parse(Get.parameters['roomid']!);
 
   @override
@@ -73,7 +75,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _liveRoomController.messageList.listen((_) {
+    _messageSubscription ??= _liveRoomController.messageList.listen((_) {
       if (_shouldAutoScroll) {
         _scrollToBottom();
       }
@@ -97,6 +99,8 @@ class _LiveRoomPageState extends State<LiveRoomPage>
 
   @override
   void dispose() {
+    _liveRoomController.stopPlaybackRecovery();
+    _messageSubscription?.cancel();
     plPlayerController.dispose();
     if (floating != null) {
       floating!.dispose();
@@ -113,30 +117,51 @@ class _LiveRoomPageState extends State<LiveRoomPage>
       builder: (BuildContext context, AsyncSnapshot snapshot) {
         if (snapshot.hasData && snapshot.data['status']) {
           plPlayerController = _liveRoomController.plPlayerController;
-          return PLVideoPlayer(
-            controller: plPlayerController,
-            alignment: _liveRoomController.isPortrait.value
-                ? Alignment.topCenter
-                : Alignment.center,
-            bottomControl: BottomControl(
+          return Stack(fit: StackFit.expand, children: [
+            PLVideoPlayer(
               controller: plPlayerController,
-              liveRoomCtr: _liveRoomController,
-              floating: floating,
-              onRefresh: () {
-                setState(() {
-                  _futureBuilderFuture = _liveRoomController.queryLiveInfo();
-                });
-              },
+              alignment: _liveRoomController.isPortrait.value
+                  ? Alignment.topCenter
+                  : Alignment.center,
+              bottomControl: BottomControl(
+                controller: plPlayerController,
+                liveRoomCtr: _liveRoomController,
+                floating: floating,
+                onRefresh: _liveRoomController.retryPlayback,
+              ),
+              danmuWidget: PlDanmaku(
+                cid: roomId,
+                playerController: plPlayerController,
+                type: 'live',
+                createdController: (e) {
+                  _liveRoomController.danmakuController = e;
+                },
+              ),
             ),
-            danmuWidget: PlDanmaku(
-              cid: roomId,
-              playerController: plPlayerController,
-              type: 'live',
-              createdController: (e) {
-                _liveRoomController.danmakuController = e;
-              },
-            ),
-          );
+            Positioned(
+                left: 8,
+                right: 8,
+                top: 8,
+                child: Obx(() {
+                  final message = _liveRoomController.reconnectMessage.value;
+                  if (message.isEmpty) return const SizedBox.shrink();
+                  return Material(
+                      color: Colors.black87,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Row(children: [
+                            Expanded(
+                                child: Text(message,
+                                    style:
+                                        const TextStyle(color: Colors.white))),
+                            if (_liveRoomController.canRetryPlayback.value)
+                              TextButton(
+                                  onPressed: _liveRoomController.retryPlayback,
+                                  child: const Text('重新连接')),
+                          ])));
+                })),
+          ]);
         } else {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
