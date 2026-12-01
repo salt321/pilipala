@@ -324,7 +324,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
           return ListTile(
             leading: const CircleAvatar(child: Icon(Icons.queue_music)),
             title: Text(playlist.name),
-            subtitle: Text('$availableCount 个离线视频'),
+            subtitle: Text('$availableCount 个视频 · 缓存优先播放'),
             onTap: () => _openPlaylist(playlist),
             trailing: PopupMenuButton<String>(
               onSelected: (value) {

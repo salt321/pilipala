@@ -140,7 +140,9 @@ class OfflinePlaylistService {
       for (int index = 0; index < next.length; index++) {
         final OfflinePlaylist playlist = next[index];
         if (!playlist.cacheKeys.contains(cacheKey) ||
-            playlist.videos.containsKey(cacheKey)) continue;
+            playlist.videos.containsKey(cacheKey)) {
+          continue;
+        }
         next[index] = playlist.copyWith(
           cacheKeys:
               playlist.cacheKeys.where((key) => key != cacheKey).toList(),

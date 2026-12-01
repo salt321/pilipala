@@ -41,8 +41,9 @@ Future<void> addVideoToPlaylist(
                           child: const Text('取消')),
                       FilledButton(
                           onPressed: () {
-                            if (input.text.trim().isNotEmpty)
+                          if (input.text.trim().isNotEmpty) {
                               Navigator.pop(context, input.text.trim());
+                          }
                           },
                           child: const Text('创建'))
                     ]));
