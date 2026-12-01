@@ -240,9 +240,7 @@ class VideoPanelController extends GetxController {
                       setState(() {});
                       SmartDialog.dismiss();
                       SmartDialog.showToast("「${i['label']}」的筛选结果");
-                      SearchPanelController ctr =
-                          Get.find<SearchPanelController>(
-                              tag: 'video${searchPanelCtr.keyword!}');
+                      final ctr = searchPanelCtr;
                       ctr.duration.value = i['value'];
                       SmartDialog.showLoading(msg: 'loading');
                       await ctr.onRefresh();
@@ -300,9 +298,7 @@ class VideoPanelController extends GetxController {
                                     setState(() {});
                                     SmartDialog.showToast(
                                         "「${i['label']}」的筛选结果");
-                                    SearchPanelController ctr = Get.find<
-                                            SearchPanelController>(
-                                        tag: 'video${searchPanelCtr.keyword!}');
+                                    final ctr = searchPanelCtr;
                                     ctr.duration.value = i['value'];
                                     Get.back();
                                     SmartDialog.showLoading(msg: '获取中');
@@ -336,9 +332,7 @@ class VideoPanelController extends GetxController {
                                   currentPartFilterval.value = i['value'];
                                   setState(() {});
                                   SmartDialog.showToast("「${i['label']}」的筛选结果");
-                                  SearchPanelController ctr = Get.find<
-                                          SearchPanelController>(
-                                      tag: 'video${searchPanelCtr.keyword!}');
+                                  final ctr = searchPanelCtr;
                                   ctr.tids.value = i['value'];
                                   Get.back();
                                   SmartDialog.showLoading(msg: '获取中');
