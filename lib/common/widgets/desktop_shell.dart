@@ -1,0 +1,119 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:pilipala/models/common/dynamic_badge_mode.dart';
+import 'package:pilipala/pages/main/controller.dart';
+
+/// Persistent desktop navigation lives outside the application's Navigator.
+class DesktopShell extends StatelessWidget {
+  const DesktopShell({super.key, required this.child});
+  final Widget child;
+  static bool get supported =>
+      Platform.isMacOS || Platform.isWindows || Platform.isLinux;
+  static final ready = false.obs;
+  static final selectedIndex = 0.obs;
+  static final _immersiveOwners = <Object>{};
+  static final _immersive = false.obs;
+  static void Function(int)? onSelectTab;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!supported) return child;
+    return Material(child: Obx(() {
+      final visible = ready.value &&
+          !_immersive.value &&
+          Get.find<MainController>().navigationBars.length > 1;
+      return Row(children: [
+        if (visible)
+          NavigationRail(
+            minWidth: 96,
+            selectedIndex: selectedIndex.value,
+            labelType: NavigationRailLabelType.all,
+            leading: const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Text('PiliPala',
+                    style: TextStyle(fontWeight: FontWeight.w700))),
+            onDestinationSelected: (index) {
+              Get.key.currentState?.popUntil((route) => route.isFirst);
+              onSelectTab?.call(index);
+            },
+            destinations: Get.find<MainController>()
+                .navigationBars
+                .map<NavigationRailDestination>((item) {
+              final controller = Get.find<MainController>();
+              return NavigationRailDestination(
+                  icon: Badge(
+                      isLabelVisible: controller.dynamicBadgeType.value !=
+                              DynamicBadgeMode.hidden &&
+                          item['count'] > 0,
+                      label: controller.dynamicBadgeType.value ==
+                              DynamicBadgeMode.number
+                          ? Text('${item['count']}')
+                          : null,
+                      child: item['icon']),
+                  selectedIcon: item['selectIcon'],
+                  label: Text(item['label']));
+            }).toList(),
+          ),
+        if (visible) const VerticalDivider(width: 1),
+        Expanded(
+            key: const ValueKey('desktop-route-content'),
+            child: LayoutBuilder(builder: (context, constraints) {
+              return MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(size: constraints.biggest),
+                  child: child);
+            })),
+      ]);
+    }));
+  }
+}
+
+/// Token-based ownership prevents a closing player restoring another's rail.
+class DesktopImmersiveScope extends StatefulWidget {
+  const DesktopImmersiveScope(
+      {super.key, required this.active, required this.child});
+  final bool active;
+  final Widget child;
+  @override
+  State<DesktopImmersiveScope> createState() => _DesktopImmersiveScopeState();
+}
+
+class _DesktopImmersiveScopeState extends State<DesktopImmersiveScope> {
+  final _owner = Object();
+  void _sync() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.active) {
+        DesktopShell._immersiveOwners.add(_owner);
+      } else {
+        DesktopShell._immersiveOwners.remove(_owner);
+      }
+      DesktopShell._immersive.value = DesktopShell._immersiveOwners.isNotEmpty;
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(DesktopImmersiveScope oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active != widget.active) _sync();
+  }
+
+  @override
+  void dispose() {
+    DesktopShell._immersiveOwners.remove(_owner);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      DesktopShell._immersive.value = DesktopShell._immersiveOwners.isNotEmpty;
+    });
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

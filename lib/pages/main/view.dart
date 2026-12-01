@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:pilipala/common/widgets/desktop_shell.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:pilipala/models/common/dynamic_badge_mode.dart';
@@ -41,6 +41,14 @@ class _MainAppState extends State<MainApp> with SingleTickerProviderStateMixin {
         PageController(initialPage: _mainController.selectedIndex);
     enableMYBar = setting.get(SettingBoxKey.enableMYBar, defaultValue: true);
     controllerInit();
+    if (DesktopShell.supported) {
+      DesktopShell.onSelectTab = setIndex;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        DesktopShell.selectedIndex.value = _mainController.selectedIndex;
+        DesktopShell.ready.value = true;
+      });
+    }
   }
 
   void setIndex(int value) async {
@@ -113,43 +121,16 @@ class _MainAppState extends State<MainApp> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() async {
+    if (DesktopShell.supported) DesktopShell.onSelectTab = null;
     await GStrorage.close();
     EventBus().off(EventName.loginEvent);
     super.dispose();
   }
 
-  Widget _desktopNavigation() => Obx(() => NavigationRail(
-        selectedIndex: _mainController.selectedIndex,
-        onDestinationSelected: setIndex,
-        labelType: NavigationRailLabelType.all,
-        minWidth: 88,
-        leading: const Padding(
-          padding: EdgeInsets.symmetric(vertical: 20),
-          child:
-              Text('PiliPala', style: TextStyle(fontWeight: FontWeight.bold)),
-        ),
-        destinations: _mainController.navigationBars
-            .map((item) => NavigationRailDestination(
-                  icon: Badge(
-                    isLabelVisible: _mainController.dynamicBadgeType.value !=
-                            DynamicBadgeMode.hidden &&
-                        item['count'] > 0,
-                    label: _mainController.dynamicBadgeType.value ==
-                            DynamicBadgeMode.number
-                        ? Text(item['count'].toString())
-                        : null,
-                    child: item['icon'],
-                  ),
-                  selectedIcon: item['selectIcon'],
-                  label: Text(item['label']),
-                ))
-            .toList(),
-      ));
-
   @override
   Widget build(BuildContext context) {
     Box localCache = GStrorage.localCache;
-    final desktop = Platform.isMacOS && MediaQuery.sizeOf(context).width >= 720;
+    final desktop = DesktopShell.supported;
     double statusBarHeight = MediaQuery.of(context).padding.top;
     double sheetHeight = MediaQuery.sizeOf(context).height -
         MediaQuery.of(context).padding.top -
@@ -164,8 +145,6 @@ class _MainAppState extends State<MainApp> with SingleTickerProviderStateMixin {
       child: Scaffold(
         extendBody: true,
         body: Row(children: [
-          if (desktop && _mainController.navigationBars.length > 1)
-            _desktopNavigation(),
           Expanded(
               child: Stack(
             children: [
@@ -204,6 +183,7 @@ class _MainAppState extends State<MainApp> with SingleTickerProviderStateMixin {
                 controller: _mainController.pageController,
                 onPageChanged: (index) {
                   _mainController.selectedIndex = index;
+                  if (desktop) DesktopShell.selectedIndex.value = index;
                   if (_mainController.pages[index] is MediaPage &&
                       Get.isRegistered<MineController>()) {
                     Get.find<MineController>().queryUserInfo();
