@@ -101,6 +101,9 @@ class PlPlayerController {
   // 记录历史记录
   String _bvid = '';
   int _cid = 0;
+  // Read-only identity for storyboard previews; keyed widgets isolate videos.
+  String get previewBvid => _bvid;
+  int get previewCid => _cid;
   int _lastSavedProgressSecond = -10;
   bool _progressWriteWarning = false;
   int? _progressAccount;
