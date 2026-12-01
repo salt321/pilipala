@@ -83,6 +83,9 @@ class Routes {
     //
     CustomGetPage(name: '/media', page: () => const MediaPage()),
     CustomGetPage(name: '/offlineMedia', page: () => const OfflineMediaPage()),
+    CustomGetPage(
+        name: '/playlists',
+        page: () => const OfflineMediaPage(playlistsOnly: true)),
     //
     CustomGetPage(name: '/fav', page: () => const FavPage()),
     //

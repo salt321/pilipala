@@ -6,11 +6,12 @@ import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 import 'package:pilipala/pages/offline_media/controller.dart';
 import 'package:pilipala/pages/offline_media/playlist_editor.dart';
-import 'package:pilipala/pages/offline_media/media_selector.dart';
 import 'package:pilipala/utils/utils.dart';
 
 class OfflineMediaPage extends StatefulWidget {
-  const OfflineMediaPage({super.key});
+  const OfflineMediaPage({super.key, this.playlistsOnly = false});
+
+  final bool playlistsOnly;
 
   @override
   State<OfflineMediaPage> createState() => _OfflineMediaPageState();
@@ -18,16 +19,17 @@ class OfflineMediaPage extends StatefulWidget {
 
 class _OfflineMediaPageState extends State<OfflineMediaPage> {
   late final OfflineMediaController _controller;
+  late final String _controllerTag = 'media_library_${identityHashCode(this)}';
 
   @override
   void initState() {
     super.initState();
-    _controller = Get.put(OfflineMediaController());
+    _controller = Get.put(OfflineMediaController(), tag: _controllerTag);
   }
 
   @override
   void dispose() {
-    Get.delete<OfflineMediaController>();
+    Get.delete<OfflineMediaController>(tag: _controllerTag);
     super.dispose();
   }
 
@@ -62,18 +64,12 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
   }
 
   Future<void> _showCreatePlaylist() async {
-    final items = await showDialog<List<OfflineMediaItem>>(
-      context: context,
-      builder: (_) =>
-          OfflineMediaSelector(items: List.of(_controller.mediaList)),
-    );
-    if (items == null || !mounted) return;
     final nameController = TextEditingController();
     try {
       final name = await showDialog<String>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('新建本地播放列表'),
+          title: const Text('新建播放列表'),
           content: TextField(
               controller: nameController,
               maxLength: 40,
@@ -84,15 +80,17 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
                 child: const Text('取消')),
             FilledButton(
                 onPressed: () {
-                  if (nameController.text.trim().isNotEmpty)
+                  if (nameController.text.trim().isNotEmpty) {
                     Navigator.pop(context, nameController.text.trim());
+                  }
                 },
                 child: const Text('创建')),
           ],
         ),
       );
-      if (name != null && mounted)
-        await _controller.createPlaylist(name, items.map((e) => e.cacheKey));
+      if (name != null && mounted) {
+        await _controller.createPlaylist(name, const []);
+      }
     } catch (_) {
       Get.snackbar('创建失败', '未能保存列表，请重试');
     } finally {
@@ -203,35 +201,27 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('离线缓存'),
-          actions: [
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.playlistsOnly ? '播放列表' : '离线缓存'),
+        actions: [
+          if (widget.playlistsOnly)
             IconButton(
-              tooltip: '新建本地播放列表',
+              tooltip: '新建播放列表',
               onPressed: _showCreatePlaylist,
               icon: const Icon(Icons.playlist_add),
             ),
-            IconButton(
-              tooltip: '刷新',
-              onPressed: () async {
-                await _controller.loadMedia();
-                await _controller.loadPlaylists();
-              },
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-          ],
-          bottom: const TabBar(
-            tabs: [
-              Tab(text: '已缓存视频'),
-              Tab(text: '本地播放列表'),
-            ],
+          IconButton(
+            tooltip: '刷新',
+            onPressed: () async {
+              await _controller.loadMedia();
+              await _controller.loadPlaylists();
+            },
+            icon: const Icon(Icons.refresh_rounded),
           ),
-        ),
-        body: TabBarView(children: [_buildMediaList(), _buildPlaylists()]),
+        ],
       ),
+      body: widget.playlistsOnly ? _buildPlaylists() : _buildMediaList(),
     );
   }
 
@@ -305,7 +295,9 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
             children: [
               const Icon(Icons.playlist_add, size: 48),
               const SizedBox(height: 12),
-              const Text('暂无本地播放列表'),
+              const Text('暂无播放列表'),
+              const SizedBox(height: 8),
+              const Text('创建后可从视频详情加入视频，也可添加已有缓存'),
               const SizedBox(height: 8),
               FilledButton.icon(
                 onPressed: _showCreatePlaylist,

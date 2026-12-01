@@ -21,6 +21,11 @@ class MediaController extends GetxController {
       'onTap': () => Get.toNamed('/history'),
     },
     {
+      'icon': Icons.queue_music,
+      'title': '播放列表',
+      'onTap': () => Get.toNamed('/playlists'),
+    },
+    {
       'icon': Icons.star_border,
       'title': '我的收藏',
       'onTap': () => Get.toNamed('/fav'),
