@@ -100,6 +100,19 @@ class PlaylistCacheTask {
   bool cancelled = false;
   bool _started = false;
   String? _ownedKey;
+  final Set<String> _finishedKeys = {};
+
+  /// Retry within this dialog session; partial files restart via the downloader.
+  Future<void> retryUnfinished() async {
+    if (running.value || !canContinue()) return;
+    cancelled = false;
+    _started = false;
+    processed.value = 0;
+    completed.value = 0;
+    skipped.value = 0;
+    failures.clear();
+    await run();
+  }
 
   void cancel() {
     cancelled = true;
@@ -119,11 +132,13 @@ class PlaylistCacheTask {
         }
         currentTitle.value = item.title;
         try {
-          if (isCached(item.cacheKey)) {
+          if (_finishedKeys.contains(item.cacheKey) ||
+              isCached(item.cacheKey)) {
             skipped.value++;
           } else if (isBusy(item.cacheKey)) {
             failures.add('${item.title}：其他任务正在下载，请稍后重试');
           } else if (await downloadOne(item, this)) {
+            _finishedKeys.add(item.cacheKey);
             completed.value++;
           } else if (!cancelled && canContinue()) {
             failures.add('${item.title}：未完成，请重试');

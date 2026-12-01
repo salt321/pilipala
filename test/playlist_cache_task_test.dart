@@ -61,6 +61,55 @@ void main() {
     expect(task.failures, isEmpty);
   });
 
+  test('重试只下载未完成项目，重复点击不启动并行任务', () async {
+    final attempts = <int, int>{};
+    final task = PlaylistCacheTask(
+        items: items.take(2),
+        isCached: (_) => false,
+        isBusy: (_) => false,
+        cancelDownload: (_) {},
+        downloadOne: (item, _) async {
+          attempts[item.cid] = (attempts[item.cid] ?? 0) + 1;
+          await Future<void>.delayed(Duration.zero);
+          return item.cid == 1 || attempts[item.cid]! > 1;
+        });
+    await task.run();
+    expect(task.failures.length, 1);
+    await Future.wait([task.retryUnfinished(), task.retryUnfinished()]);
+    expect(attempts, {1: 1, 2: 2});
+    expect(task.failures, isEmpty);
+    expect(task.skipped.value, 1);
+    expect(task.completed.value, 1);
+  });
+
+  test('停止后可继续，账号变化后不可继续', () async {
+    var sameAccount = true;
+    var starts = 0;
+    final task = PlaylistCacheTask(
+        items: items.take(2),
+        isCached: (_) => false,
+        isBusy: (_) => false,
+        canContinue: () => sameAccount,
+        cancelDownload: (_) {},
+        downloadOne: (_, task) async {
+          starts++;
+          if (starts == 1) {
+            task.cancel();
+            return false;
+          }
+          return true;
+        });
+    await task.run();
+    expect(starts, 1);
+    sameAccount = false;
+    await task.retryUnfinished();
+    expect(starts, 1);
+    sameAccount = true;
+    await task.retryUnfinished();
+    expect(starts, 3);
+    expect(task.completed.value, 2);
+  });
+
   test('账号变化停止后续项目', () async {
     var sameAccount = true;
     final task = PlaylistCacheTask(

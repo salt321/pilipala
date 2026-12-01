@@ -57,7 +57,7 @@ class _PlaylistCacheDialogState extends State<PlaylistCacheDialog> {
                           overflow: TextOverflow.ellipsis),
                     if (task.failures.isNotEmpty) ...[
                       const SizedBox(height: 12),
-                      const Text('未完成项目（可关闭后重新批量缓存，成功项目会跳过）'),
+                      const Text('未完成项目（重试会跳过成功项目，未完成文件重新下载）'),
                       SizedBox(
                           height: 160,
                           child: ListView.builder(
@@ -67,6 +67,15 @@ class _PlaylistCacheDialogState extends State<PlaylistCacheDialog> {
                     ],
                   ])),
               actions: [
+                if (!running && !task.canContinue())
+                  const Text('账号已变化，请关闭后重新创建缓存任务'),
+                if (!running &&
+                    task.canContinue() &&
+                    (task.cancelled || task.failures.isNotEmpty))
+                  TextButton(
+                    onPressed: task.retryUnfinished,
+                    child: Text(task.cancelled ? '继续未完成' : '重试未完成'),
+                  ),
                 TextButton(
                     onPressed: running
                         ? task.cancelled
