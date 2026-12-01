@@ -91,8 +91,11 @@ class OfflineCacheService {
     required String audioUrl,
     required String qualityLabel,
     required int durationSeconds,
+    bool Function()? shouldCancel,
+    void Function()? onStarted,
   }) async {
     await ensureInitialized();
+    if (shouldCancel?.call() == true) return false;
     final String cacheKey = OfflineMediaItem.makeCacheKey(bvid, cid);
     if (isDownloaded(cacheKey)) return true;
     if (isDownloading(cacheKey) || videoUrl.isEmpty) return false;
@@ -114,6 +117,8 @@ class OfflineCacheService {
     activeProgress[cacheKey] = 0;
 
     try {
+      onStarted?.call();
+      if (shouldCancel?.call() == true) cancelToken.cancel('Batch cancelled');
       final File temporaryVideo = File(
         '${temporaryDirectory.path}${Platform.pathSeparator}video.cache',
       );
@@ -186,6 +191,8 @@ class OfflineCacheService {
         '${temporaryDirectory.path}${Platform.pathSeparator}$_manifestName',
       );
       await manifest.writeAsString(jsonEncode(item.toJson()), flush: true);
+      if (shouldCancel?.call() == true) cancelToken.cancel('Batch cancelled');
+      if (cancelToken.isCancelled) throw cancelToken.cancelError!;
 
       if (await finalDirectory.exists()) {
         await finalDirectory.delete(recursive: true);
