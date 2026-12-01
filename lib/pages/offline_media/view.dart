@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:pilipala/common/widgets/desktop_refresh_button.dart';
+import 'package:pilipala/common/widgets/desktop_shell.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/common/widgets/add_to_playlist.dart';
 import 'package:pilipala/models/offline_media.dart';
@@ -280,14 +282,22 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
               onPressed: _showCreatePlaylist,
               icon: const Icon(Icons.playlist_add),
             ),
-          IconButton(
-            tooltip: '刷新',
-            onPressed: () async {
-              await _controller.loadMedia();
-              await _controller.loadPlaylists();
-            },
-            icon: const Icon(Icons.refresh_rounded),
-          ),
+          if (DesktopShell.supported)
+            DesktopRefreshButton(
+                tooltip: widget.playlistsOnly ? '刷新播放列表' : '刷新离线缓存',
+                onRefresh: () async {
+                  await _controller.loadMedia();
+                  await _controller.loadPlaylists();
+                })
+          else
+            IconButton(
+              tooltip: '刷新',
+              onPressed: () async {
+                await _controller.loadMedia();
+                await _controller.loadPlaylists();
+              },
+              icon: const Icon(Icons.refresh_rounded),
+            ),
         ],
       ),
       body: widget.playlistsOnly ? _buildPlaylists() : _buildMediaList(),
