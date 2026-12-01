@@ -367,11 +367,12 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
         itemCount: _controller.playlists.length,
         itemBuilder: (context, index) {
           final OfflinePlaylist playlist = _controller.playlists[index];
-          final int availableCount = _controller.itemsOf(playlist).length;
+          // Membership is independent of the asynchronously loaded cache index.
+          final int itemCount = playlist.cacheKeys.length;
           return ListTile(
             leading: const CircleAvatar(child: Icon(Icons.queue_music)),
             title: Text(playlist.name),
-            subtitle: Text('$availableCount 个视频 · 缓存优先播放'),
+            subtitle: Text('$itemCount 个视频 · 缓存优先播放'),
             onTap: () => _openPlaylist(playlist),
             trailing: PopupMenuButton<String>(
               onSelected: (value) {

@@ -24,7 +24,8 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (_) async => directory.path);
     await OfflineCacheService.instance.ensureInitialized();
-    await OfflinePlaylistService.instance.create(name: '原有列表', cacheKeys: []);
+    await OfflinePlaylistService.instance
+        .create(name: '原有列表', cacheKeys: ['BV1xx411c7mD_1', 'BV1xx411c7mD_2']);
   });
   tearDownAll(() async {
     Get.reset();
@@ -54,6 +55,8 @@ void main() {
     expect(Get.currentRoute, '/playlists');
     expect(find.text('播放列表'), findsOneWidget);
     expect(find.text('原有列表'), findsOneWidget);
+    // Legacy membership must not depend on cache scan completion or files.
+    expect(find.text('2 个视频 · 缓存优先播放'), findsOneWidget);
     expect(find.byType(TabBar), findsNothing);
     await tester.tap(find.text('原有列表'));
     await tester.pumpAndSettle();
