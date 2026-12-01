@@ -1,9 +1,46 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pilipala/pages/video/detail/widgets/desktop_layout.dart';
 
 void main() {
+  testWidgets('edge handle hides details without remounting the player',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 760));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var created = 0;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: DesktopVideoLayout(
+                fullScreen: false,
+                onBack: () {},
+                onExitFullScreen: () {},
+                player: _PlayerProbe(onCreated: () => created++),
+                details: const SizedBox.expand(key: ValueKey('details'))))));
+    final handle = find.byKey(const ValueKey('video-details-toggle'));
+    final opacity =
+        find.ancestor(of: handle, matching: find.byType(AnimatedOpacity));
+    expect(tester.widget<AnimatedOpacity>(opacity).opacity, 0);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(1100, 100));
+    await mouse.moveTo(tester.getCenter(handle));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AnimatedOpacity>(opacity).opacity, 1);
+    await tester.tap(handle);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('details')), findsNothing);
+    expect(tester.getSize(find.byType(_PlayerProbe)).width, 1200);
+    await mouse.moveTo(const Offset(100, 100));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AnimatedOpacity>(opacity).opacity, 1);
+    await tester.tap(handle);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('details')), findsOneWidget);
+    expect(created, 1);
+    expect(tester.takeException(), isNull);
+    await mouse.removePointer();
+  });
   testWidgets('desktop panes resize without recreating player state',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(1200, 760));
