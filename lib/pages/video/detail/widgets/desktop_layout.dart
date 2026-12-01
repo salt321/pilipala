@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:pilipala/common/widgets/desktop_shell.dart';
 
 /// Presentation only: player and detail controllers remain owned by the page.
-class DesktopVideoLayout extends StatelessWidget {
+class DesktopVideoLayout extends StatefulWidget {
   const DesktopVideoLayout(
       {super.key,
       required this.player,
@@ -19,6 +19,20 @@ class DesktopVideoLayout extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback onExitFullScreen;
   final VoidCallback? onPlaylist;
+
+  @override
+  State<DesktopVideoLayout> createState() => _DesktopVideoLayoutState();
+}
+
+class _DesktopVideoLayoutState extends State<DesktopVideoLayout> {
+  bool _expanded = false;
+  bool _edgeHovered = false;
+  Widget get player => widget.player;
+  Widget get details => widget.details;
+  bool get fullScreen => widget.fullScreen;
+  VoidCallback get onBack => widget.onBack;
+  VoidCallback get onExitFullScreen => widget.onExitFullScreen;
+  VoidCallback? get onPlaylist => widget.onPlaylist;
 
   @override
   Widget build(BuildContext context) {
@@ -79,19 +93,22 @@ class DesktopVideoLayout extends StatelessWidget {
                   final playerHeight = wide
                       ? constraints.maxHeight
                       : constraints.maxHeight * .55;
+                  final expanded = fullScreen || _expanded;
+                  final playerLeft = expanded ? 0.0 : (wide ? 16.0 : 0.0);
+                  final actualWidth =
+                      expanded ? constraints.maxWidth : playerWidth;
+                  final actualHeight =
+                      expanded ? constraints.maxHeight : playerHeight;
                   // Stable Stack slots keep the existing player mounted across resize
                   // and fullscreen changes; hidden details retain their scroll state.
                   return ColoredBox(
                       color: colors.surfaceContainerLow,
                       child: Stack(children: [
                         Positioned(
-                            left: fullScreen ? 0 : (wide ? 16 : 0),
+                            left: playerLeft,
                             top: 0,
-                            width:
-                                fullScreen ? constraints.maxWidth : playerWidth,
-                            height: fullScreen
-                                ? constraints.maxHeight
-                                : playerHeight,
+                            width: actualWidth,
+                            height: actualHeight,
                             child:
                                 ColoredBox(color: Colors.black, child: player)),
                         Positioned(
@@ -103,7 +120,7 @@ class DesktopVideoLayout extends StatelessWidget {
                                 ? constraints.maxHeight
                                 : constraints.maxHeight - playerHeight - 16,
                             child: Offstage(
-                                offstage: fullScreen,
+                                offstage: expanded,
                                 child: MediaQuery(
                                     data: MediaQuery.of(context).copyWith(
                                         size: Size(detailWidth,
@@ -111,6 +128,50 @@ class DesktopVideoLayout extends StatelessWidget {
                                     child: Material(
                                         color: colors.surface,
                                         child: details)))),
+                        if (!fullScreen)
+                          Positioned(
+                              left: playerLeft + actualWidth - 28,
+                              top: 0,
+                              width: 28,
+                              height: actualHeight,
+                              child: MouseRegion(
+                                onEnter: (_) =>
+                                    setState(() => _edgeHovered = true),
+                                onExit: (_) =>
+                                    setState(() => _edgeHovered = false),
+                                child: Center(
+                                    child: IgnorePointer(
+                                  ignoring: !_expanded && !_edgeHovered,
+                                  child: AnimatedOpacity(
+                                    opacity: _expanded || _edgeHovered ? 1 : 0,
+                                    duration: const Duration(milliseconds: 120),
+                                    child: SizedBox(
+                                        width: 24,
+                                        height: 72,
+                                        child: Material(
+                                            color:
+                                                colors.surfaceContainerHighest,
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                            child: IconButton(
+                                              key: const ValueKey(
+                                                  'video-details-toggle'),
+                                              tooltip: _expanded
+                                                  ? '恢复简介与评论'
+                                                  : '收起简介与评论，展开视频',
+                                              padding: EdgeInsets.zero,
+                                              iconSize: 18,
+                                              onPressed: () => setState(() {
+                                                _expanded = !_expanded;
+                                                _edgeHovered = false;
+                                              }),
+                                              icon: Icon(_expanded
+                                                  ? Icons.chevron_left
+                                                  : Icons.chevron_right),
+                                            ))),
+                                  ),
+                                )),
+                              )),
                       ]));
                 })),
               ])),
