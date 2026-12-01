@@ -15,7 +15,10 @@ class FavSearchPage extends StatefulWidget {
 }
 
 class _FavSearchPageState extends State<FavSearchPage> {
-  final FavSearchController _favSearchCtr = Get.put(FavSearchController());
+  late final String _controllerTag = 'fav_search_${identityHashCode(this)}';
+  late final FavSearchController _favSearchCtr =
+      Get.put(FavSearchController(), tag: _controllerTag);
+  late VoidCallback _scrollListener;
   late ScrollController scrollController;
   late int searchType;
 
@@ -24,22 +27,23 @@ class _FavSearchPageState extends State<FavSearchPage> {
     super.initState();
     searchType = int.parse(Get.parameters['searchType']!);
     scrollController = _favSearchCtr.scrollController;
-    scrollController.addListener(
-      () {
-        if (scrollController.position.pixels >=
-            scrollController.position.maxScrollExtent - 300) {
-          EasyThrottle.throttle('fav', const Duration(seconds: 1), () {
-            _favSearchCtr.onLoad();
-          });
-        }
-      },
-    );
+    _scrollListener = () {
+      if (scrollController.position.pixels >=
+          scrollController.position.maxScrollExtent - 300) {
+        EasyThrottle.throttle(_controllerTag, const Duration(seconds: 1), () {
+          _favSearchCtr.onLoad();
+        });
+      }
+    };
+    scrollController.addListener(_scrollListener);
   }
 
   @override
   void dispose() {
-    scrollController.removeListener(() {});
+    EasyThrottle.cancel(_controllerTag);
+    scrollController.removeListener(_scrollListener);
     scrollController.dispose();
+    Get.delete<FavSearchController>(tag: _controllerTag);
     super.dispose();
   }
 

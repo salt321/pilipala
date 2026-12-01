@@ -15,29 +15,33 @@ class HistorySearchPage extends StatefulWidget {
 }
 
 class _HistorySearchPageState extends State<HistorySearchPage> {
-  final HistorySearchController _hisCtr = Get.put(HistorySearchController());
+  late final String _controllerTag = 'history_search_${identityHashCode(this)}';
+  late final HistorySearchController _hisCtr =
+      Get.put(HistorySearchController(), tag: _controllerTag);
+  late VoidCallback _scrollListener;
   late ScrollController scrollController;
 
   @override
   void initState() {
     super.initState();
     scrollController = _hisCtr.scrollController;
-    scrollController.addListener(
-      () {
-        if (scrollController.position.pixels >=
-            scrollController.position.maxScrollExtent - 300) {
-          EasyThrottle.throttle('history', const Duration(seconds: 1), () {
-            _hisCtr.onLoad();
-          });
-        }
-      },
-    );
+    _scrollListener = () {
+      if (scrollController.position.pixels >=
+          scrollController.position.maxScrollExtent - 300) {
+        EasyThrottle.throttle(_controllerTag, const Duration(seconds: 1), () {
+          _hisCtr.onLoad();
+        });
+      }
+    };
+    scrollController.addListener(_scrollListener);
   }
 
   @override
   void dispose() {
-    scrollController.removeListener(() {});
+    EasyThrottle.cancel(_controllerTag);
+    scrollController.removeListener(_scrollListener);
     scrollController.dispose();
+    Get.delete<HistorySearchController>(tag: _controllerTag);
     super.dispose();
   }
 
