@@ -57,19 +57,14 @@ class _UpPanelState extends State<UpPanel> {
         child: Container(
       color: Theme.of(context).colorScheme.surface,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 8, 0),
-            child: Row(children: [
-              Expanded(
-                  child: Text(widget.upData.frequentLoaded ? '最常访问' : '关注动态',
-                      style: const TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.w600))),
-              TextButton(
-                  onPressed: userInfo?.mid == null
-                      ? null
-                      : () => Get.toNamed('/follow?mid=${userInfo!.mid}'),
-                  child: const Text('更多 ›')),
-            ])),
+        _sectionHeader(
+          icon: Icons.history_rounded,
+          title: widget.upData.frequentLoaded ? '最常访问' : '关注动态',
+          trailing: '更多 ›',
+          onTap: userInfo?.mid == null
+              ? null
+              : () => Get.toNamed('/follow?mid=${userInfo!.mid}'),
+        ),
         if (widget.upData.frequentFailed)
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -95,19 +90,10 @@ class _UpPanelState extends State<UpPanel> {
                       .withValues(alpha: 0.08)),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-            child: Row(children: [
-              const Icon(Icons.live_tv_rounded, size: 18),
-              const SizedBox(width: 8),
-              const Expanded(
-                  child: Text('关注直播',
-                      style: TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.w600))),
-              Text('${liveList.length}人直播中',
-                  style:
-                      TextStyle(color: Theme.of(context).colorScheme.primary)),
-            ]),
+          _sectionHeader(
+            icon: Icons.live_tv_rounded,
+            title: '关注直播',
+            trailing: '${liveList.length}人直播中',
           ),
           _avatarRow(liveList),
         ],
@@ -119,6 +105,43 @@ class _UpPanelState extends State<UpPanel> {
         ),
       ]),
     ));
+  }
+
+  Widget _sectionHeader(
+      {required IconData icon,
+      required String title,
+      required String trailing,
+      VoidCallback? onTap}) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40),
+        child: Row(children: [
+          Icon(icon, size: 18, color: colors.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Expanded(
+              child: Text(title,
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface))),
+          const SizedBox(width: 8),
+          InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(6),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Text(trailing,
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                      color: colors.onSurfaceVariant)),
+            ),
+          ),
+        ]),
+      ),
+    );
   }
 
   Widget _sectionGap(String key) {

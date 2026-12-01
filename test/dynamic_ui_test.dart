@@ -38,6 +38,16 @@ void main() {
       expect(find.text('最常访问'), findsOneWidget);
       expect(find.text('关注直播'), findsOneWidget);
       expect(find.text('最新动态'), findsOneWidget);
+      expect(tester.widget<Text>(find.text('最常访问')).style,
+          tester.widget<Text>(find.text('关注直播')).style);
+      expect(tester.widget<Text>(find.text('更多 ›')).style,
+          tester.widget<Text>(find.text('1人直播中')).style);
+      final visitIcon = tester.widget<Icon>(find.byIcon(Icons.history_rounded));
+      final liveIcon = tester.widget<Icon>(find.byIcon(Icons.live_tv_rounded));
+      expect(visitIcon.size, liveIcon.size);
+      expect(visitIcon.color, liveIcon.color);
+      expect(tester.getTopLeft(find.text('最常访问')).dx,
+          tester.getTopLeft(find.text('关注直播')).dx);
       for (final key in ['frequent-live-gap', 'header-feed-gap']) {
         final gap = find.byKey(ValueKey(key));
         expect(tester.getSize(gap).height, key == 'frequent-live-gap' ? 1 : 10);
