@@ -56,7 +56,7 @@ Future<void> addVideoToPlaylist(
     await service.addVideo(id, video);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('已加入播放列表，可在“离线缓存 → 本地列表”管理')));
+          const SnackBar(content: Text('已加入播放列表，可在“我的 → 播放列表”管理')));
     }
   } catch (_) {
     if (context.mounted) {
