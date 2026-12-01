@@ -36,6 +36,18 @@
 
 ## 开发环境
 
+### macOS 桌面试用版
+
+复用移动端业务逻辑，宽窗口提供左侧导航，初始窗口为 1100×760；已隔离手机专用状态栏和方向控制。登录、完整播放交互与桌面快捷键仍需单独验收，不代表与 Android 功能完全等同。
+
+需要完整 Xcode（Command Line Tools 不足）及 CocoaPods。指定实际 Xcode 路径后，可使用已有脚本构建：
+
+```bash
+DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer" ./script/build.sh --platform macos --skip-pub
+```
+
+产物位于 `build/macos/Build/Products/Release/pilipala.app`。本机构建未经过 Apple 分发公证；不应当作正式签名安装包发布。
+
 Xcode 13.4 不支持 ```auto_orientation```，请注释相关代码
 
 ```bash

@@ -125,7 +125,9 @@ class _InteractiveviewerGalleryState extends State<InteractiveviewerGallery>
     _pageController!.dispose();
     _animationController.dispose();
     try {
-      StatusBarControl.setHidden(false, animation: StatusBarAnimation.FADE);
+      if (Platform.isAndroid || Platform.isIOS) {
+        StatusBarControl.setHidden(false, animation: StatusBarAnimation.FADE);
+      }
     } catch (_) {}
     super.dispose();
   }
