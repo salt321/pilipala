@@ -139,7 +139,7 @@ class DynamicDetailController extends GetxController {
         _refreshFailed = false;
         loadMoreError.value = '';
       } else if (reqType == 'onLoad') {
-        loadMoreError.value = '评论分页加载失败（错误码 ${res['code'] ?? '未知'}）';
+        loadMoreError.value = res['msg']?.toString() ?? '评论分页加载失败，请重试';
       } else {
         _refreshFailed = true;
         loadMoreError.value = '';
@@ -150,13 +150,18 @@ class DynamicDetailController extends GetxController {
       debugPrint('Dynamic replies failed: ${error.runtimeType}');
       if (!isClosed && account == BlackHttp.account) {
         if (reqType == 'onLoad') {
-          loadMoreError.value = '评论分页加载失败，请检查网络后重试';
+          loadMoreError.value = '评论数据处理失败，请重试';
         } else {
           _refreshFailed = true;
           loadMoreError.value = '';
         }
       }
-      return {'status': false, 'code': -1, 'msg': '评论加载失败，请检查网络后重试'};
+      return {
+        'status': false,
+        'code': -1,
+        'failure_kind': 'processing',
+        'msg': '评论数据处理失败，请重试'
+      };
     } finally {
       isLoadingMore = false;
       loadingNextPage.value = false;

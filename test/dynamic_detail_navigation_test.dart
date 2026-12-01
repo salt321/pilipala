@@ -165,7 +165,7 @@ void main() {
     ));
     await tester.tap(find.text('打开'));
     await tester.pumpAndSettle();
-    expect(find.text('模拟评论失败'), findsOneWidget);
+    expect(find.textContaining('接口状态码 -1'), findsOneWidget);
     expect(find.text('正文始终保留'), findsOneWidget);
     final refresh = tester
         .widget<RefreshIndicator>(find.byType(RefreshIndicator))
@@ -173,7 +173,7 @@ void main() {
     await tester.pumpAndSettle();
     await refresh;
     expect(requests, 2);
-    expect(find.text('模拟评论失败'), findsNothing);
+    expect(find.textContaining('接口状态码 -1'), findsNothing);
     expect(find.text('还没有评论'), findsOneWidget);
     expect(find.text('正文始终保留'), findsOneWidget);
     expect(tester.takeException(), isNull);

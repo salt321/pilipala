@@ -417,7 +417,8 @@ class _DynamicDetailPageState extends State<DynamicDetailPage>
         child: oid <= 0
             ? const SizedBox.shrink()
             : Obx(
-                () => _dynamicDetailController.replyReqCode.value == 12061
+                () => [12061, 12002]
+                        .contains(_dynamicDetailController.replyReqCode.value)
                     ? const SizedBox()
                     : FloatingActionButton(
                         heroTag: null,
