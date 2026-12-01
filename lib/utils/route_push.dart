@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:pilipala/pages/login/desktop_login.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/http/search.dart';
 import 'package:pilipala/models/bangumi/info.dart';
@@ -44,6 +47,10 @@ class RoutePush {
 
   // 登录跳转
   static Future<void> loginPush() async {
+    if (Platform.isMacOS) {
+      await Get.to(() => const DesktopLoginPage());
+      return;
+    }
     await Get.toNamed(
       '/webview',
       parameters: {
@@ -56,6 +63,10 @@ class RoutePush {
 
   // 登录跳转
   static Future<void> loginRedirectPush() async {
+    if (Platform.isMacOS) {
+      await Get.off(() => const DesktopLoginPage());
+      return;
+    }
     await Get.offAndToNamed(
       '/webview',
       parameters: {

@@ -511,7 +511,12 @@ class _VideoDetailPageState extends State<VideoDetailPage>
   Widget build(BuildContext context) {
     final sizeContext = MediaQuery.sizeOf(context);
     final mediaQuery = MediaQuery.of(context);
-    late double defaultVideoHeight = sizeContext.width * 9 / 16;
+    final mobile = Platform.isAndroid || Platform.isIOS;
+    // A wide desktop window is not an explicit fullscreen request. Keep
+    // room for the existing introduction/comments panels below the player.
+    final double defaultVideoHeight = mobile
+        ? sizeContext.width * 9 / 16
+        : (sizeContext.width * 9 / 16).clamp(0.0, sizeContext.height * 0.55);
     late RxDouble videoHeight = defaultVideoHeight.obs;
     final double pinnedHeaderHeight =
         statusBarHeight + kToolbarHeight + videoHeight.value;
@@ -519,7 +524,8 @@ class _VideoDetailPageState extends State<VideoDetailPage>
 
     // 竖屏
     // 横屏
-    final bool isLandscape = mediaQuery.orientation == Orientation.landscape;
+    final bool isLandscape =
+        mobile && mediaQuery.orientation == Orientation.landscape;
     final Rx<bool> isFullScreen = plPlayerController?.isFullScreen ?? false.obs;
     // 全屏时高度撑满
     if (isLandscape || isFullScreen.value == true) {
@@ -664,19 +670,18 @@ class _VideoDetailPageState extends State<VideoDetailPage>
                 return <Widget>[
                   Obx(
                     () {
-                      final Orientation orientation =
-                          MediaQuery.of(context).orientation;
+                      final bool landscape = mobile &&
+                          MediaQuery.of(context).orientation ==
+                              Orientation.landscape;
                       final bool isFullScreen =
                           plPlayerController?.isFullScreen.value == true;
-                      final double expandedHeight =
-                          orientation == Orientation.landscape || isFullScreen
-                              ? (MediaQuery.sizeOf(context).height -
-                                  (orientation == Orientation.landscape
-                                      ? 0
-                                      : MediaQuery.of(context).padding.top))
-                              : videoHeight.value;
-                      if (orientation == Orientation.landscape ||
-                          isFullScreen) {
+                      final double expandedHeight = landscape || isFullScreen
+                          ? (MediaQuery.sizeOf(context).height -
+                              (landscape
+                                  ? 0
+                                  : MediaQuery.of(context).padding.top))
+                          : videoHeight.value;
+                      if (landscape || isFullScreen) {
                         enterFullScreen();
                       } else {
                         exitFullScreen();
@@ -699,8 +704,9 @@ class _VideoDetailPageState extends State<VideoDetailPage>
                                 plPlayerController!
                                     .triggerFullScreen(status: false);
                               }
-                              if (MediaQuery.of(context).orientation ==
-                                  Orientation.landscape) {
+                              if (mobile &&
+                                  MediaQuery.of(context).orientation ==
+                                      Orientation.landscape) {
                                 verticalScreen();
                               }
                             },
@@ -745,8 +751,7 @@ class _VideoDetailPageState extends State<VideoDetailPage>
 
               /// 不收回
               pinnedHeaderSliverHeightBuilder: () {
-                return MediaQuery.of(context).orientation ==
-                            Orientation.landscape ||
+                return isLandscape ||
                         plPlayerController?.isFullScreen.value == true
                     ? MediaQuery.sizeOf(context).height
                     : playerStatus.value != PlayerStatus.playing
