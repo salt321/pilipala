@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pilipala/common/widgets/desktop_shortcuts.dart';
 import 'package:pilipala/pages/video/detail/widgets/desktop_layout.dart';
 
 void main() {
@@ -79,8 +80,9 @@ void main() {
     var exits = 0;
     var queues = 0;
     Widget page(bool full) => MaterialApp(
-            home: Scaffold(
-                body: DesktopVideoLayout(
+        builder: (_, child) => DesktopShortcutHost(child: child!),
+        home: Scaffold(
+            body: DesktopVideoLayout(
           fullScreen: full,
           onBack: () => backs++,
           onExitFullScreen: () => exits++,

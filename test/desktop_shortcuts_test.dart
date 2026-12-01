@@ -1,0 +1,114 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pilipala/common/widgets/desktop_shortcuts.dart';
+
+void main() {
+  testWidgets('player commands require focus and release it on outside click',
+      (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(MaterialApp(
+      builder: (_, child) => DesktopShortcutHost(child: child!),
+      home: Scaffold(
+          body: Row(children: [
+        DesktopCommandTarget(
+          requiresFocus: true,
+          commands: {
+            DesktopCommand.playPause: () {
+              calls++;
+            }
+          },
+          child:
+              const SizedBox(key: ValueKey('player'), width: 200, height: 200),
+        ),
+        const SizedBox(key: ValueKey('outside'), width: 200, height: 200),
+      ])),
+    ));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(calls, 0);
+    await tester.tap(find.byKey(const ValueKey('player')), warnIfMissed: false);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(calls, 1);
+    await tester.tap(find.byKey(const ValueKey('outside')),
+        warnIfMissed: false);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(calls, 1);
+  });
+  testWidgets('refresh coalesces pending commands and unregisters on disposal',
+      (tester) async {
+    var calls = 0;
+    final pending = Completer<void>();
+    await tester.pumpWidget(MaterialApp(
+      builder: (_, child) => DesktopShortcutHost(child: child!),
+      home: Scaffold(
+          body: DesktopCommandTarget(
+        commands: {
+          DesktopCommand.refresh: () {
+            calls++;
+            return pending.future;
+          }
+        },
+        child: const SizedBox.expand(),
+      )),
+    ));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.f5);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f5);
+    expect(calls, 1);
+    await tester.pumpWidget(const SizedBox());
+    pending.complete();
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('typing focus prevents global refresh', (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(MaterialApp(
+      builder: (_, child) => DesktopShortcutHost(child: child!),
+      home: Scaffold(
+          body: DesktopCommandTarget(
+        commands: {
+          DesktopCommand.refresh: () {
+            calls++;
+          }
+        },
+        child: const TextField(),
+      )),
+    ));
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.f5);
+    expect(calls, 0);
+  });
+
+  testWidgets('covered routes never receive refresh', (tester) async {
+    var calls = 0;
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: navigator,
+      builder: (_, child) => DesktopShortcutHost(child: child!),
+      home: Scaffold(
+          body: DesktopCommandTarget(
+        commands: {
+          DesktopCommand.refresh: () {
+            calls++;
+          }
+        },
+        child: const SizedBox.expand(),
+      )),
+    ));
+    navigator.currentState!.push(MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('detail'))));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.f5);
+    expect(calls, 0);
+    navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.f5);
+    expect(calls, 1);
+  });
+}
