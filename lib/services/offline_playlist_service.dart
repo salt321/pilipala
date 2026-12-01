@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/models/offline_playlist.dart';
+import 'package:pilipala/models/playlist_video.dart';
 
 class OfflinePlaylistService {
   OfflinePlaylistService._()
@@ -120,11 +121,26 @@ class OfflinePlaylistService {
     await _mutate<void>((next) => next.removeWhere((item) => item.id == id));
   }
 
+  Future<void> addVideo(String id, PlaylistVideo video) async {
+    // Validate before writing; persisted metadata must be safe to reload.
+    final valid = PlaylistVideo.fromJson(video.toJson());
+    await _mutate<void>((next) {
+      final index = next.indexWhere((item) => item.id == id);
+      if (index < 0) throw StateError('Playlist no longer exists');
+      final old = next[index];
+      next[index] = old.copyWith(
+          cacheKeys: _uniqueKeys([...old.cacheKeys, valid.key]),
+          videos: Map.unmodifiable({...old.videos, valid.key: valid}),
+          updatedAt: DateTime.now());
+    });
+  }
+
   Future<void> removeCacheKey(String cacheKey) async {
     await _mutate<void>((next) {
       for (int index = 0; index < next.length; index++) {
         final OfflinePlaylist playlist = next[index];
-        if (!playlist.cacheKeys.contains(cacheKey)) continue;
+        if (!playlist.cacheKeys.contains(cacheKey) ||
+            playlist.videos.containsKey(cacheKey)) continue;
         next[index] = playlist.copyWith(
           cacheKeys:
               playlist.cacheKeys.where((key) => key != cacheKey).toList(),
@@ -142,7 +158,7 @@ class OfflinePlaylistService {
       for (final OfflineMediaItem item in media) item.cacheKey: item,
     };
     return playlist.cacheKeys
-        .map((key) => byKey[key])
+        .map((key) => byKey[key] ?? playlist.videos[key]?.toMedia())
         .whereType<OfflineMediaItem>()
         .toList(growable: false);
   }
