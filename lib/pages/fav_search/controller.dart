@@ -49,30 +49,40 @@ class FavSearchController extends GetxController {
 
   //  提交搜索内容
   void submit() {
-    loadingStatus.value = true;
+    if (isClosed || loadingStatus.value) return;
     currentPage = 1;
     searchFav();
   }
 
   // 搜索收藏夹视频
   Future searchFav({type = 'init'}) async {
-    var res = await await UserHttp.userFavFolderDetail(
-      pn: currentPage,
-      ps: 20,
-      mediaId: mediaId,
-      keyword: searchKeyWord.value,
-      type: searchType,
-    );
-    if (res['status']) {
-      if (currentPage == 1 && type == 'init') {
-        favList.value = res['data'].medias;
-      } else if (type == 'onLoad') {
-        favList.addAll(res['data'].medias);
+    if (isClosed || loadingStatus.value) return;
+    loadingStatus.value = true;
+    try {
+      var res = await UserHttp.userFavFolderDetail(
+        pn: currentPage,
+        ps: 20,
+        mediaId: mediaId,
+        keyword: searchKeyWord.value,
+        type: searchType,
+      );
+      if (isClosed) return;
+      if (res['status']) {
+        if (currentPage == 1 && type == 'init') {
+          favList.value = res['data'].medias;
+        } else if (type == 'onLoad') {
+          favList.addAll(res['data'].medias);
+        }
+        hasMore = res['data'].hasMore ?? false;
+        currentPage += 1;
+      } else {
+        SmartDialog.showToast(res['msg'] ?? '收藏搜索失败，请重试');
       }
-      hasMore = res['data'].hasMore;
+    } catch (_) {
+      if (!isClosed) SmartDialog.showToast('收藏搜索失败，请重试');
+    } finally {
+      if (!isClosed) loadingStatus.value = false;
     }
-    currentPage += 1;
-    loadingStatus.value = false;
   }
 
   onLoad() {
@@ -83,6 +93,7 @@ class FavSearchController extends GetxController {
   onCancelFav(int id) async {
     var result = await VideoHttp.favVideo(
         aid: id, addIds: '', delIds: mediaId.toString());
+    if (isClosed) return;
     if (result['status']) {
       List dataList = favList;
       for (var i in dataList) {

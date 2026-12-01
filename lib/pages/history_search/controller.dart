@@ -83,34 +83,44 @@ class HistorySearchController extends GetxController {
 
   // 搜索视频
   Future searchHistories({type = 'init'}) async {
+    if (isClosed || loadingStatus.value) return;
     if (type == 'onLoad' && loadingText.value == '没有更多了') {
       return;
     }
     loadingStatus.value = true;
     final revision = _revision;
-    var res = await UserHttp.searchHistory(
-      pn: pn,
-      keyword: controller.value.text,
-    );
-    if (isClosed) return res;
-    if (revision != _revision || _account != ListRemovalBus.account) {
-      loadingStatus.value = false;
-      return res;
-    }
-    if (res['status']) {
-      if (type == 'init' && pn == 1) {
-        historyList.value = res['data'].list;
+    try {
+      var res = await UserHttp.searchHistory(
+        pn: pn,
+        keyword: controller.value.text,
+      );
+      if (isClosed) return res;
+      if (revision != _revision || _account != ListRemovalBus.account) {
+        loadingStatus.value = false;
+        return res;
+      }
+      if (res['status']) {
+        if (type == 'init' && pn == 1) {
+          historyList.value = res['data'].list;
+        } else {
+          historyList.addAll(res['data'].list);
+        }
+        count = res['data'].page['total'];
+        if (historyList.length == count) {
+          loadingText.value = '没有更多了';
+        } else {
+          loadingText.value = '加载中...';
+        }
+        pn += 1;
       } else {
-        historyList.addAll(res['data'].list);
+        SmartDialog.showToast(res['msg'] ?? '历史搜索失败，请重试');
       }
-      count = res['data'].page['total'];
-      if (historyList.length == count) {
-        loadingText.value = '没有更多了';
-      }
-      pn += 1;
+      return res;
+    } catch (_) {
+      if (!isClosed) SmartDialog.showToast('历史搜索失败，请重试');
+    } finally {
+      if (!isClosed) loadingStatus.value = false;
     }
-    loadingStatus.value = false;
-    return res;
   }
 
   onLoad() {
