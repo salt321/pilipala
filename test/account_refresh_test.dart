@@ -5,6 +5,8 @@ import 'package:hive/hive.dart';
 import 'package:pilipala/models/user/info.dart';
 import 'package:pilipala/models/user/stat.dart';
 import 'package:pilipala/pages/mine/controller.dart';
+import 'package:pilipala/pages/media/controller.dart';
+import 'package:pilipala/models/user/fav_folder.dart';
 import 'package:pilipala/utils/storage.dart';
 
 void main() {
@@ -111,5 +113,28 @@ void main() {
     expect(controller.userInfo.value.uname, '最新');
     expect(controller.refreshError.value, contains('刷新失败'));
     expect(controller.refreshError.value, isNot(contains('SECRET')));
+  });
+  test('收藏摘要随账号清空，旧请求不得回写', () async {
+    final old = Completer<dynamic>();
+    final controller = MediaController(
+        folderLoader: (mid) async => mid == 1
+            ? old.future
+            : {'status': true, 'data': FavFolderData(count: 0, list: [])});
+    controller.onInit();
+    addTearDown(controller.onClose);
+    controller.favFolderData.value =
+        FavFolderData(count: 1, list: [FavFolderItemData(title: 'A')]);
+    final pending = controller.queryFavFolder();
+    await GStrorage.userInfo
+        .put('userInfoCache', UserInfoData(mid: 2, isLogin: true));
+    await controller.queryFavFolder();
+    old.complete({'status': true, 'data': FavFolderData(count: 99, list: [])});
+    await pending;
+    expect(controller.favFolderData.value.count, 0);
+    expect(controller.mid, 2);
+    await GStrorage.userInfo.delete('userInfoCache');
+    await controller.queryFavFolder();
+    expect(controller.userLogin.value, false);
+    expect(controller.favFolderData.value.list, isEmpty);
   });
 }
