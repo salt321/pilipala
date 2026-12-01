@@ -1,4 +1,7 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:hive/hive.dart';
+import 'package:pilipala/utils/storage.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pilipala/pages/login/desktop_login.dart';
@@ -7,6 +10,17 @@ void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('pilipala/desktop_login');
   final calls = <String>[];
+  late Directory directory;
+  setUpAll(() async {
+    directory = await Directory.systemTemp.createTemp('desktop-login-');
+    Hive.init(directory.path);
+    GStrorage.setting = await Hive.openBox('settings');
+    GStrorage.localCache = await Hive.openBox('local');
+  });
+  tearDownAll(() async {
+    await Hive.close();
+    await directory.delete(recursive: true);
+  });
 
   tearDown(() {
     binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
@@ -18,6 +32,9 @@ void main() {
     binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
         (call) async {
       calls.add(call.method);
+      if (call.method == 'start') {
+        expect(call.arguments['userAgent'], contains('Mobile'));
+      }
       return null;
     });
     await tester.pumpWidget(const MaterialApp(home: DesktopLoginPage()));

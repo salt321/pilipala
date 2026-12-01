@@ -43,10 +43,13 @@ class _DesktopLoginPageState extends State<DesktopLoginPage> {
     if (_busy) return;
     setState(() {
       _busy = true;
-      _message = '请在登录窗口完成登录，再点击“完成登录”';
+      _message = '请在网页登录，成功后会自动同步；未自动返回可点击“完成登录”';
     });
     try {
-      final raw = await _channel.invokeListMethod<dynamic>('start');
+      final raw = await _channel.invokeListMethod<dynamic>('start', {
+        // Keep the H5 login flow identical to Android's WebviewController.
+        'userAgent': Request().headerUa(),
+      });
       if (!mounted) return;
       if (raw == null) {
         setState(() => _message = '已取消登录，可以重新打开登录窗口');
@@ -94,13 +97,14 @@ class _DesktopLoginPageState extends State<DesktopLoginPage> {
     }
     final header =
         cookies.map((cookie) => '${cookie.name}=${cookie.value}').join('; ');
-    final response = await _client.get(
-        'https://api.bilibili.com${Api.userInfo}',
-        options: Options(headers: {
-          'cookie': header,
-          'referer': 'https://www.bilibili.com/'
-        }),
-        cancelToken: _cancel);
+    final response =
+        await _client.get('https://api.bilibili.com${Api.userInfo}',
+            options: Options(headers: {
+              'cookie': header,
+              'user-agent': Request().headerUa(),
+              'referer': 'https://www.bilibili.com/'
+            }),
+            cancelToken: _cancel);
     if (!mounted) return;
     if (response.data is! Map ||
         response.data['code'] != 0 ||

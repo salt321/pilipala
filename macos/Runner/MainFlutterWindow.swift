@@ -24,7 +24,13 @@ class MainFlutterWindow: NSWindow {
           result(FlutterError(code: "busy", message: "登录窗口已打开", details: nil))
           return
         }
-        let login = DesktopWebLogin(parent: self) { [weak self] value in
+        let arguments = call.arguments as? [String: Any]
+        guard let userAgent = arguments?["userAgent"] as? String,
+              !userAgent.isEmpty, userAgent.count < 1024 else {
+          result(FlutterError(code: "arguments", message: "缺少登录浏览器配置", details: nil))
+          return
+        }
+        let login = DesktopWebLogin(parent: self, userAgent: userAgent) { [weak self] value in
           self?.webLogin = nil
           result(value)
         }
@@ -43,20 +49,23 @@ class MainFlutterWindow: NSWindow {
 }
 
 /// Owns one temporary authentication session; credentials never enter logs.
-private final class DesktopWebLogin: NSObject, WKNavigationDelegate, WKUIDelegate {
+private final class DesktopWebLogin: NSObject, WKNavigationDelegate, WKUIDelegate, WKHTTPCookieStoreObserver {
   private weak var parent: NSWindow?
   private let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 520, height: 620),
                              styleMask: [.titled], backing: .buffered, defer: false)
   private let webView: WKWebView
-  private let status = NSTextField(labelWithString: "请在网页登录，然后点击“完成登录”")
+  private let status = NSTextField(labelWithString: "请在网页登录，完成后将自动同步账号")
   private var completion: ((Any?) -> Void)?
+  private var collectingCookies = false
+  private var pendingCookieCheck = false
 
-  init(parent: NSWindow, completion: @escaping (Any?) -> Void) {
+  init(parent: NSWindow, userAgent: String, completion: @escaping (Any?) -> Void) {
     self.parent = parent
     self.completion = completion
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = .nonPersistent()
     webView = WKWebView(frame: .zero, configuration: configuration)
+    webView.customUserAgent = userAgent
     super.init()
   }
 
@@ -64,6 +73,7 @@ private final class DesktopWebLogin: NSObject, WKNavigationDelegate, WKUIDelegat
     panel.title = "登录哔哩哔哩"
     webView.navigationDelegate = self
     webView.uiDelegate = self
+    webView.configuration.websiteDataStore.httpCookieStore.add(self)
     let cancel = NSButton(title: "取消", target: self, action: #selector(cancelLogin))
     let reload = NSButton(title: "重新加载", target: self, action: #selector(reloadPage))
     let done = NSButton(title: "完成登录", target: self, action: #selector(collectCookies))
@@ -88,21 +98,45 @@ private final class DesktopWebLogin: NSObject, WKNavigationDelegate, WKUIDelegat
   }
 
   @objc private func reloadPage() {
-    status.stringValue = "请在网页登录，然后点击“完成登录”"
+    status.stringValue = "请在网页登录，完成后将自动同步账号"
     webView.load(URLRequest(url: URL(string: "https://passport.bilibili.com/h5-app/passport/login")!))
   }
 
   @objc private func cancelLogin() { finish(nil) }
 
   @objc private func collectCookies() {
+    inspectCookies(manual: true)
+  }
+
+  // Cookie updates can precede URL changes, and no navigation is required
+  // after an XHR login. Observe the store instead of guessing a success URL.
+  func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
+    inspectCookies(manual: false)
+  }
+
+  private func inspectCookies(manual: Bool) {
+    guard completion != nil else { return }
+    if collectingCookies {
+      pendingCookieCheck = true
+      return
+    }
+    pendingCookieCheck = false
+    collectingCookies = true
     webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
       guard let self = self, self.completion != nil else { return }
+      self.collectingCookies = false
       let trusted = cookies.filter {
         ($0.domain == ".bilibili.com" || $0.domain == "bilibili.com") && $0.path == "/"
           && ($0.expiresDate == nil || $0.expiresDate! > Date())
       }
-      guard trusted.contains(where: { $0.name == "SESSDATA" && !$0.value.isEmpty }) else {
-        self.status.stringValue = "尚未取得登录凭据，请先完成网页中的登录"
+      let names = Set(trusted.filter { !$0.value.isEmpty }.map { $0.name })
+      guard names.contains("SESSDATA"), names.contains("bili_jct"), names.contains("DedeUserID") else {
+        if manual {
+          self.status.stringValue = names.contains("SESSDATA")
+            ? "已取得部分凭据，正在等待账号同步，请稍后再检查"
+            : "网页尚未给此 Mac 登录凭据；手机端确认不代表此窗口已登录"
+        }
+        if self.pendingCookieCheck { self.inspectCookies(manual: false) }
         return
       }
       self.finish(trusted.map { cookie -> [String: Any] in
@@ -120,6 +154,7 @@ private final class DesktopWebLogin: NSObject, WKNavigationDelegate, WKUIDelegat
   func finish(_ value: Any?) {
     guard let callback = completion else { return }
     completion = nil
+    webView.configuration.websiteDataStore.httpCookieStore.remove(self)
     webView.stopLoading()
     webView.navigationDelegate = nil
     webView.uiDelegate = nil
@@ -130,6 +165,17 @@ private final class DesktopWebLogin: NSObject, WKNavigationDelegate, WKUIDelegat
 
   func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    // Captcha frames may start as about:blank before receiving their content.
+    if navigationAction.request.url?.absoluteString == "about:blank",
+       navigationAction.targetFrame?.isMainFrame == false {
+      decisionHandler(.allow)
+      return
+    }
+    if navigationAction.request.url?.scheme == "bilibili" {
+      inspectCookies(manual: false)
+      decisionHandler(.cancel)
+      return
+    }
     guard let url = navigationAction.request.url, url.scheme == "https",
           let host = url.host?.lowercased(),
           host == "bilibili.com" || host.hasSuffix(".bilibili.com") ||
@@ -139,6 +185,10 @@ private final class DesktopWebLogin: NSObject, WKNavigationDelegate, WKUIDelegat
       return
     }
     decisionHandler(.allow)
+  }
+
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    inspectCookies(manual: false)
   }
 
   func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
