@@ -1,0 +1,127 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pilipala/models/playlist_video.dart';
+import 'package:pilipala/models/video/play/url.dart';
+import 'package:pilipala/services/playlist_cache_task.dart';
+import 'package:pilipala/pages/offline_media/cache_dialog.dart';
+
+void main() {
+  final items = List.generate(
+      5,
+      (i) => PlaylistVideo(bvid: 'BV1xx411c7mD', cid: i + 1, title: 'item $i')
+          .toMedia());
+
+  test('串行、去重、缓存跳过、占用和单项失败继续', () async {
+    final started = <int>[];
+    var active = 0;
+    final task = PlaylistCacheTask(
+        items: [...items, items.first],
+        isCached: (key) => key == items[0].cacheKey,
+        isBusy: (key) => key == items[2].cacheKey,
+        cancelDownload: (_) => fail('不应取消其他任务'),
+        downloadOne: (item, _) async {
+          active++;
+          expect(active, 1);
+          started.add(item.cid);
+          await Future<void>.delayed(Duration.zero);
+          active--;
+          if (item.cid == 4) throw StateError('SECRET');
+          return true;
+        });
+    await Future.wait([task.run(), task.run()]);
+    expect(started, [2, 4, 5]);
+    expect(task.items.length, 5);
+    expect(task.skipped.value, 1);
+    expect(task.completed.value, 2);
+    expect(task.failures.length, 2);
+    expect(task.failures.join(), isNot(contains('SECRET')));
+    expect(task.processed.value, 5);
+    expect(task.running.value, false);
+  });
+
+  test('等待地址时取消不取消别人的下载，也不启动下一项', () async {
+    final gate = Completer<bool>();
+    var starts = 0;
+    final task = PlaylistCacheTask(
+        items: items,
+        isCached: (_) => false,
+        isBusy: (_) => false,
+        cancelDownload: (_) => fail('没有自有下载'),
+        downloadOne: (_, __) {
+          starts++;
+          return gate.future;
+        });
+    final running = task.run();
+    task.cancel();
+    gate.complete(false);
+    await running;
+    expect(starts, 1);
+    expect(task.cancelled, true);
+    expect(task.failures, isEmpty);
+  });
+
+  test('账号变化停止后续项目', () async {
+    var sameAccount = true;
+    final task = PlaylistCacheTask(
+        items: items,
+        isCached: (_) => false,
+        isBusy: (_) => false,
+        cancelDownload: (_) {},
+        canContinue: () => sameAccount,
+        downloadOne: (_, __) async {
+          sameAccount = false;
+          return false;
+        });
+    await task.run();
+    expect(task.processed.value, 1);
+    expect(task.cancelled, true);
+  });
+
+  test('单段DURL完整缓存，多段和试看明确拒绝', () {
+    final one = PlayUrlModel()..durl = [Durl(url: 'https://example.com/video')];
+    expect(selectPlaylistCacheSource(one).audio, '');
+    one.durl!.add(Durl(url: 'https://example.com/part2'));
+    expect(() => selectPlaylistCacheSource(one),
+        throwsA(isA<PlaylistCacheFailure>()));
+    final trial = PlayUrlModel(acceptDesc: ['试看']);
+    expect(() => selectPlaylistCacheSource(trial),
+        throwsA(isA<PlaylistCacheFailure>()));
+  });
+
+  test('DASH选择AVC及独立音轨', () {
+    final data = PlayUrlModel(
+        dash: Dash(video: [
+      VideoItem(baseUrl: 'https://example.com/hevc', codecs: 'hev1'),
+      VideoItem(
+          baseUrl: 'https://example.com/avc', codecs: 'avc1', height: 1080),
+    ], audio: [
+      AudioItem(baseUrl: 'https://example.com/audio')
+    ]));
+    final source = selectPlaylistCacheSource(data);
+    expect(source.video, endsWith('/avc'));
+    expect(source.audio, endsWith('/audio'));
+    expect(source.quality, '1080P');
+  });
+
+  testWidgets('进度弹窗停止后可关闭', (tester) async {
+    final gate = Completer<bool>();
+    final task = PlaylistCacheTask(
+        items: items,
+        isCached: (_) => false,
+        isBusy: (_) => false,
+        cancelDownload: (_) {},
+        downloadOne: (_, __) => gate.future);
+    await tester.pumpWidget(MaterialApp(home: PlaylistCacheDialog(task: task)));
+    expect(find.text('正在批量缓存'), findsOneWidget);
+    await tester.tap(find.text('停止缓存'));
+    await tester.pump();
+    expect(task.cancelled, true);
+    gate.complete(false);
+    await tester.pumpAndSettle();
+    expect(find.text('已停止缓存'), findsOneWidget);
+    expect(find.text('关闭'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+}
