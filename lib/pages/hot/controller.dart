@@ -34,7 +34,7 @@ class HotController extends GetxController {
 
   // 下拉刷新
   Future onRefresh() async {
-    queryHotFeed('onRefresh');
+    return await queryHotFeed('onRefresh');
   }
 
   // 上拉加载

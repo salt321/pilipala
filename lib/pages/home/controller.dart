@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:pilipala/models/common/tab_type.dart';
@@ -45,10 +46,30 @@ class HomeController extends GetxController with GetTickerProviderStateMixin {
     setTabConfig();
   }
 
-  void onRefresh() {
-    int index = tabController.index;
-    var ctr = tabsCtrList[index];
-    ctr().onRefresh();
+  Future<void>? _refreshTask;
+
+  Future<void> onRefresh() {
+    return _refreshTask ??=
+        _refreshActiveTab().whenComplete(() => _refreshTask = null);
+  }
+
+  Future<void> _refreshActiveTab() async {
+    // Capture the tab once; changing tabs must not redirect an in-flight refresh.
+    final index = tabController.index;
+    final controller = tabsCtrList[index]();
+    try {
+      final results = tabs[index]['type'] == TabType.bangumi
+          ? await Future.wait<dynamic>(<Future<dynamic>>[
+              controller.queryBangumiListFeed(),
+              controller.queryBangumiFollow()
+            ])
+          : [await controller.onRefresh()];
+      if (results.any((result) => result is Map && result['status'] == false)) {
+        SmartDialog.showToast('刷新失败，已保留当前内容，请稍后重试');
+      }
+    } catch (_) {
+      SmartDialog.showToast('刷新失败，已保留当前内容，请稍后重试');
+    }
   }
 
   void animateToTop() {

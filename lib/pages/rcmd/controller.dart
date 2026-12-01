@@ -117,7 +117,7 @@ class RcmdController extends GetxController {
   // 下拉刷新
   Future onRefresh() async {
     isLoadingMore = true;
-    queryRcmdFeed('onRefresh');
+    return await queryRcmdFeed('onRefresh');
   }
 
   // 上拉加载
