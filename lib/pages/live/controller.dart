@@ -68,8 +68,9 @@ class LiveController extends GetxController {
       return res;
     } catch (error) {
       debugPrint('Live list failed: ${error.runtimeType}');
-      if (!isClosed && account == BlackHttp.account)
+      if (!isClosed && account == BlackHttp.account) {
         loadError.value = '直播加载失败，请重试';
+      }
       return {'status': false, 'msg': '直播加载失败，请重试'};
     } finally {
       loading.value = false;
@@ -108,8 +109,9 @@ class LiveController extends GetxController {
     final account = BlackHttp.account;
     try {
       var res = await LiveHttp.liveFollowing(pn: 1, ps: 20);
-      if (isClosed || account != BlackHttp.account)
+      if (isClosed || account != BlackHttp.account) {
         return {'status': false, 'msg': '账号或页面已变化'};
+      }
       if (res['status']) {
         liveFollowingList.value =
             (res['data'].list as List<LiveFollowingItemModel>)

@@ -286,7 +286,7 @@ class _LivePageState extends State<LivePage>
                         ? const Padding(
                             padding: EdgeInsets.all(16),
                             child: Text('关注的用户暂未开播'))
-                        : LiveFollowingListView(list: list.value));
+                        : LiveFollowingListView(list: list));
                   } else {
                     return SizedBox(
                       height: 80,

@@ -57,8 +57,9 @@ class FavController extends GetxController {
         ps: pageSize,
         mid: isOwner.value ? ownerMid : mid,
       );
-      if (isClosed || account != BlackHttp.account)
+      if (isClosed || account != BlackHttp.account) {
         return {'status': false, 'msg': '账号或页面已变化'};
+      }
       if (res['status']) {
         if (type == 'init') {
           favFolderData.value = res['data'];
@@ -77,8 +78,9 @@ class FavController extends GetxController {
       return res;
     } catch (error) {
       debugPrint('Favorites load failed: ${error.runtimeType}');
-      if (!isClosed && account == BlackHttp.account)
+      if (!isClosed && account == BlackHttp.account) {
         loadError.value = '收藏夹加载失败，请重试';
+      }
       return {'status': false, 'msg': '收藏夹加载失败，请重试'};
     } finally {
       loading.value = false;
