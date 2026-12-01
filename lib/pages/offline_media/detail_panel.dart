@@ -62,14 +62,7 @@ class OfflineVideoDetailPanel extends StatelessWidget {
                   onTap: () => addCachedVideoToPlaylist(context, item),
                 ),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                secondary: const Icon(Icons.history),
-                title: const Text('继承历史进度'),
-                subtitle: const Text('在线与缓存共用，下次播放生效'),
-                value: controller.resumePlaylistProgress.value,
-                onChanged: (_) => controller.togglePlaylistProgressResume(),
-              ),
+              const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,

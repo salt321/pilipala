@@ -207,11 +207,24 @@ class _HeaderControlState extends State<HeaderControl> {
                       dense: true,
                       leading: const Icon(Icons.repeat, size: 20),
                       title: const Text('播放顺序', style: titleStyle),
-                      subtitle: Text(widget.videoDetailCtr!.isOffline
-                          ? '${widget.videoDetailCtr!.offlineQueue.mode.label}（返回本地列表修改）'
-                          : widget.controller!.playRepeat.description,
+                      subtitle: Text(
+                          widget.videoDetailCtr!.isOffline
+                              ? '${widget.videoDetailCtr!.offlineQueue.mode.label}（返回本地列表修改）'
+                              : widget.controller!.playRepeat.description,
                           style: subTitleStyle),
                     ),
+                    if (widget.videoDetailCtr!.isOffline)
+                      Obx(() => SwitchListTile(
+                            dense: true,
+                            secondary: const Icon(Icons.history, size: 20),
+                            title: const Text('继承历史进度', style: titleStyle),
+                            subtitle: const Text('在线与缓存共用，下次播放生效',
+                                style: subTitleStyle),
+                            value: widget
+                                .videoDetailCtr!.resumePlaylistProgress.value,
+                            onChanged: (_) => widget.videoDetailCtr!
+                                .togglePlaylistProgressResume(),
+                          )),
                     if (!widget.videoDetailCtr!.isOffline)
                       ListTile(
                         onTap: () => {Get.back(), showSetDanmaku()},
