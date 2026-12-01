@@ -28,6 +28,8 @@ class DynamicDetailPage extends StatefulWidget {
 class _DynamicDetailPageState extends State<DynamicDetailPage>
     with TickerProviderStateMixin {
   late DynamicDetailController _dynamicDetailController;
+  late final String _controllerTag = 'dynamic_detail_${identityHashCode(this)}';
+  late VoidCallback _scrollListener;
   late AnimationController fabAnimationCtr;
   Future? _futureBuilderFuture;
   late StreamController<bool> titleStreamC =
@@ -64,7 +66,6 @@ class _DynamicDetailPageState extends State<DynamicDetailPage>
     final Map args =
         Get.arguments is Map ? Get.arguments as Map : <dynamic, dynamic>{};
     final DynamicItemModel item = args['item'] as DynamicItemModel;
-    final int floor = args['floor'] is int ? args['floor'] as int : 1;
     // 从action栏点击进入
     action = args['action']?.toString();
     // 评论类型
@@ -74,7 +75,8 @@ class _DynamicDetailPageState extends State<DynamicDetailPage>
     oid = int.tryParse(item.basic?['comment_id_str']?.toString() ?? '') ?? 0;
     _dynamicDetailController = Get.put(
       DynamicDetailController(oid, replyType),
-      tag: 'dynamic_${item.idStr ?? oid}_$floor',
+      // 同一动态可出现在多层路由，不能共享滚动控制器和评论分页。
+      tag: _controllerTag,
     );
     _futureBuilderFuture = oid > 0
         ? _dynamicDetailController.queryReplyList()
@@ -114,36 +116,35 @@ class _DynamicDetailPageState extends State<DynamicDetailPage>
   // 滑动事件监听
   void scrollListener() {
     scrollController = _dynamicDetailController.scrollController;
-    scrollController.addListener(
-      () {
-        // 分页加载
-        if (_dynamicDetailController.canLoadMore &&
-            scrollController.position.pixels >=
-                scrollController.position.maxScrollExtent - 300) {
-          EasyThrottle.throttle('replylist', const Duration(seconds: 2), () {
-            _dynamicDetailController.queryReplyList(reqType: 'onLoad');
-          });
-        }
+    _scrollListener = () {
+      // 分页加载
+      if (_dynamicDetailController.canLoadMore &&
+          scrollController.position.pixels >=
+              scrollController.position.maxScrollExtent - 300) {
+        EasyThrottle.throttle('replylist', const Duration(seconds: 2), () {
+          _dynamicDetailController.queryReplyList(reqType: 'onLoad');
+        });
+      }
 
-        // 标题
-        if (scrollController.offset > 55 && !_visibleTitle) {
-          _visibleTitle = true;
-          titleStreamC.add(true);
-        } else if (scrollController.offset <= 55 && _visibleTitle) {
-          _visibleTitle = false;
-          titleStreamC.add(false);
-        }
+      // 标题
+      if (scrollController.offset > 55 && !_visibleTitle) {
+        _visibleTitle = true;
+        titleStreamC.add(true);
+      } else if (scrollController.offset <= 55 && _visibleTitle) {
+        _visibleTitle = false;
+        titleStreamC.add(false);
+      }
 
-        // fab按钮
-        final ScrollDirection direction =
-            scrollController.position.userScrollDirection;
-        if (direction == ScrollDirection.forward) {
-          _showFab();
-        } else if (direction == ScrollDirection.reverse) {
-          _hideFab();
-        }
-      },
-    );
+      // fab按钮
+      final ScrollDirection direction =
+          scrollController.position.userScrollDirection;
+      if (direction == ScrollDirection.forward) {
+        _showFab();
+      } else if (direction == ScrollDirection.reverse) {
+        _hideFab();
+      }
+    };
+    scrollController.addListener(_scrollListener);
   }
 
   void _showFab() {
@@ -162,10 +163,11 @@ class _DynamicDetailPageState extends State<DynamicDetailPage>
 
   @override
   void dispose() {
-    scrollController.removeListener(() {});
+    scrollController.removeListener(_scrollListener);
     fabAnimationCtr.dispose();
     scrollController.dispose();
     titleStreamC.close();
+    Get.delete<DynamicDetailController>(tag: _controllerTag);
     super.dispose();
   }
 

@@ -27,6 +27,50 @@ void main() {
   });
   tearDown(() => Get.reset());
 
+  testWidgets('同一原文连续打开的路由不共享滚动位置，返回保留父页', (tester) async {
+    final item = DynamicItemModel.fromJson({
+      'id_str': 'same-original',
+      'type': 'DYNAMIC_TYPE_WORD',
+      'modules': {
+        'module_dynamic': {
+          'desc': {'text': List.filled(50, '原文正文').join('\n')}
+        }
+      },
+    });
+    await tester.pumpWidget(GetMaterialApp(
+      home: const Scaffold(),
+      getPages: [
+        GetPage(name: '/dynamicDetail', page: () => const DynamicDetailPage())
+      ],
+    ));
+    Get.toNamed('/dynamicDetail', arguments: {'item': item, 'floor': 1});
+    await tester.pumpAndSettle();
+    final parent = tester
+        .widget<CustomScrollView>(find.byType(CustomScrollView))
+        .controller!;
+    parent.jumpTo(400);
+    await tester.pumpAndSettle();
+    final savedOffset = parent.offset;
+    Get.toNamed('/dynamicDetail',
+        arguments: {'item': item, 'floor': 1}, preventDuplicates: false);
+    await tester.pumpAndSettle();
+    final child = tester
+        .widget<CustomScrollView>(find.byType(CustomScrollView))
+        .controller!;
+    expect(identical(child, parent), false);
+    expect(child.offset, 0);
+    Get.back();
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<CustomScrollView>(find.byType(CustomScrollView))
+            .controller,
+        same(parent));
+    expect(parent.offset, savedOffset);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('分页失败停止自动请求，手动重试同页，去重后结束分页', () async {
     Request();
     Request.dio.interceptors.clear();
