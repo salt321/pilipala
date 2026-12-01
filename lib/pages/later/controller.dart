@@ -27,15 +27,28 @@ class LaterController extends GetxController {
       return {'status': false, 'msg': '账号未登录', 'code': -101};
     }
     isLoading.value = true;
-    var res = await UserHttp.seeYouLater();
-    if (res['status']) {
-      count = res['data']['count'];
-      if (count > 0) {
+    try {
+      var res = await UserHttp.seeYouLater();
+      if (isClosed ||
+          userInfo?.mid != userInfoCache.get('userInfoCache')?.mid) {
+        return res;
+      }
+      if (res['status']) {
+        count = res['data']['count'];
         laterList.value = res['data']['list'];
       }
+      return res;
+    } catch (_) {
+      return {'status': false, 'msg': '稍后再看加载失败，请重试'};
+    } finally {
+      if (!isClosed) isLoading.value = false;
     }
-    isLoading.value = false;
-    return res;
+  }
+
+  @override
+  void onClose() {
+    scrollController.dispose();
+    super.onClose();
   }
 
   Future toViewDel({int? aid}) async {

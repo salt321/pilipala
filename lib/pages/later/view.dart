@@ -15,13 +15,21 @@ class LaterPage extends StatefulWidget {
 }
 
 class _LaterPageState extends State<LaterPage> {
-  final LaterController _laterController = Get.put(LaterController());
+  late final String _controllerTag = 'later_${identityHashCode(this)}';
+  late final LaterController _laterController =
+      Get.put(LaterController(), tag: _controllerTag);
   Future? _futureBuilderFuture;
 
   @override
   void initState() {
     _futureBuilderFuture = _laterController.queryLaterList();
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    Get.delete<LaterController>(tag: _controllerTag);
+    super.dispose();
   }
 
   @override
@@ -76,8 +84,7 @@ class _LaterPageState extends State<LaterPage> {
                 Map? data = snapshot.data;
                 if (data != null && data['status']) {
                   return Obx(
-                    () => _laterController.laterList.isNotEmpty &&
-                            !_laterController.isLoading.value
+                    () => _laterController.laterList.isNotEmpty
                         ? SliverList(
                             delegate:
                                 SliverChildBuilderDelegate((context, index) {
