@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -17,7 +18,11 @@ class HistoryPage extends StatefulWidget {
 }
 
 class _HistoryPageState extends State<HistoryPage> {
-  final HistoryController _historyController = Get.put(HistoryController());
+  late final String _controllerTag = 'history_${identityHashCode(this)}';
+  late final HistoryController _historyController =
+      Get.put(HistoryController(), tag: _controllerTag);
+  late VoidCallback _scrollListener;
+  StreamSubscription<bool>? _multipleSubscription;
   Future? _futureBuilderFuture;
   late ScrollController scrollController;
 
@@ -26,19 +31,18 @@ class _HistoryPageState extends State<HistoryPage> {
     _futureBuilderFuture = _historyController.queryHistoryList();
     super.initState();
     scrollController = _historyController.scrollController;
-    scrollController.addListener(
-      () {
-        if (scrollController.position.pixels >=
-            scrollController.position.maxScrollExtent - 300) {
-          if (!_historyController.isLoadingMore.value) {
-            EasyThrottle.throttle('history', const Duration(seconds: 1), () {
-              _historyController.onLoad();
-            });
-          }
+    _scrollListener = () {
+      if (scrollController.position.pixels >=
+          scrollController.position.maxScrollExtent - 300) {
+        if (!_historyController.isLoadingMore.value) {
+          EasyThrottle.throttle(_controllerTag, const Duration(seconds: 1), () {
+            _historyController.onLoad();
+          });
         }
-      },
-    );
-    _historyController.enableMultiple.listen((p0) {
+      }
+    };
+    scrollController.addListener(_scrollListener);
+    _multipleSubscription = _historyController.enableMultiple.listen((p0) {
       setState(() {});
     });
   }
@@ -59,7 +63,10 @@ class _HistoryPageState extends State<HistoryPage> {
 
   @override
   void dispose() {
-    scrollController.removeListener(() {});
+    _multipleSubscription?.cancel();
+    EasyThrottle.cancel(_controllerTag);
+    scrollController.removeListener(_scrollListener);
+    Get.delete<HistoryController>(tag: _controllerTag);
     super.dispose();
   }
 

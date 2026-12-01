@@ -31,30 +31,56 @@ class HistoryController extends GetxController {
       return {'status': false, 'msg': '账号未登录', 'code': -101};
     }
     int max = 0;
+    if (isClosed ||
+        isLoadingMore.value ||
+        (type == 'onload' && historyList.isEmpty)) {
+      return {'status': false, 'msg': '当前无法加载更多记录'};
+    }
     int viewAt = 0;
     if (type == 'onload') {
       max = historyList.last.history!.oid!;
       viewAt = historyList.last.viewAt!;
     }
     isLoadingMore.value = true;
-    var res = await UserHttp.historyList(max, viewAt);
-    isLoadingMore.value = false;
-    if (res['status']) {
-      if (type == 'onload') {
-        historyList.addAll(res['data'].list);
-      } else {
-        historyList.value = res['data'].list;
+    try {
+      var res = await UserHttp.historyList(max, viewAt);
+      if (isClosed ||
+          userInfo?.mid != userInfoCache.get('userInfoCache')?.mid) {
+        return res;
       }
+      if (res['status']) {
+        if (type == 'onload') {
+          historyList.addAll(res['data'].list);
+        } else {
+          historyList.value = res['data'].list;
+        }
+      }
+      return res;
+    } catch (_) {
+      return {'status': false, 'msg': '历史记录加载失败，请重试'};
+    } finally {
+      if (!isClosed) isLoadingMore.value = false;
     }
-    return res;
   }
 
   Future onLoad() async {
-    queryHistoryList(type: 'onload');
+    final result = await queryHistoryList(type: 'onload');
+    if (!isClosed && result['status'] != true) {
+      SmartDialog.showToast(result['msg']);
+    }
   }
 
   Future onRefresh() async {
-    queryHistoryList(type: 'onRefresh');
+    final result = await queryHistoryList(type: 'onRefresh');
+    if (!isClosed && result['status'] != true) {
+      SmartDialog.showToast(result['msg']);
+    }
+  }
+
+  @override
+  void onClose() {
+    scrollController.dispose();
+    super.onClose();
   }
 
   // 暂停观看历史
@@ -95,6 +121,8 @@ class HistoryController extends GetxController {
   // 观看历史暂停状态
   Future historyStatus() async {
     var res = await UserHttp.historyStatus();
+    if (isClosed || userInfo?.mid != userInfoCache.get('userInfoCache')?.mid)
+      return;
     if (res.data['code'] == 0) {
       pauseStatus.value = res.data['data'];
       localCache.put(LocalCacheKey.historyPause, res.data['data']);
