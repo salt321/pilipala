@@ -26,6 +26,7 @@ class _LivePageState extends State<LivePage>
   late Future _futureBuilderFuture;
   late Future _futureBuilderFuture2;
   late ScrollController scrollController;
+  late VoidCallback _scrollListener;
 
   @override
   bool get wantKeepAlive => true;
@@ -36,23 +37,22 @@ class _LivePageState extends State<LivePage>
     _futureBuilderFuture = _liveController.queryLiveList('init');
     _futureBuilderFuture2 = _liveController.fetchLiveFollowing();
     scrollController = _liveController.scrollController;
-    scrollController.addListener(
-      () {
-        if (scrollController.position.pixels >=
-            scrollController.position.maxScrollExtent - 200) {
-          EasyThrottle.throttle('liveList', const Duration(milliseconds: 200),
-              () {
-            _liveController.onLoad();
-          });
-        }
-        handleScrollEvent(scrollController);
-      },
-    );
+    _scrollListener = () {
+      if (scrollController.position.pixels >=
+          scrollController.position.maxScrollExtent - 200) {
+        EasyThrottle.throttle('liveList', const Duration(milliseconds: 200),
+            () {
+          _liveController.onLoad();
+        });
+      }
+      handleScrollEvent(scrollController);
+    };
+    scrollController.addListener(_scrollListener);
   }
 
   @override
   void dispose() {
-    scrollController.removeListener(() {});
+    scrollController.removeListener(_scrollListener);
     super.dispose();
   }
 
@@ -77,6 +77,7 @@ class _LivePageState extends State<LivePage>
           await Future.wait([list, following]);
         },
         child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
           controller: _liveController.scrollController,
           slivers: [
             buildFollowingList(),
@@ -93,6 +94,23 @@ class _LivePageState extends State<LivePage>
               sliver: FutureBuilder(
                 future: _futureBuilderFuture,
                 builder: (context, snapshot) {
+                  if (_liveController.liveList.isNotEmpty) {
+                    return Obx(() => SliverMainAxisGroup(slivers: [
+                          if (_liveController.loading.value)
+                            const SliverToBoxAdapter(
+                                child: LinearProgressIndicator()),
+                          contentGrid(
+                              _liveController, _liveController.liveList),
+                          if (_liveController.loadError.value.isNotEmpty)
+                            SliverToBoxAdapter(
+                                child: ListTile(
+                              title: Text(_liveController.loadError.value),
+                              trailing: TextButton(
+                                  onPressed: _retryLiveList,
+                                  child: const Text('重试')),
+                            )),
+                        ]));
+                  }
                   if (snapshot.connectionState == ConnectionState.done) {
                     if (snapshot.hasError) {
                       debugPrint(
@@ -141,6 +159,11 @@ class _LivePageState extends State<LivePage>
     setState(() {
       _futureBuilderFuture = _liveController.queryLiveList('init');
     });
+  }
+
+  void _retryFollowing() {
+    setState(
+        () => _futureBuilderFuture2 = _liveController.fetchLiveFollowing());
   }
 
   Widget contentGrid(ctr, liveList) {
@@ -222,6 +245,26 @@ class _LivePageState extends State<LivePage>
             FutureBuilder(
               future: _futureBuilderFuture2,
               builder: (context, snapshot) {
+                final failed =
+                    snapshot.connectionState == ConnectionState.done &&
+                        (snapshot.hasError ||
+                            snapshot.data is! Map ||
+                            (snapshot.data as Map)['status'] != true);
+                if (failed || _liveController.liveFollowingList.isNotEmpty) {
+                  return Column(children: [
+                    if (_liveController.liveFollowingList.isNotEmpty)
+                      LiveFollowingListView(
+                          list: _liveController.liveFollowingList),
+                    if (snapshot.connectionState != ConnectionState.done)
+                      const LinearProgressIndicator(),
+                    if (failed)
+                      ListTile(
+                          title: const Text('关注直播加载失败，已保留现有内容'),
+                          trailing: TextButton(
+                              onPressed: _retryFollowing,
+                              child: const Text('重试'))),
+                  ]);
+                }
                 if (snapshot.connectionState == ConnectionState.done) {
                   if (snapshot.hasError || snapshot.data is! Map) {
                     if (snapshot.hasError) {
@@ -239,7 +282,11 @@ class _LivePageState extends State<LivePage>
                   if (data['status'] == true) {
                     RxList list = _liveController.liveFollowingList;
                     // ignore: invalid_use_of_protected_member
-                    return Obx(() => LiveFollowingListView(list: list.value));
+                    return Obx(() => list.isEmpty
+                        ? const Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Text('关注的用户暂未开播'))
+                        : LiveFollowingListView(list: list.value));
                   } else {
                     return SizedBox(
                       height: 80,
@@ -255,7 +302,7 @@ class _LivePageState extends State<LivePage>
                     );
                   }
                 } else {
-                  return const SizedBox();
+                  return const LinearProgressIndicator();
                 }
               },
             ),

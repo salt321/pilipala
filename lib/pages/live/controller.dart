@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:pilipala/http/live.dart';
+import 'package:pilipala/http/black.dart';
 import 'package:pilipala/models/live/follow.dart';
 import 'package:pilipala/models/live/item.dart';
 import 'package:pilipala/utils/storage.dart';
@@ -15,7 +16,13 @@ class LiveController extends GetxController {
   RxList<LiveFollowingItemModel> liveFollowingList =
       <LiveFollowingItemModel>[].obs;
   bool flag = false;
-  bool _loading = false;
+  Future? _pending;
+  Future? _pendingFollowing;
+  final loadError = ''.obs;
+  final loading = false.obs;
+  bool _hasMore = true;
+  bool get canLoadMore =>
+      _currentPage > 1 && _hasMore && !loading.value && loadError.value.isEmpty;
   final publicFallback = false.obs;
   OverlayEntry? popupDialog;
   Box setting = GStrorage.setting;
@@ -28,15 +35,24 @@ class LiveController extends GetxController {
   }
 
   // 获取推荐
-  Future queryLiveList(type) async {
-    if (_loading) return {'status': false, 'msg': '直播列表正在加载'};
-    _loading = true;
-    if (type == 'init') _currentPage = 1;
+  Future queryLiveList(type) {
+    return _pending ??=
+        _requestLiveList(type).whenComplete(() => _pending = null);
+  }
+
+  Future _requestLiveList(type) async {
+    final page = type == 'init' ? 1 : _currentPage;
+    final account = BlackHttp.account;
+    loading.value = true;
+    loadError.value = '';
     try {
       var res = await LiveHttp.liveList(
-        pn: _currentPage,
+        pn: page,
         publicOnly: type != 'init' && publicFallback.value,
       );
+      if (isClosed || account != BlackHttp.account) {
+        return {'status': false, 'msg': '账号或页面已变化，请重新打开'};
+      }
       if (res['status']) {
         publicFallback.value = res['publicFallback'] == true;
         if (type == 'init') {
@@ -44,11 +60,19 @@ class LiveController extends GetxController {
         } else if (type == 'onLoad') {
           liveList.addAll(res['data']);
         }
-        _currentPage += 1;
+        _currentPage = page + 1;
+        _hasMore = (res['data'] as List).isNotEmpty;
+      } else {
+        loadError.value = res['msg']?.toString() ?? '直播加载失败，请重试';
       }
       return res;
+    } catch (error) {
+      debugPrint('Live list failed: ${error.runtimeType}');
+      if (!isClosed && account == BlackHttp.account)
+        loadError.value = '直播加载失败，请重试';
+      return {'status': false, 'msg': '直播加载失败，请重试'};
     } finally {
-      _loading = false;
+      loading.value = false;
     }
   }
 
@@ -59,6 +83,7 @@ class LiveController extends GetxController {
 
   // 上拉加载
   Future onLoad() async {
+    if (!canLoadMore) return;
     return await queryLiveList('onLoad');
   }
 
@@ -74,9 +99,17 @@ class LiveController extends GetxController {
   }
 
   //
-  Future fetchLiveFollowing() async {
+  Future fetchLiveFollowing() {
+    return _pendingFollowing ??=
+        _requestFollowing().whenComplete(() => _pendingFollowing = null);
+  }
+
+  Future _requestFollowing() async {
+    final account = BlackHttp.account;
     try {
       var res = await LiveHttp.liveFollowing(pn: 1, ps: 20);
+      if (isClosed || account != BlackHttp.account)
+        return {'status': false, 'msg': '账号或页面已变化'};
       if (res['status']) {
         liveFollowingList.value =
             (res['data'].list as List<LiveFollowingItemModel>)
