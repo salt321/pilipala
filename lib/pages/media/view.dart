@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:pilipala/common/widgets/desktop_page_frame.dart';
+import 'package:pilipala/common/widgets/desktop_shell.dart';
 import 'package:pilipala/pages/mine/controller.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/common/widgets/network_img_layer.dart';
@@ -62,65 +64,140 @@ class _MediaPageState extends State<MediaPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Scaffold(
+    return DesktopPageFrame(
+        child: Scaffold(
       appBar: AppBar(
           title: const Text('我的'),
-          centerTitle: true,
+          centerTitle: !DesktopShell.supported,
+          actions: [
+            if (DesktopShell.supported)
+              IconButton(
+                  tooltip: '刷新账号和收藏',
+                  onPressed: () {
+                    setState(() => _futureBuilderFuture =
+                        mediaController.queryFavFolder());
+                    _refreshAccount();
+                  },
+                  icon: const Icon(Icons.refresh))
+          ],
           automaticallyImplyLeading: false),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          final task = mediaController.queryFavFolder();
-          setState(() => _futureBuilderFuture = task);
-          await Future.wait([task, _refreshAccount()]);
-        },
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          controller: mediaController.scrollController,
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Obx(() => _accountHeader(context)),
-            Obx(() => _account.refreshError.value.isEmpty
-                ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Text(_account.refreshError.value,
-                        style: TextStyle(
-                            color: Theme.of(context).colorScheme.error)))),
-            const SizedBox(height: 20),
-            _featureGrid(context),
-            Obx(() => mediaController.userLogin.value
-                ? favFolder(mediaController, context)
-                : const SizedBox.shrink()),
-            Container(
-              margin: const EdgeInsets.all(16),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(12)),
-              child: const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('创作中心',
-                        style: TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w600)),
-                    SizedBox(height: 8),
-                    Text('暂未开放'),
-                  ]),
+      body: DesktopShell.supported
+          ? _desktopBody(context)
+          : RefreshIndicator(
+              onRefresh: () async {
+                final task = mediaController.queryFavFolder();
+                setState(() => _futureBuilderFuture = task);
+                await Future.wait([task, _refreshAccount()]);
+              },
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                controller: mediaController.scrollController,
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Obx(() => _accountHeader(context)),
+                      Obx(() => _account.refreshError.value.isEmpty
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 20),
+                              child: Text(_account.refreshError.value,
+                                  style: TextStyle(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .error)))),
+                      const SizedBox(height: 20),
+                      _featureGrid(context),
+                      Obx(() => mediaController.userLogin.value
+                          ? favFolder(mediaController, context)
+                          : const SizedBox.shrink()),
+                      Container(
+                        margin: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(12)),
+                        child: const Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('创作中心',
+                                  style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600)),
+                              SizedBox(height: 8),
+                              Text('暂未开放'),
+                            ]),
+                      ),
+                      const Divider(height: 24),
+                      ListTile(
+                        leading: const Icon(Icons.settings_outlined),
+                        title: const Text('设置'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () =>
+                            Get.toNamed('/setting', preventDuplicates: false),
+                      ),
+                      SizedBox(
+                          height: MediaQuery.paddingOf(context).bottom +
+                              kBottomNavigationBarHeight),
+                    ]),
+              ),
             ),
-            const Divider(height: 24),
-            ListTile(
-              leading: const Icon(Icons.settings_outlined),
-              title: const Text('设置'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Get.toNamed('/setting', preventDuplicates: false),
-            ),
-            SizedBox(
-                height: MediaQuery.paddingOf(context).bottom +
-                    kBottomNavigationBarHeight),
-          ]),
-        ),
-      ),
-    );
+    ));
+  }
+
+  Widget _desktopBody(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      final account = Card(
+        elevation: 0,
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        child: Padding(
+            padding: const EdgeInsets.only(bottom: 20),
+            child: Column(children: [
+              Obx(() => _accountHeader(context)),
+              Obx(() => _account.refreshError.value.isEmpty
+                  ? const SizedBox()
+                  : Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(_account.refreshError.value,
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.error)))),
+            ])),
+      );
+      final library =
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('我的内容',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
+        _featureGrid(context),
+        Obx(() => mediaController.userLogin.value
+            ? favFolder(mediaController, context)
+            : const SizedBox()),
+        const Divider(height: 32),
+        const ListTile(
+            title: Text('创作中心'),
+            subtitle: Text('暂未开放'),
+            leading: Icon(Icons.edit_note)),
+        ListTile(
+            leading: const Icon(Icons.settings_outlined),
+            title: const Text('设置'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Get.toNamed('/setting', preventDuplicates: false)),
+      ]);
+      return SingleChildScrollView(
+        controller: mediaController.scrollController,
+        padding: const EdgeInsets.all(16),
+        child: constraints.maxWidth >= 900
+            ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(width: 320, child: account),
+                const SizedBox(width: 24),
+                Expanded(child: library)
+              ])
+            : Column(children: [account, const SizedBox(height: 16), library]),
+      );
+    });
   }
 
   Widget _accountHeader(BuildContext context) {

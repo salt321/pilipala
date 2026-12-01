@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:pilipala/common/widgets/desktop_page_frame.dart';
+import 'package:pilipala/common/widgets/desktop_shell.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/utils/feed_back.dart';
@@ -32,12 +34,23 @@ class _RankPageState extends State<RankPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Scaffold(
+    return DesktopPageFrame(
+        child: Scaffold(
       extendBody: true,
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: !DesktopShell.supported,
       backgroundColor: Colors.transparent,
       appBar: AppBar(
-        toolbarHeight: 0,
+        toolbarHeight: DesktopShell.supported ? 56 : 0,
+        automaticallyImplyLeading: false,
+        centerTitle: false,
+        title: DesktopShell.supported ? const Text('排行榜') : null,
+        actions: [
+          if (DesktopShell.supported)
+            IconButton(
+                tooltip: '刷新排行榜',
+                onPressed: () => _rankController.onRefresh(),
+                icon: const Icon(Icons.refresh))
+        ],
         elevation: 0,
         backgroundColor: Colors.transparent,
         systemOverlayStyle: Platform.isAndroid
@@ -70,7 +83,9 @@ class _RankPageState extends State<RankPage>
                   dividerColor: Colors.transparent,
                   enableFeedback: true,
                   splashBorderRadius: BorderRadius.circular(10),
-                  tabAlignment: TabAlignment.center,
+                  tabAlignment: DesktopShell.supported
+                      ? TabAlignment.start
+                      : TabAlignment.center,
                   onTap: (value) {
                     feedBack();
                     if (_rankController.initialIndex.value == value) {
@@ -92,7 +107,7 @@ class _RankPageState extends State<RankPage>
           ),
         ],
       ),
-    );
+    ));
   }
 }
 
