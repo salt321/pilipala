@@ -1,15 +1,16 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:pilipala/http/index.dart';
-import 'package:pilipala/http/user.dart';
+import 'package:pilipala/models/user/info.dart';
 import 'package:pilipala/utils/login.dart';
 import 'package:pilipala/utils/storage.dart';
 
-/// Desktop login uses the existing web QR API without a mobile WebView plugin.
+/// macOS hosts the same login URL as Android in a native WKWebView sheet.
 class DesktopLoginPage extends StatefulWidget {
   const DesktopLoginPage({super.key});
 
@@ -18,143 +19,127 @@ class DesktopLoginPage extends StatefulWidget {
 }
 
 class _DesktopLoginPageState extends State<DesktopLoginPage> {
-  Timer? _timer;
-  CancelToken _cancel = CancelToken();
-  int _generation = 0;
-  String? _url;
-  String _message = '正在获取二维码…';
-  bool _loading = true;
+  static const _channel = MethodChannel('pilipala/desktop_login');
+  final _cancel = CancelToken();
+  // No shared interceptors: verify without logging credentials or changing
+  // the active account's cookies before the server accepts them.
+  final _client = Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 15),
+    receiveTimeout: const Duration(seconds: 15),
+    followRedirects: false,
+  ));
+  bool _busy = false;
+  String _message = '使用与 Android 相同的哔哩哔哩网页登录';
 
   @override
   void initState() {
     super.initState();
-    _generateCode();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openLogin();
+    });
   }
 
-  Future<void> _generateCode() async {
-    final generation = ++_generation;
-    _timer?.cancel();
-    _cancel.cancel();
-    _cancel = CancelToken();
+  Future<void> _openLogin() async {
+    if (_busy) return;
     setState(() {
-      _url = null;
-      _loading = true;
-      _message = '正在获取二维码…';
+      _busy = true;
+      _message = '请在登录窗口完成登录，再点击“完成登录”';
     });
     try {
-      final response = await Request().get(Api.qrCodeApi, cancelToken: _cancel);
-      if (!mounted || generation != _generation) return;
-      final data = response.data['data'];
-      if (response.data['code'] != 0 || data is! Map) {
-        throw StateError('QR generation failed');
+      final raw = await _channel.invokeListMethod<dynamic>('start');
+      if (!mounted) return;
+      if (raw == null) {
+        setState(() => _message = '已取消登录，可以重新打开登录窗口');
+        return;
       }
-      final url = Uri.tryParse(data['url']?.toString() ?? '');
-      final key = data['qrcode_key']?.toString() ?? '';
-      if (url == null ||
-          url.scheme != 'https' ||
-          !(url.host == 'bilibili.com' || url.host.endsWith('.bilibili.com')) ||
-          key.isEmpty) {
-        throw StateError('Invalid QR response');
-      }
-      setState(() {
-        _url = url.toString();
-        _loading = false;
-        _message = '请使用哔哩哔哩手机客户端扫码并确认登录';
-      });
-      _poll(key, generation, DateTime.now().add(const Duration(minutes: 3)));
+      setState(() => _message = '正在验证并同步此 Mac 的登录状态…');
+      await _verifyAndSave(raw);
+      if (mounted) Get.back();
+    } on PlatformException catch (_) {
+      if (mounted) setState(() => _message = '无法打开登录窗口，请重新启动应用后重试');
+    } on DioException catch (_) {
+      if (mounted) setState(() => _message = '登录验证请求失败，请检查网络后重试');
     } catch (_) {
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _loading = false;
-        _message = '二维码获取失败，请检查网络后重试';
-      });
+      if (mounted) setState(() => _message = '登录验证或保存失败，请重新登录');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _poll(String key, int generation, DateTime expires) async {
-    try {
-      final response = await Request().get(Api.loginInByQrcode,
-          data: {'qrcode_key': key}, cancelToken: _cancel);
-      if (!mounted || generation != _generation) return;
-      if (response.data['code'] != 0 || response.data['data'] is! Map) {
-        throw StateError('QR polling failed');
+  Future<void> _verifyAndSave(List<dynamic> raw) async {
+    final cookies = <Cookie>[];
+    for (final item in raw) {
+      if (item is! Map ||
+          (item['domain'] != '.bilibili.com' &&
+              item['domain'] != 'bilibili.com') ||
+          item['path'] != '/' ||
+          item['name'] is! String ||
+          item['value'] is! String) {
+        throw const FormatException('Invalid authentication cookie');
       }
-      final code = response.data['data']['code'];
-      if (code == 0) {
-        // Dio's existing CookieManager persists the response cookies. Do not
-        // read mobile WebView cookies or expose the authentication URL.
-        final cookies = await Request.cookieManager.cookieJar
-            .loadForRequest(Uri.parse('https://api.bilibili.com'));
-        if (!mounted || generation != _generation) return;
-        Request.dio.options.headers['cookie'] = cookies
-            .map((cookie) => '${cookie.name}=${cookie.value}')
-            .join('; ');
-        final result = await UserHttp.userInfo();
-        if (!mounted || generation != _generation) return;
-        if (result['status'] != true || result['data'].isLogin != true) {
-          throw StateError('Account verification failed');
-        }
-        await GStrorage.userInfo.put('userInfoCache', result['data']);
-        await LoginUtils.refreshLoginStatus(true);
-        if (mounted && generation == _generation) Get.back();
-        return;
+      final cookie = Cookie(item['name'], item['value'])
+        ..domain = item['domain']
+        ..path = '/'
+        ..secure = item['secure'] == true
+        ..httpOnly = item['httpOnly'] == true;
+      if (item['expires'] is int) {
+        cookie.expires =
+            DateTime.fromMillisecondsSinceEpoch(item['expires'], isUtc: true);
       }
-      if (code == 86038 || DateTime.now().isAfter(expires)) {
-        setState(() {
-          _url = null;
-          _message = '二维码已过期，请刷新后重新扫码';
-        });
-        return;
-      }
-      if (code != 86090 && code != 86101) {
-        throw StateError('Unexpected QR status');
-      }
-      setState(() =>
-          _message = code == 86090 ? '扫码成功，请在手机上确认登录' : '请使用哔哩哔哩手机客户端扫码并确认登录');
-      // Schedule only after completion: slow requests cannot overlap.
-      _timer = Timer(
-          const Duration(seconds: 2), () => _poll(key, generation, expires));
-    } catch (_) {
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _url = null;
-        _message = '登录检查失败，请检查网络并刷新二维码重试';
-      });
+      cookies.add(cookie);
     }
+    if (!cookies.any(
+        (cookie) => cookie.name == 'SESSDATA' && cookie.value.isNotEmpty)) {
+      throw const FormatException('Missing authentication cookie');
+    }
+    final header =
+        cookies.map((cookie) => '${cookie.name}=${cookie.value}').join('; ');
+    final response = await _client.get(
+        'https://api.bilibili.com${Api.userInfo}',
+        options: Options(headers: {
+          'cookie': header,
+          'referer': 'https://www.bilibili.com/'
+        }),
+        cancelToken: _cancel);
+    if (!mounted) return;
+    if (response.data is! Map ||
+        response.data['code'] != 0 ||
+        response.data['data'] is! Map ||
+        response.data['data']['isLogin'] != true) {
+      throw StateError('Account verification rejected');
+    }
+    final account = UserInfoData.fromJson(response.data['data']);
+    // Once verified, finish committing the session even if the route closes.
+    await Request.cookieManager.cookieJar
+        .saveFromResponse(Uri.parse('https://www.bilibili.com/'), cookies);
+    Request.dio.options.headers['cookie'] = header;
+    await GStrorage.userInfo.put('userInfoCache', account);
+    await LoginUtils.refreshLoginStatus(true);
   }
 
   @override
   void dispose() {
-    _generation++;
-    _timer?.cancel();
     _cancel.cancel();
+    _client.close(force: true);
+    unawaited(_channel.invokeMethod<void>('cancel').catchError((Object _) {
+      debugPrint('Desktop login window cancellation failed');
+    }));
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('扫码登录')),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (_loading)
-              const CircularProgressIndicator()
-            else if (_url != null)
-              QrImageView(
-                  data: _url!, size: 240, backgroundColor: Colors.white),
-            const SizedBox(height: 24),
-            Text(_message, textAlign: TextAlign.center),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: _loading ? null : _generateCode,
-              icon: const Icon(Icons.refresh),
-              label: const Text('刷新二维码'),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('登录哔哩哔哩')),
+        body: Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (_busy) const CircularProgressIndicator(),
+          const SizedBox(height: 24),
+          Text(_message, textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+              onPressed: _busy ? null : _openLogin,
+              icon: const Icon(Icons.login),
+              label: const Text('打开登录窗口')),
+        ])),
+      );
 }
