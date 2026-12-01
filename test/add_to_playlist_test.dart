@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pilipala/common/widgets/add_to_playlist.dart';
 import 'package:pilipala/models/playlist_video.dart';
+import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/services/offline_playlist_service.dart';
 
 void main() {
@@ -55,6 +56,48 @@ void main() {
       await operation;
       final lists = await service.listPlaylists();
       expect(lists.singleWhere((e) => e.name == '目标列表').cacheKeys, [video.key]);
+    });
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('缓存视频复用面板并保留具体分P元数据', (tester) async {
+    const cachedVideo = PlaylistVideo(
+        bvid: 'BV1xx411c7mD',
+        cid: 8,
+        title: '缓存分P',
+        ownerName: '作者',
+        durationSeconds: 120);
+    final cached = OfflineMediaItem.fromJson({
+      ...cachedVideo.toMedia().toJson(),
+      'videoPath': '/unused/video.cache',
+    });
+    Future<void>? operation;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+      builder: (context) => TextButton(
+        onPressed: () {
+          operation = addCachedVideoToPlaylist(context, cached);
+        },
+        child: const Text('本地加入'),
+      ),
+    ))));
+    await tester.runAsync(() async {
+      await tester.tap(find.text('本地加入'));
+      await service.listPlaylists();
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('缓存分P'), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('目标列表'));
+      await operation;
+      final list =
+          (await service.listPlaylists()).singleWhere((e) => e.name == '目标列表');
+      final saved = list.videos[cachedVideo.key]!;
+      expect(saved.cid, 8);
+      expect(saved.title, '缓存分P');
+      expect(saved.ownerName, '作者');
+      expect(saved.durationSeconds, 120);
     });
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
