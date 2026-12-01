@@ -18,6 +18,7 @@ class FansPage extends StatefulWidget {
 class _FansPageState extends State<FansPage> {
   late String mid;
   late FansController _fansController;
+  late final String _controllerTag = 'fans_${identityHashCode(this)}';
   final ScrollController scrollController = ScrollController();
   Future? _futureBuilderFuture;
 
@@ -25,13 +26,13 @@ class _FansPageState extends State<FansPage> {
   void initState() {
     super.initState();
     mid = Get.parameters['mid']!;
-    _fansController = Get.put(FansController(), tag: mid);
+    _fansController = Get.put(FansController(), tag: _controllerTag);
     _futureBuilderFuture = _fansController.queryFans('init');
     scrollController.addListener(
       () async {
         if (scrollController.position.pixels >=
             scrollController.position.maxScrollExtent - 200) {
-          EasyThrottle.throttle('follow', const Duration(seconds: 1), () {
+          EasyThrottle.throttle(_controllerTag, const Duration(seconds: 1), () {
             _fansController.queryFans('onLoad');
           });
         }
@@ -41,7 +42,9 @@ class _FansPageState extends State<FansPage> {
 
   @override
   void dispose() {
-    scrollController.removeListener(() {});
+    EasyThrottle.cancel(_controllerTag);
+    scrollController.dispose();
+    Get.delete<FansController>(tag: _controllerTag);
     super.dispose();
   }
 

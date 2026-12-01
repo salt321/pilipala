@@ -43,6 +43,7 @@ class FansController extends GetxController {
       ps: ps,
       orderType: 'attention',
     );
+    if (isClosed) return res;
     if (res['status']) {
       final List<FansItemModel> incoming =
           List<FansItemModel>.from(res['data'].list ?? const []);
