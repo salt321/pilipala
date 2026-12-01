@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../utils/list_removal.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/http/user.dart';
@@ -18,6 +20,42 @@ class HistorySearchController extends GetxController {
   int count = 0;
   RxList<HisListItem> historyList = <HisListItem>[].obs;
   RxBool enableMultiple = false.obs;
+  StreamSubscription<ListRemoval>? _removals;
+  late final int _account;
+  int _revision = 0;
+
+  @override
+  void onInit() {
+    super.onInit();
+    _account = ListRemovalBus.account;
+    _removals = ListRemovalBus.events.listen(_applyRemoval);
+  }
+
+  void _applyRemoval(ListRemoval event) {
+    if (isClosed ||
+        event.account != _account ||
+        event.target != RemovalTarget.history) return;
+    _revision++;
+    final before = historyList.length;
+    if (event.clear) {
+      historyList.clear();
+      count = 0;
+    } else {
+      historyList.removeWhere((item) =>
+          ListRemovalBus.historyKey(item.kid, item.history?.business) ==
+          event.key);
+      count = (count - (before - historyList.length)).clamp(0, count);
+    }
+  }
+
+  @override
+  void onClose() {
+    _removals?.cancel();
+    controller.value.dispose();
+    searchFocusNode.dispose();
+    // 滚动控制器仍由 HistorySearchPage 释放。
+    super.onClose();
+  }
 
   // 清空搜索
   void onClear() {
@@ -47,10 +85,16 @@ class HistorySearchController extends GetxController {
       return;
     }
     loadingStatus.value = true;
+    final revision = _revision;
     var res = await UserHttp.searchHistory(
       pn: pn,
       keyword: controller.value.text,
     );
+    if (isClosed) return res;
+    if (revision != _revision || _account != ListRemovalBus.account) {
+      loadingStatus.value = false;
+      return res;
+    }
     if (res['status']) {
       if (type == 'init' && pn == 1) {
         historyList.value = res['data'].list;
@@ -72,18 +116,9 @@ class HistorySearchController extends GetxController {
   }
 
   Future delHistory(kid, business) async {
-    String resKid = 'archive_$kid';
-    if (business == 'live') {
-      resKid = 'live_$kid';
-    } else if (business.contains('article')) {
-      resKid = 'article_$kid';
-    }
-
+    final resKid = ListRemovalBus.historyKey(kid, business);
     var res = await UserHttp.delHistory(resKid);
-    if (res['status']) {
-      historyList.removeWhere((e) => e.kid == kid);
-      SmartDialog.showToast(res['msg']);
-    }
+    SmartDialog.showToast(res['msg']);
     // loadingStatus.value = fasle;
   }
 }

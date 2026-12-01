@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../utils/list_removal.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
@@ -18,12 +20,31 @@ class HistoryController extends GetxController {
   RxInt checkedCount = 0.obs;
   Box userInfoCache = GStrorage.userInfo;
   UserInfoData? userInfo;
+  StreamSubscription<ListRemoval>? _removals;
+  int _revision = 0;
 
   @override
   void onInit() {
     super.onInit();
     historyStatus();
     userInfo = userInfoCache.get('userInfoCache');
+    _removals = ListRemovalBus.events.listen(_applyRemoval);
+  }
+
+  void _applyRemoval(ListRemoval event) {
+    if (isClosed ||
+        event.account != userInfo?.mid ||
+        event.target != RemovalTarget.history) return;
+    _revision++;
+    if (event.clear) {
+      historyList.clear();
+    } else {
+      historyList.removeWhere((item) =>
+          ListRemovalBus.historyKey(item.kid, item.history?.business) ==
+          event.key);
+    }
+    checkedCount.value =
+        historyList.where((item) => item.checked == true).length;
   }
 
   Future queryHistoryList({type = 'init'}) async {
@@ -42,9 +63,11 @@ class HistoryController extends GetxController {
       viewAt = historyList.last.viewAt!;
     }
     isLoadingMore.value = true;
+    final revision = _revision;
     try {
       var res = await UserHttp.historyList(max, viewAt);
       if (isClosed ||
+          revision != _revision ||
           userInfo?.mid != userInfoCache.get('userInfoCache')?.mid) {
         return res;
       }
@@ -79,6 +102,7 @@ class HistoryController extends GetxController {
 
   @override
   void onClose() {
+    _removals?.cancel();
     scrollController.dispose();
     super.onClose();
   }
@@ -150,9 +174,10 @@ class HistoryController extends GetxController {
                 SmartDialog.dismiss();
                 if (res.data['code'] == 0) {
                   SmartDialog.showToast('清空观看历史');
+                } else {
+                  SmartDialog.showToast('清空失败，请重试');
                 }
                 SmartDialog.dismiss();
-                historyList.clear();
               },
               child: const Text('确认清空'),
             )
@@ -164,18 +189,9 @@ class HistoryController extends GetxController {
 
   // 删除某条历史记录
   Future delHistory(kid, business) async {
-    String resKid = 'archive_$kid';
-    if (business == 'live') {
-      resKid = 'live_$kid';
-    } else if (business.contains('article')) {
-      resKid = 'article_$kid';
-    }
-
+    final resKid = ListRemovalBus.historyKey(kid, business);
     var res = await UserHttp.delHistory(resKid);
-    if (res['status']) {
-      historyList.removeWhere((e) => e.kid == kid);
-      SmartDialog.showToast(res['msg']);
-    }
+    SmartDialog.showToast(res['msg']);
   }
 
   // 删除已看历史记录
@@ -184,9 +200,13 @@ class HistoryController extends GetxController {
     List<HisListItem> result =
         historyList.where((e) => e.progress == -1).toList();
     for (HisListItem i in result) {
-      String resKid = 'archive_${i.kid}';
-      await UserHttp.delHistory(resKid);
-      historyList.removeWhere((e) => e.kid == i.kid);
+      if (isClosed || ListRemovalBus.account != userInfo?.mid) break;
+      final res = await UserHttp.delHistory(
+          ListRemovalBus.historyKey(i.kid, i.history?.business));
+      if (res['status'] != true) {
+        SmartDialog.showToast('部分记录删除失败，请重试');
+        return;
+      }
     }
     SmartDialog.showToast('操作完成');
   }
@@ -218,13 +238,15 @@ class HistoryController extends GetxController {
                 List<HisListItem> result =
                     historyList.where((e) => e.checked!).toList();
                 for (HisListItem i in result) {
-                  String str = 'archive';
-                  try {
-                    str = i.history!.business!;
-                  } catch (_) {}
-                  String resKid = '${str}_${i.kid}';
-                  await UserHttp.delHistory(resKid);
-                  historyList.removeWhere((e) => e.kid == i.kid);
+                  if (isClosed || ListRemovalBus.account != userInfo?.mid)
+                    break;
+                  final res = await UserHttp.delHistory(
+                      ListRemovalBus.historyKey(i.kid, i.history?.business));
+                  if (res['status'] != true) {
+                    SmartDialog.dismiss();
+                    SmartDialog.showToast('部分记录删除失败，请重试');
+                    return;
+                  }
                 }
                 checkedCount.value = 0;
                 SmartDialog.dismiss();
