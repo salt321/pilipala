@@ -16,12 +16,11 @@ class MediaPage extends StatefulWidget {
 }
 
 class _MediaPageState extends State<MediaPage>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, WidgetsBindingObserver {
   late MediaController mediaController;
   late Future _futureBuilderFuture;
   late MineController _account;
-  StreamSubscription<bool>? _loginSubscription;
-  String? _accountError;
+  StreamSubscription<int>? _loginSubscription;
 
   @override
   bool get wantKeepAlive => true;
@@ -29,6 +28,7 @@ class _MediaPageState extends State<MediaPage>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     mediaController = Get.isRegistered<MediaController>()
         ? Get.find<MediaController>()
         : Get.put(MediaController());
@@ -37,29 +37,25 @@ class _MediaPageState extends State<MediaPage>
         : Get.put(MineController());
     _futureBuilderFuture = mediaController.queryFavFolder();
     _refreshAccount();
-    _loginSubscription = mediaController.userLogin.listen((status) {
+    _loginSubscription = _account.sessionRevision.listen((_) {
       if (!mounted) return;
       setState(() => _futureBuilderFuture = mediaController.queryFavFolder());
-      _refreshAccount();
     });
   }
 
   Future<void> _refreshAccount() async {
-    try {
-      final result = await _account.queryUserInfo();
-      if (!mounted) return;
-      setState(() => _accountError =
-          _account.userLogin.value && result['status'] != true
-              ? '账号资料刷新失败，下拉可重试'
-              : null);
-    } catch (_) {
-      if (mounted) setState(() => _accountError = '账号资料刷新失败，下拉可重试');
-    }
+    await _account.queryUserInfo();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshAccount();
   }
 
   @override
   void dispose() {
     _loginSubscription?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
@@ -83,12 +79,13 @@ class _MediaPageState extends State<MediaPage>
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Obx(() => _accountHeader(context)),
-            if (_accountError != null)
-              Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Text(_accountError!,
-                      style: TextStyle(
-                          color: Theme.of(context).colorScheme.error))),
+            Obx(() => _account.refreshError.value.isEmpty
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Text(_account.refreshError.value,
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error)))),
             const SizedBox(height: 20),
             _featureGrid(context),
             Obx(() => mediaController.userLogin.value
@@ -301,53 +298,50 @@ class _MediaPageState extends State<MediaPage>
                   }
                   Map data = snapshot.data as Map;
                   if (data['status']) {
-                    List favFolderList =
-                        mediaController.favFolderData.value.list!;
-                    int favFolderCount =
-                        mediaController.favFolderData.value.count!;
-                    bool flag = favFolderCount > favFolderList.length;
-                    return Obx(() => ListView.builder(
-                          itemCount:
-                              mediaController.favFolderData.value.list!.length +
-                                  (flag ? 1 : 0),
-                          itemBuilder: (context, index) {
-                            if (flag && index == favFolderList.length) {
-                              return Padding(
-                                  padding: const EdgeInsets.only(
-                                      right: 14, bottom: 35),
-                                  child: Center(
-                                    child: IconButton(
-                                      style: ButtonStyle(
-                                        padding: MaterialStateProperty.all(
-                                            EdgeInsets.zero),
-                                        backgroundColor:
-                                            MaterialStateProperty.resolveWith(
-                                                (states) {
-                                          return Theme.of(context)
-                                              .colorScheme
-                                              .primaryContainer
-                                              .withOpacity(0.5);
-                                        }),
-                                      ),
-                                      onPressed: () => Get.toNamed('/fav'),
-                                      icon: Icon(
-                                        Icons.arrow_forward_ios,
-                                        size: 18,
-                                        color: Theme.of(context)
+                    return Obx(() {
+                      List favFolderList =
+                          mediaController.favFolderData.value.list ?? [];
+                      int favFolderCount =
+                          mediaController.favFolderData.value.count ?? 0;
+                      bool flag = favFolderCount > favFolderList.length;
+                      return ListView.builder(
+                        itemCount: favFolderList.length + (flag ? 1 : 0),
+                        itemBuilder: (context, index) {
+                          if (flag && index == favFolderList.length) {
+                            return Padding(
+                                padding: const EdgeInsets.only(
+                                    right: 14, bottom: 35),
+                                child: Center(
+                                  child: IconButton(
+                                    style: ButtonStyle(
+                                      padding: MaterialStateProperty.all(
+                                          EdgeInsets.zero),
+                                      backgroundColor:
+                                          MaterialStateProperty.resolveWith(
+                                              (states) {
+                                        return Theme.of(context)
                                             .colorScheme
-                                            .primary,
-                                      ),
+                                            .primaryContainer
+                                            .withOpacity(0.5);
+                                      }),
                                     ),
-                                  ));
-                            } else {
-                              return FavFolderItem(
-                                  item: mediaController
-                                      .favFolderData.value.list![index],
-                                  index: index);
-                            }
-                          },
-                          scrollDirection: Axis.horizontal,
-                        ));
+                                    onPressed: () => Get.toNamed('/fav'),
+                                    icon: Icon(
+                                      Icons.arrow_forward_ios,
+                                      size: 18,
+                                      color:
+                                          Theme.of(context).colorScheme.primary,
+                                    ),
+                                  ),
+                                ));
+                          } else {
+                            return FavFolderItem(
+                                item: favFolderList[index], index: index);
+                          }
+                        },
+                        scrollDirection: Axis.horizontal,
+                      );
+                    });
                   } else {
                     return SizedBox(
                       height: 160,
