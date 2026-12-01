@@ -14,7 +14,10 @@ void main() {
       GStrorage.regAdapter();
       GStrorage.setting = await Hive.openBox('settings');
       GStrorage.userInfo = await Hive.openBox('user');
+      await BlackHttp.setLocal(14, true);
+      expect(BlackHttp.localIds, {14});
       await GStrorage.userInfo.put('userInfoCache', UserInfoData(mid: 1));
+      expect(BlackHttp.localIds, isEmpty);
       await BlackHttp.setLocal(12, true);
       await BlackHttp.recordRelation(1, 13, true);
       expect(BlackHttp.serverIds, {13});
@@ -29,6 +32,9 @@ void main() {
       expect(BlackHttp.isBlocked(12), true);
       await GStrorage.userInfo.put('userInfoCache', UserInfoData(mid: 2));
       expect(BlackHttp.blockedIds, isEmpty);
+      await GStrorage.userInfo.delete('userInfoCache');
+      expect(BlackHttp.localIds, {14});
+      expect(BlackHttp.serverIds, isEmpty);
     } finally {
       await Hive.close();
       await dir.delete(recursive: true);
