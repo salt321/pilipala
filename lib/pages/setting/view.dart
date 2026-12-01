@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/pages/setting/index.dart';
+import 'package:pilipala/pages/setting/pages/error_diagnostics.dart';
 
 class SettingPage extends StatelessWidget {
   const SettingPage({super.key});
@@ -17,7 +18,7 @@ class SettingPage extends StatelessWidget {
           style: Theme.of(context).textTheme.titleMedium,
         ),
       ),
-      body: Column(
+      body: ListView(
         children: [
           ListTile(
             onTap: () => Get.toNamed('/privacySetting'),
@@ -58,6 +59,11 @@ class SettingPage extends StatelessWidget {
             onTap: () => Get.toNamed('/about'),
             dense: false,
             title: const Text('关于'),
+          ),
+          ListTile(
+            onTap: () => Get.to(() => const ErrorDiagnosticsPage()),
+            title: const Text('错误诊断'),
+            subtitle: const Text('本机脱敏记录，不自动上传'),
           ),
         ],
       ),
