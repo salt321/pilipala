@@ -9,10 +9,12 @@ import 'package:pilipala/utils/utils.dart';
 
 class UpPanel extends StatefulWidget {
   final FollowUpModel upData;
+  final bool desktopSidebar;
 
   const UpPanel({
     super.key,
     required this.upData,
+    this.desktopSidebar = false,
   });
 
   @override
@@ -47,6 +49,7 @@ class _UpPanelState extends State<UpPanel> {
 
   Widget _buildPanel(BuildContext context) {
     listFormat();
+    if (widget.desktopSidebar) return _desktopPanel();
     if (liveList.isEmpty &&
         upList.isEmpty &&
         !widget.upData.frequentLoaded &&
@@ -106,6 +109,80 @@ class _UpPanelState extends State<UpPanel> {
       ]),
     ));
   }
+
+  Widget _desktopPanel() => SliverMainAxisGroup(slivers: [
+        SliverToBoxAdapter(
+            child: _sectionHeader(
+                icon: Icons.history_rounded,
+                title: widget.upData.frequentLoaded ? '最常访问' : '关注动态',
+                trailing: '更多 ›',
+                onTap: userInfo?.mid == null
+                    ? null
+                    : () => Get.toNamed('/follow?mid=${userInfo!.mid}'))),
+        if (widget.upData.frequentFailed || upList.isEmpty)
+          SliverToBoxAdapter(
+              child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(widget.upData.frequentFailed
+                      ? '常访加载失败，请点击顶部刷新重试'
+                      : '暂无常访用户'))),
+        SliverList(
+            delegate: SliverChildBuilderDelegate(
+                (context, index) => _desktopUserRow(upList[index], false),
+                childCount: upList.length)),
+        const SliverToBoxAdapter(
+            child: Divider(indent: 16, endIndent: 16, height: 28)),
+        SliverToBoxAdapter(
+            child: _sectionHeader(
+                icon: Icons.live_tv_outlined,
+                title: '关注直播',
+                trailing: '${liveList.length}人直播中')),
+        if (liveList.isEmpty)
+          const SliverToBoxAdapter(
+              child: Padding(
+                  padding: EdgeInsets.all(16), child: Text('暂无正在直播的关注用户'))),
+        SliverList(
+            delegate: SliverChildBuilderDelegate(
+                (context, index) => _desktopUserRow(liveList[index], true),
+                childCount: liveList.length)),
+      ]);
+
+  Widget _desktopUserRow(dynamic data, bool live) => ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        leading: SizedBox(
+            width: 36,
+            height: 36,
+            child: data.face?.isNotEmpty == true
+                ? NetworkImgLayer(
+                    src: data.face, type: 'avatar', width: 36, height: 36)
+                : const CircleAvatar(child: Icon(Icons.person_outline))),
+        title: Text(data.uname ?? '未知用户',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 14)),
+        onTap: data.mid == null || data.mid <= 0
+            ? null
+            : () => Get.toNamed('/member?mid=${data.mid}', arguments: {
+                  'face': data.face,
+                  'heroTag': Utils.makeHeroTag(data.mid)
+                }),
+        trailing: live
+            ? TextButton(
+                onPressed: data.roomId == null
+                    ? null
+                    : () {
+                        final item = LiveItemModel.fromJson({
+                          'title': data.title,
+                          'uname': data.uname ?? '',
+                          'face': data.face,
+                          'roomid': data.roomId
+                        });
+                        Get.toNamed('/liveRoom?roomid=${data.roomId}',
+                            arguments: {'liveItem': item});
+                      },
+                child: const Text('观看'))
+            : null,
+      );
 
   Widget _sectionHeader(
       {required IconData icon,

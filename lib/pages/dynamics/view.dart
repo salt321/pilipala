@@ -19,6 +19,7 @@ import '../mine/controller.dart';
 import 'controller.dart';
 import 'widgets/dynamic_panel.dart';
 import 'widgets/up_panel.dart';
+import 'widgets/desktop_layout.dart';
 
 class DynamicsPage extends StatefulWidget {
   const DynamicsPage({super.key});
@@ -84,8 +85,50 @@ class _DynamicsPageState extends State<DynamicsPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    Widget peoplePanel() => FutureBuilder(
+          future: _futureBuilderFutureUp,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.done) {
+              return Obx(() => SliverMainAxisGroup(slivers: [
+                    if (snapshot.hasError ||
+                        _dynamicsController.headerError.value.isNotEmpty)
+                      SliverToBoxAdapter(
+                          child: ListTile(
+                        title: Text(snapshot.hasError
+                            ? '顶部用户列表加载异常'
+                            : _dynamicsController.headerError.value),
+                        trailing: TextButton(
+                            onPressed: () => setState(() {
+                                  _futureBuilderFutureUp =
+                                      _dynamicsController.queryFollowUp();
+                                }),
+                            child: const Text('重试')),
+                      )),
+                    UpPanel(
+                      upData: _dynamicsController.upData.value,
+                      desktopSidebar: DesktopShell.supported,
+                    ),
+                  ]));
+            } else {
+              return const SliverToBoxAdapter(
+                  child: SizedBox(
+                height: 90,
+                child: UpPanelSkeleton(),
+              ));
+            }
+          },
+        );
+
+    Widget feed() => _buildFeed(DesktopShell.supported ? null : peoplePanel());
+    Widget filters() => Obx(() => Wrap(spacing: 8, runSpacing: 4, children: [
+          for (final entry in {0: '全部', 1: '视频', 2: '番剧', 3: '专栏'}.entries)
+            ChoiceChip(
+                label: Text(entry.value),
+                selected: _dynamicsController.initialValue.value == entry.key,
+                onSelected: (_) => _dynamicsController.onSelectType(entry.key)),
+        ]));
     return DesktopPageFrame(
-        maxWidth: 860,
+        maxWidth: 1440,
         child: Scaffold(
           appBar: AppBar(
             elevation: 0,
@@ -106,164 +149,145 @@ class _DynamicsPageState extends State<DynamicsPage>
                 style: const TextStyle(fontWeight: FontWeight.w600))),
             bottom: PreferredSize(
               preferredSize: const Size.fromHeight(48),
-              child: Obx(() => Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                    child: Row(children: [
-                      for (final entry
-                          in {0: '全部', 1: '视频', 2: '番剧', 3: '专栏'}.entries)
-                        Expanded(
-                            child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 2),
-                                child: TextButton(
-                                    style: TextButton.styleFrom(
-                                        backgroundColor: Theme.of(context)
-                                            .colorScheme
-                                            .surfaceContainerLow,
-                                        foregroundColor: _dynamicsController
-                                                    .initialValue.value ==
-                                                entry.key
-                                            ? Theme.of(context)
+              child: DesktopShell.supported
+                  ? Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                          child: filters()))
+                  : Obx(() => Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                        child: Row(children: [
+                          for (final entry
+                              in {0: '全部', 1: '视频', 2: '番剧', 3: '专栏'}.entries)
+                            Expanded(
+                                child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 2),
+                                    child: TextButton(
+                                        style: TextButton.styleFrom(
+                                            backgroundColor: Theme.of(context)
                                                 .colorScheme
-                                                .primary
-                                            : Theme.of(context)
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                        shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(4))),
-                                    onPressed: () {
-                                      feedBack();
-                                      _dynamicsController
-                                          .onSelectType(entry.key);
-                                    },
-                                    child: Text(entry.value)))),
-                    ]),
-                  )),
+                                                .surfaceContainerLow,
+                                            foregroundColor: _dynamicsController
+                                                        .initialValue.value ==
+                                                    entry.key
+                                                ? Theme.of(context)
+                                                    .colorScheme
+                                                    .primary
+                                                : Theme.of(context)
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                            shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(4))),
+                                        onPressed: () {
+                                          feedBack();
+                                          _dynamicsController
+                                              .onSelectType(entry.key);
+                                        },
+                                        child: Text(entry.value)))),
+                        ]),
+                      )),
             ),
           ),
-          body: RefreshIndicator(
-            onRefresh: () => _dynamicsController.onRefresh(),
-            child: CustomScrollView(
-              controller: _dynamicsController.scrollController,
-              slivers: [
-                FutureBuilder(
-                  future: _futureBuilderFutureUp,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.done) {
-                      return Obx(() => SliverMainAxisGroup(slivers: [
-                            if (snapshot.hasError ||
-                                _dynamicsController
-                                    .headerError.value.isNotEmpty)
-                              SliverToBoxAdapter(
-                                  child: ListTile(
-                                title: Text(snapshot.hasError
-                                    ? '顶部用户列表加载异常'
-                                    : _dynamicsController.headerError.value),
-                                trailing: TextButton(
-                                    onPressed: () => setState(() {
-                                          _futureBuilderFutureUp =
-                                              _dynamicsController
-                                                  .queryFollowUp();
-                                        }),
-                                    child: const Text('重试')),
-                              )),
-                            UpPanel(
-                              upData: _dynamicsController.upData.value,
-                            ),
-                          ]));
-                    } else {
-                      return const SliverToBoxAdapter(
-                          child: SizedBox(
-                        height: 90,
-                        child: UpPanelSkeleton(),
-                      ));
-                    }
-                  },
-                ),
-                FutureBuilder(
-                  future: _futureBuilderFuture,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.done) {
-                      if (snapshot.hasError) {
-                        return HttpError(
-                          errMsg: '动态页面异常\n'
-                              '${snapshot.error.runtimeType}: ${snapshot.error}',
-                          fn: () {
-                            setState(() {
-                              _futureBuilderFuture =
-                                  _dynamicsController.queryFollowDynamic();
-                              _futureBuilderFutureUp =
-                                  _dynamicsController.queryFollowUp();
-                            });
-                          },
-                        );
-                      }
-                      if (snapshot.data == null) {
-                        return HttpError(
-                          errMsg: '动态接口没有返回有效数据',
-                          fn: () {
-                            setState(() {
-                              _futureBuilderFuture =
-                                  _dynamicsController.queryFollowDynamic();
-                            });
-                          },
-                        );
-                      }
-                      Map? data = snapshot.data;
-                      if (data != null && data['status']) {
-                        List<DynamicItemModel> list =
-                            _dynamicsController.dynamicsList;
-                        return Obx(
-                          () {
-                            if (list.isEmpty) {
-                              if (_dynamicsController.isLoadingDynamic.value) {
-                                return skeleton();
-                              } else {
-                                return const NoData();
-                              }
-                            } else {
-                              return SliverList(
-                                delegate: SliverChildBuilderDelegate(
-                                  (context, index) {
-                                    return DynamicPanel(item: list[index]);
-                                  },
-                                  childCount: list.length,
-                                ),
-                              );
-                            }
-                          },
-                        );
-                      } else {
-                        return HttpError(
-                          errMsg: data?['msg'] ?? '请求异常',
-                          btnText: data?['code'] == -101 ? '去登录' : null,
-                          fn: () {
-                            if (data?['code'] == -101) {
-                              RoutePush.loginRedirectPush();
-                            } else {
-                              setState(() {
-                                _futureBuilderFuture =
-                                    _dynamicsController.queryFollowDynamic();
-                                _futureBuilderFutureUp =
-                                    _dynamicsController.queryFollowUp();
-                              });
-                            }
-                          },
-                        );
-                      }
-                    } else {
-                      // 骨架屏
-                      return skeleton();
-                    }
-                  },
-                ),
-                const SliverToBoxAdapter(child: SizedBox(height: 40))
-              ],
-            ),
-          ),
+          body: DesktopShell.supported
+              ? DesktopDynamicsLayout(
+                  feed: feed(),
+                  people: CustomScrollView(
+                      key: const PageStorageKey('desktop-dynamic-people'),
+                      slivers: [peoplePanel()]))
+              : feed(),
         ));
   }
+
+  Widget _buildFeed(Widget? header) => RefreshIndicator(
+        onRefresh: () => _dynamicsController.onRefresh(),
+        child: CustomScrollView(
+          controller: _dynamicsController.scrollController,
+          slivers: [
+            if (header != null) header,
+            FutureBuilder(
+              future: _futureBuilderFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.done) {
+                  if (snapshot.hasError) {
+                    return HttpError(
+                      errMsg: '动态页面异常\n'
+                          '${snapshot.error.runtimeType}: ${snapshot.error}',
+                      fn: () {
+                        setState(() {
+                          _futureBuilderFuture =
+                              _dynamicsController.queryFollowDynamic();
+                          _futureBuilderFutureUp =
+                              _dynamicsController.queryFollowUp();
+                        });
+                      },
+                    );
+                  }
+                  if (snapshot.data == null) {
+                    return HttpError(
+                      errMsg: '动态接口没有返回有效数据',
+                      fn: () {
+                        setState(() {
+                          _futureBuilderFuture =
+                              _dynamicsController.queryFollowDynamic();
+                        });
+                      },
+                    );
+                  }
+                  Map? data = snapshot.data;
+                  if (data != null && data['status']) {
+                    List<DynamicItemModel> list =
+                        _dynamicsController.dynamicsList;
+                    return Obx(
+                      () {
+                        if (list.isEmpty) {
+                          if (_dynamicsController.isLoadingDynamic.value) {
+                            return skeleton();
+                          } else {
+                            return const NoData();
+                          }
+                        } else {
+                          return SliverList(
+                            delegate: SliverChildBuilderDelegate(
+                              (context, index) {
+                                return DynamicPanel(item: list[index]);
+                              },
+                              childCount: list.length,
+                            ),
+                          );
+                        }
+                      },
+                    );
+                  } else {
+                    return HttpError(
+                      errMsg: data?['msg'] ?? '请求异常',
+                      btnText: data?['code'] == -101 ? '去登录' : null,
+                      fn: () {
+                        if (data?['code'] == -101) {
+                          RoutePush.loginRedirectPush();
+                        } else {
+                          setState(() {
+                            _futureBuilderFuture =
+                                _dynamicsController.queryFollowDynamic();
+                            _futureBuilderFutureUp =
+                                _dynamicsController.queryFollowUp();
+                          });
+                        }
+                      },
+                    );
+                  }
+                } else {
+                  // 骨架屏
+                  return skeleton();
+                }
+              },
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 40))
+          ],
+        ),
+      );
 
   Widget skeleton() {
     return SliverList(
