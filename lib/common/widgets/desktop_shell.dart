@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'desktop_shortcuts.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/models/common/dynamic_badge_mode.dart';
 import 'package:pilipala/pages/main/controller.dart';
@@ -19,7 +20,7 @@ class DesktopShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!supported) return child;
-    return Material(child: Obx(() {
+    return DesktopShortcutHost(child: Material(child: Obx(() {
       final visible = ready.value &&
           !_immersive.value &&
           Get.find<MainController>().navigationBars.length > 1;
@@ -65,7 +66,7 @@ class DesktopShell extends StatelessWidget {
                   child: child);
             })),
       ]);
-    }));
+    })));
   }
 }
 
