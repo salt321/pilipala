@@ -9,8 +9,10 @@ import 'package:pilipala/pages/fav/controller.dart';
 import 'package:pilipala/pages/fav_detail/controller.dart';
 import 'package:pilipala/models/user/fav_detail.dart';
 import 'package:pilipala/utils/storage.dart';
+import 'package:pilipala/utils/load_diagnostics.dart';
 
 void main() {
+  tearDown(() => LoadDiagnostics.setEnabled(false));
   late Directory directory;
   setUpAll(() async {
     directory = await Directory.systemTemp.createTemp('fav-loading-');
@@ -26,6 +28,7 @@ void main() {
     await directory.delete(recursive: true);
   });
   test('收藏刷新失败保留旧列表及页码，重试恢复', () async {
+    LoadDiagnostics.setEnabled(true);
     Request();
     Request.dio.interceptors.clear();
     var fail = true;
@@ -49,12 +52,32 @@ void main() {
     expect(controller.favFolderList.single.id, 123);
     expect(controller.currentPage, 3);
     expect(controller.loadError.value, isNotEmpty);
+    expect(LoadDiagnostics.entries.single.operation,
+        DiagnosticOperation.favoriteFolders);
+    expect(LoadDiagnostics.entries.single.apiCode, -1);
     fail = false;
     await controller.queryFavFolder();
     expect(controller.favFolderList, isEmpty);
     expect(controller.currentPage, 2);
     expect(controller.loading.value, false);
     controller.scrollController.dispose();
+  });
+  test('传输错误经 GET 分类后记录，不包含请求参数与异常原文', () async {
+    Request();
+    Request.dio.interceptors.clear();
+    LoadDiagnostics.setEnabled(true);
+    Request.dio.interceptors
+        .add(InterceptorsWrapper(onRequest: (options, handler) {
+      handler.reject(DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionTimeout,
+          message: 'SECRET'));
+    }));
+    await Request().get(Api.replyList, data: {'private': 'SECRET'});
+    expect(LoadDiagnostics.entries.single.kind, 'timeout');
+    expect(
+        LoadDiagnostics.entries.single.operation, DiagnosticOperation.comments);
+    expect(LoadDiagnostics.exportReport(), isNot(contains('SECRET')));
   });
   test('收藏视频分页失败不跳页，重试原页并保留已有视频', () async {
     // 本测试只验证分页状态，访客模式避免触发账号黑名单同步。

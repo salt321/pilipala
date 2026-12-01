@@ -287,7 +287,7 @@ class Request {
         final failure = LoadFailure.fromApi(response.data['code'],
             comments: path == Api.replyList);
         LoadDiagnostics.record(
-            operation: operation!,
+            operation: operation,
             kind: failure.kind,
             apiCode: int.tryParse(response.data['code']?.toString() ?? ''),
             httpStatus: response.statusCode);
@@ -302,7 +302,7 @@ class Request {
       if (classifyFailure) {
         final failure = LoadFailure.fromDio(e);
         LoadDiagnostics.record(
-            operation: operation!,
+            operation: operation,
             kind: failure.kind,
             httpStatus: e.response?.statusCode);
         return Response(
