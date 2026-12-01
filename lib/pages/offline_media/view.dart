@@ -7,6 +7,8 @@ import 'package:pilipala/models/offline_playlist.dart';
 import 'package:pilipala/pages/offline_media/controller.dart';
 import 'package:pilipala/pages/offline_media/playlist_editor.dart';
 import 'package:pilipala/utils/utils.dart';
+import '../../services/playlist_cache_task.dart';
+import 'cache_dialog.dart';
 
 class OfflineMediaPage extends StatefulWidget {
   const OfflineMediaPage({super.key, this.playlistsOnly = false});
@@ -19,6 +21,7 @@ class OfflineMediaPage extends StatefulWidget {
 
 class _OfflineMediaPageState extends State<OfflineMediaPage> {
   late final OfflineMediaController _controller;
+  bool _cachingPlaylist = false;
   late final String _controllerTag = 'media_library_${identityHashCode(this)}';
 
   @override
@@ -122,6 +125,48 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _cachePlaylist(OfflinePlaylist playlist) async {
+    if (_cachingPlaylist) return;
+    _cachingPlaylist = true;
+    try {
+      await _controller.loadMedia();
+      if (!mounted) return;
+      final items = _controller.itemsOf(playlist);
+      final missing = playlist.cacheKeys.length - items.length;
+      if (items.isEmpty) {
+        Get.snackbar('无法缓存', '列表为空或项目缺少视频信息，请重新加入视频');
+        return;
+      }
+      final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+                  title: const Text('批量缓存播放列表'),
+                  content: Text('将依次处理 ${items.length} 个项目，已缓存项目会跳过。'
+                      '需要网络并占用本机存储空间，建议使用 Wi-Fi。'
+                      '${missing > 0 ? '\n另有 $missing 个旧项目缺少信息，无法缓存，请重新加入。' : ''}'
+                      '\n请保持此页面打开；停止后保留已经完成的缓存。'),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(context, false),
+                        child: const Text('取消')),
+                    FilledButton(
+                        onPressed: () => Navigator.pop(context, true),
+                        child: const Text('开始缓存'))
+                  ]));
+      if (!mounted || confirmed != true) return;
+      final task = PlaylistCacheTask.production(items);
+      await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => PlaylistCacheDialog(task: task));
+      if (mounted) await _controller.loadMedia();
+    } catch (_) {
+      if (mounted) Get.snackbar('缓存失败', '未能准备缓存任务，请检查存储空间后重试');
+    } finally {
+      _cachingPlaylist = false;
+    }
   }
 
   Future<void> _renamePlaylist(OfflinePlaylist playlist) async {
@@ -322,8 +367,10 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
               onSelected: (value) {
                 if (value == 'rename') _renamePlaylist(playlist);
                 if (value == 'delete') _confirmDeletePlaylist(playlist);
+                if (value == 'cache') _cachePlaylist(playlist);
               },
               itemBuilder: (context) => const [
+                PopupMenuItem(value: 'cache', child: Text('批量缓存')),
                 PopupMenuItem(value: 'rename', child: Text('重命名')),
                 PopupMenuItem(value: 'delete', child: Text('删除列表')),
               ],

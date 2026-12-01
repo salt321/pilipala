@@ -107,11 +107,8 @@ class OfflineCacheService {
     final Directory temporaryDirectory = Directory(
       '${root.path}${Platform.pathSeparator}$cacheKey.downloading',
     );
-    if (await temporaryDirectory.exists()) {
-      await temporaryDirectory.delete(recursive: true);
-    }
-    await temporaryDirectory.create(recursive: true);
-
+    // Recheck after awaiting the root path, then reserve before further IO.
+    if (isDownloading(cacheKey) || shouldCancel?.call() == true) return false;
     final CancelToken cancelToken = CancelToken();
     _cancelTokens[cacheKey] = cancelToken;
     activeProgress[cacheKey] = 0;
@@ -119,6 +116,10 @@ class OfflineCacheService {
     try {
       onStarted?.call();
       if (shouldCancel?.call() == true) cancelToken.cancel('Batch cancelled');
+      if (await temporaryDirectory.exists()) {
+        await temporaryDirectory.delete(recursive: true);
+      }
+      await temporaryDirectory.create(recursive: true);
       final File temporaryVideo = File(
         '${temporaryDirectory.path}${Platform.pathSeparator}video.cache',
       );
