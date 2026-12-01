@@ -91,9 +91,6 @@ class _MediaPageState extends State<MediaPage>
                           color: Theme.of(context).colorScheme.error))),
             const SizedBox(height: 20),
             _featureGrid(context),
-            const Padding(
-                padding: EdgeInsets.fromLTRB(20, 0, 20, 16),
-                child: Text('本地播放列表可在「离线缓存」中管理')),
             Obx(() => mediaController.userLogin.value
                 ? favFolder(mediaController, context)
                 : const SizedBox.shrink()),
