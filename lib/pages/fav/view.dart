@@ -1,5 +1,7 @@
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/material.dart';
+import 'package:pilipala/common/widgets/desktop_refresh_button.dart';
+import 'package:pilipala/common/widgets/desktop_shell.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/common/skeleton/video_card_h.dart';
 import 'package:pilipala/common/widgets/http_error.dart';
@@ -60,6 +62,8 @@ class _FavPageState extends State<FavPage> {
               style: Theme.of(context).textTheme.titleMedium,
             )),
         actions: [
+          if (DesktopShell.supported)
+            DesktopRefreshButton(onRefresh: _refreshFolders, tooltip: '刷新收藏夹'),
           Obx(() => !_favController.isOwner.value
               ? IconButton(
                   onPressed: () =>

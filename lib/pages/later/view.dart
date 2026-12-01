@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:pilipala/common/widgets/desktop_refresh_button.dart';
+import 'package:pilipala/common/widgets/desktop_shell.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/common/skeleton/video_card_h.dart';
 import 'package:pilipala/common/widgets/http_error.dart';
@@ -32,6 +34,15 @@ class _LaterPageState extends State<LaterPage> {
     super.dispose();
   }
 
+  Future<void> _refreshLater() async {
+    final result = await _laterController.queryLaterList();
+    if (!mounted) return;
+    if (result['status'] != true) {
+      throw StateError('Watch later refresh failed');
+    }
+    setState(() => _futureBuilderFuture = Future.value(result));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -50,6 +61,8 @@ class _LaterPageState extends State<LaterPage> {
                 ),
         ),
         actions: [
+          if (DesktopShell.supported)
+            DesktopRefreshButton(onRefresh: _refreshLater, tooltip: '刷新稍后再看'),
           Obx(
             () => _laterController.laterList.isNotEmpty
                 ? TextButton(

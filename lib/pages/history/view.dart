@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/material.dart';
+import 'package:pilipala/common/widgets/desktop_refresh_button.dart';
+import 'package:pilipala/common/widgets/desktop_shell.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/common/skeleton/video_card_h.dart';
 import 'package:pilipala/common/widgets/http_error.dart';
@@ -47,6 +49,14 @@ class _HistoryPageState extends State<HistoryPage> {
     });
   }
 
+  // Keep the existing list visible until a fresh response is available.
+  Future<void> _refreshHistory() async {
+    final result = await _historyController.queryHistoryList(type: 'onRefresh');
+    if (!mounted) return;
+    if (result['status'] != true) throw StateError('History refresh failed');
+    setState(() => _futureBuilderFuture = Future.value(result));
+  }
+
   // 选中
   onChoose(index) {
     _historyController.historyList[index].checked =
@@ -83,6 +93,9 @@ class _HistoryPageState extends State<HistoryPage> {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           actions: [
+            if (DesktopShell.supported)
+              DesktopRefreshButton(
+                  onRefresh: _refreshHistory, tooltip: '刷新观看记录'),
             IconButton(
               onPressed: () => Get.toNamed('/historySearch'),
               icon: const Icon(Icons.search_outlined),
