@@ -5,13 +5,18 @@ import '../models/live/room_info.dart';
 import '../models/live/room_info_h5.dart';
 import 'api.dart';
 import 'init.dart';
+import 'load_failure.dart';
 
 class LiveHttp {
   static Map<String, dynamic> parseLiveList(dynamic body) {
     if (body is! Map || body['code'] != 0) {
       return {
         'status': false,
-        'msg': '直播接口失败（code: ${body is Map ? body['code'] : "invalid"}）'
+        'code': body is Map ? body['code'] : null,
+        'failure_kind': body is Map ? body['failure_kind'] : 'invalid',
+        'msg': body is Map && body['message'] is String
+            ? body['message']
+            : LoadFailure.fromApi(body is Map ? body['code'] : null).message,
       };
     }
     final rows = body['data'] is Map ? body['data']['list'] : null;
@@ -85,6 +90,8 @@ class LiveHttp {
         'status': false,
         'data': [],
         'msg': res.data['message'],
+        'code': res.data['code'],
+        'failure_kind': res.data['failure_kind'],
       };
     }
   }

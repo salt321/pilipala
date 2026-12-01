@@ -30,6 +30,7 @@ class ReplyHttp {
         'date': [],
         'code': res.data['code'],
         'msg': res.data['message'],
+        'failure_kind': res.data['failure_kind'],
       };
     }
   }

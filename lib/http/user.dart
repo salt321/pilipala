@@ -68,15 +68,16 @@ class UserHttp {
       return {
         'status': false,
         'data': [],
-        'msg': '收藏请求失败\nAPI code: ${body is Map ? body['code'] : '未知'}\n'
-            '信息: ${body is Map ? body['message'] : body}',
+        'msg': body is Map ? body['message'] ?? '收藏接口响应异常' : '收藏接口响应格式异常',
+        'failure_kind': body is Map ? body['failure_kind'] : 'invalid',
         'code': body is Map ? body['code'] : null,
       };
     } catch (error) {
       return {
         'status': false,
         'data': [],
-        'msg': '收藏数据处理异常\n${error.runtimeType}: $error',
+        'msg': '收藏数据解析失败，请重试',
+        'failure_kind': 'invalid',
       };
     }
   }
@@ -102,7 +103,13 @@ class UserHttp {
       FavDetailData data = FavDetailData.fromJson(res.data['data']);
       return {'status': true, 'data': data};
     } else {
-      return {'status': false, 'data': [], 'msg': res.data['message']};
+      return {
+        'status': false,
+        'data': [],
+        'msg': res.data['message'],
+        'code': res.data['code'],
+        'failure_kind': res.data['failure_kind']
+      };
     }
   }
 
