@@ -8,6 +8,7 @@ import 'package:pilipala/pages/offline_media/controller.dart';
 import 'package:pilipala/pages/offline_media/playlist_editor.dart';
 import 'package:pilipala/utils/utils.dart';
 import '../../services/playlist_cache_task.dart';
+import '../../services/playlist_progress.dart';
 import 'cache_dialog.dart';
 
 class OfflineMediaPage extends StatefulWidget {
@@ -27,6 +28,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
   @override
   void initState() {
     super.initState();
+    PlaylistProgress.initialize();
     _controller = Get.put(OfflineMediaController(), tag: _controllerTag);
   }
 
@@ -112,6 +114,14 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
       enableDrag: false,
       builder: (_) => OfflinePlaylistEditorSheet(
         playlist: playlist,
+        resumeProgress: PlaylistProgress.enabled,
+        onResumeProgressChanged: (value) async {
+          try {
+            await PlaylistProgress.setEnabled(value);
+          } catch (_) {
+            if (mounted) Get.snackbar('保存失败', '进度开关未保存，请重试');
+          }
+        },
         items: items,
         availableItems: List.of(_controller.mediaList),
         onDeleteCache: _controller.delete,

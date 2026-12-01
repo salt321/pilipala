@@ -21,6 +21,7 @@ import 'package:pilipala/models/video/reply/item.dart';
 import 'package:pilipala/pages/video/detail/reply_reply/index.dart';
 import 'package:pilipala/plugin/pl_player/index.dart';
 import 'package:pilipala/utils/storage.dart';
+import 'package:pilipala/services/playlist_progress.dart';
 import 'package:pilipala/utils/utils.dart';
 import 'package:pilipala/utils/video_utils.dart';
 import 'package:screen_brightness/screen_brightness.dart';
@@ -133,7 +134,7 @@ class VideoDetailController extends GetxController
   RxList<MediaVideoItemModel> mediaList = <MediaVideoItemModel>[].obs;
   RxBool isWatchLaterVisible = false.obs;
   RxBool lockMediaPlaylist = false.obs;
-  RxBool resumePlaylistProgress = true.obs;
+  final RxBool resumePlaylistProgress = PlaylistProgress.enabled;
   RxString activePlaylistBvid = ''.obs;
   RxInt activePlaylistIndex = 0.obs;
   RxString watchLaterTitle = ''.obs;
@@ -146,6 +147,7 @@ class VideoDetailController extends GetxController
   @override
   void onInit() {
     super.onInit();
+    PlaylistProgress.initialize();
     final Map argMap = Get.arguments;
     userInfo = userInfoCache.get('userInfoCache');
     if (argMap.containsKey('videoItem')) {
@@ -363,10 +365,12 @@ class VideoDetailController extends GetxController
   }
 
   // 视频链接
-  Future queryVideoUrl({bool resumeHistoryProgress = true}) async {
+  Future queryVideoUrl({bool? resumeHistoryProgress}) async {
     offlineSourceReady.value = false;
     if (isOffline) return _initializeOfflineSource();
-    return _queryOnlineVideoUrl(resumeHistoryProgress: resumeHistoryProgress);
+    return _queryOnlineVideoUrl(
+        resumeHistoryProgress:
+            resumeHistoryProgress ?? resumePlaylistProgress.value);
   }
 
   Future _queryOnlineVideoUrl({bool resumeHistoryProgress = true}) async {
@@ -397,9 +401,14 @@ class VideoDetailController extends GetxController
         archiveSourceType.value = 'durl';
         videoUrl = data.durl!.first.url!;
         audioUrl = '';
-        defaultST = resumeHistoryProgress
-            ? Duration(milliseconds: data.lastPlayTime!)
-            : Duration.zero;
+        defaultST = Duration(
+            milliseconds: PlaylistProgress.resolve(
+                bvid: bvid,
+                cid: cid.value,
+                durationMs: data.timeLength ?? 0,
+                serverMs:
+                    data.lastPlayCid == cid.value ? data.lastPlayTime ?? 0 : 0,
+                inherit: resumeHistoryProgress));
         firstVideo = VideoItem();
         currentVideoQa = VideoQualityCode.fromCode(data.quality!)!;
         offlineSourceReady.value = true;
@@ -504,9 +513,14 @@ class VideoDetailController extends GetxController
       if (firstAudio.id != null) {
         currentAudioQa = AudioQualityCode.fromCode(firstAudio.id!)!;
       }
-      defaultST = resumeHistoryProgress
-          ? Duration(milliseconds: data.lastPlayTime!)
-          : Duration.zero;
+      defaultST = Duration(
+          milliseconds: PlaylistProgress.resolve(
+              bvid: bvid,
+              cid: cid.value,
+              durationMs: data.timeLength ?? 0,
+              serverMs:
+                  data.lastPlayCid == cid.value ? data.lastPlayTime ?? 0 : 0,
+              inherit: resumeHistoryProgress));
       offlineSourceReady.value = true;
       if (autoPlay.value) {
         await playerInit();
@@ -521,7 +535,8 @@ class VideoDetailController extends GetxController
     return result;
   }
 
-  Future<Map<String, dynamic>> _initializeOfflineSource() async {
+  Future<Map<String, dynamic>> _initializeOfflineSource(
+      {bool forceFromStart = false}) async {
     final OfflineMediaItem? item = offlineCurrentItem.value;
     if (item == null) throw StateError('离线媒体信息不存在');
     bvid = item.bvid;
@@ -534,7 +549,9 @@ class VideoDetailController extends GetxController
         (!item.hasAudio || await File(item.audioPath).exists());
     if (isClosed) throw StateError('Player closed');
     if (!cached) {
-      final result = await _queryOnlineVideoUrl(resumeHistoryProgress: false);
+      final result = await _queryOnlineVideoUrl(
+          resumeHistoryProgress:
+              resumePlaylistProgress.value && !forceFromStart);
       if (result['status'] != true) {
         throw StateError('视频未缓存且在线加载失败，请检查网络或视频权限');
       }
@@ -545,7 +562,12 @@ class VideoDetailController extends GetxController
     }
     videoUrl = item.videoPath;
     audioUrl = item.audioPath;
-    defaultST = Duration.zero;
+    defaultST = Duration(
+        milliseconds: PlaylistProgress.resolve(
+            bvid: item.bvid,
+            cid: item.cid,
+            durationMs: item.durationSeconds * 1000,
+            inherit: resumePlaylistProgress.value && !forceFromStart));
     await plPlayerController.setDataSource(
       DataSource(
         videoSource: item.videoPath,
@@ -553,11 +575,12 @@ class VideoDetailController extends GetxController
         type: DataSourceType.file,
       ),
       autoplay: true,
+      seekTo: defaultST,
       duration: Duration(seconds: item.durationSeconds),
       durationIsAuthoritative: true,
       direction: 'horizontal',
-      bvid: '',
-      cid: 0,
+      bvid: item.bvid,
+      cid: item.cid,
       enableHeart: false,
       isFirstTime: isFirstTime,
     );
@@ -582,7 +605,8 @@ class VideoDetailController extends GetxController
     final previous = offlineCurrentIndex;
     offlineCurrentItem.value = offlineItems[target];
     try {
-      await _initializeOfflineSource();
+      await _initializeOfflineSource(
+          forceFromStart: automatic && target == previous);
       if (isClosed) return false;
       if (offset < 0) {
         offlineQueue.commitPrevious();
@@ -801,11 +825,14 @@ class VideoDetailController extends GetxController
     );
   }
 
-  void togglePlaylistProgressResume() {
-    resumePlaylistProgress.toggle();
-    SmartDialog.showToast(
-      resumePlaylistProgress.value ? '切换视频将继承历史进度' : '切换视频将从头开始',
-    );
+  Future<void> togglePlaylistProgressResume() async {
+    try {
+      await PlaylistProgress.setEnabled(!resumePlaylistProgress.value);
+      SmartDialog.showToast(
+          resumePlaylistProgress.value ? '下次播放将继承历史进度' : '下次播放将从头开始');
+    } catch (_) {
+      SmartDialog.showToast('进度开关保存失败，请重试');
+    }
   }
 
   // 切换稍后再看

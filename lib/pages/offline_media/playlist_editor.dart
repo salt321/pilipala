@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 import 'package:pilipala/pages/offline_media/media_selector.dart';
@@ -15,10 +16,14 @@ class OfflinePlaylistEditorSheet extends StatefulWidget {
     required this.onModeChanged,
     this.availableItems = const [],
     this.onDeleteCache,
+    this.resumeProgress,
+    this.onResumeProgressChanged,
     super.key,
   });
 
   final OfflinePlaylist playlist;
+  final RxBool? resumeProgress;
+  final Future<void> Function(bool)? onResumeProgressChanged;
   final List<OfflineMediaItem> availableItems;
   final Future<void> Function(OfflineMediaItem)? onDeleteCache;
   final List<OfflineMediaItem> items;
@@ -227,7 +232,7 @@ class _OfflinePlaylistEditorSheetState
                   children: [
                     ListTile(
                       title: Text(widget.playlist.name),
-                      subtitle: Text('${_items.length} 个已缓存视频 · 拖动调整顺序'),
+                      subtitle: Text('${_items.length} 个视频 · 拖动调整顺序'),
                       trailing: IconButton(
                         tooltip: '关闭',
                         onPressed: () => Navigator.pop(context),
@@ -235,6 +240,14 @@ class _OfflinePlaylistEditorSheetState
                       ),
                     ),
                     const Divider(height: 1),
+                    if (widget.resumeProgress != null)
+                      Obx(() => SwitchListTile(
+                            secondary: const Icon(Icons.history),
+                            title: const Text('继承历史进度'),
+                            subtitle: const Text('所有播放列表共用，在线与缓存一致；下次播放生效'),
+                            value: widget.resumeProgress!.value,
+                            onChanged: widget.onResumeProgressChanged,
+                          )),
                     if (_saving && !_awaitingRetry)
                       const LinearProgressIndicator(),
                     Wrap(children: [
