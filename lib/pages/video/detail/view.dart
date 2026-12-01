@@ -531,10 +531,12 @@ class _VideoDetailPageState extends State<VideoDetailPage>
     // 全屏时高度撑满
     if (isLandscape || isFullScreen.value == true) {
       videoHeight.value = Get.size.height;
-      enterFullScreen();
+      // Desktop rebuilds must not change the native window state. Explicit
+      // player fullscreen actions are handled by triggerFullScreen instead.
+      if (mobile) enterFullScreen();
     } else {
       videoHeight.value = defaultVideoHeight;
-      exitFullScreen();
+      if (mobile) exitFullScreen();
     }
 
     Widget buildLoadingWidget() {
