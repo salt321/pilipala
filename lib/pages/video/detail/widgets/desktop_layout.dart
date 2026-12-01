@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:pilipala/common/widgets/desktop_shortcuts.dart';
 import 'package:pilipala/common/widgets/desktop_shell.dart';
 
 /// Presentation only: player and detail controllers remain owned by the page.
@@ -39,15 +39,10 @@ class _DesktopVideoLayoutState extends State<DesktopVideoLayout> {
     final colors = Theme.of(context).colorScheme;
     return DesktopImmersiveScope(
         active: fullScreen,
-        child: CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true):
-                onBack,
-            const SingleActivator(LogicalKeyboardKey.bracketLeft, meta: true):
-                onBack,
-            const SingleActivator(LogicalKeyboardKey.escape): () {
-              if (fullScreen) onExitFullScreen();
-            },
+        child: DesktopCommandTarget(
+          commands: {
+            DesktopCommand.back: onBack,
+            if (fullScreen) DesktopCommand.exitFullscreen: onExitFullScreen,
           },
           child: Focus(
               autofocus: true,

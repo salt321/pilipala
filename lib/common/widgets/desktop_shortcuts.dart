@@ -121,7 +121,10 @@ class _DesktopCommandTargetState extends State<DesktopCommandTarget> {
     }
     // Kept-alive PageView pages share a route; exclude off-screen toolbar targets.
     final box = context.findRenderObject();
-    if (box is! RenderBox || !box.attached || !box.hasSize || box.size.isEmpty) {
+    if (box is! RenderBox ||
+        !box.attached ||
+        !box.hasSize ||
+        box.size.isEmpty) {
       return false;
     }
     final view = View.of(context);
@@ -151,8 +154,11 @@ class _DesktopCommandTargetState extends State<DesktopCommandTarget> {
   Widget build(BuildContext context) => Focus(
       focusNode: _focus,
       canRequestFocus: widget.requiresFocus,
-      child: Listener(
-          onPointerDown:
-              widget.requiresFocus ? (_) => _focus.requestFocus() : null,
-          child: widget.child));
+      child: TapRegion(
+          onTapOutside: widget.requiresFocus ? (_) => _focus.unfocus() : null,
+          child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown:
+                  widget.requiresFocus ? (_) => _focus.requestFocus() : null,
+              child: widget.child)));
 }

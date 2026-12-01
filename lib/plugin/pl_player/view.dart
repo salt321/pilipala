@@ -12,6 +12,7 @@ import 'package:lottie/lottie.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:pilipala/models/common/gesture_mode.dart';
+import 'package:pilipala/common/widgets/desktop_shortcuts.dart';
 import 'package:pilipala/plugin/pl_player/controller.dart';
 import 'package:pilipala/plugin/pl_player/models/duration.dart';
 import 'package:pilipala/plugin/pl_player/models/fullscreen_mode.dart';
@@ -113,6 +114,15 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   void onDoubleTapCenter() {
     final PlPlayerController _ = widget.controller;
     _.videoPlayerController!.playOrPause();
+  }
+
+  Future<void> _seekByKeyboard(int seconds) async {
+    final controller = widget.controller;
+    final duration = controller.duration.value;
+    if (duration <= Duration.zero || controller.videoType == 'live') return;
+    final position = (controller.position.value + Duration(seconds: seconds))
+        .clamp(Duration.zero, duration);
+    await controller.seekTo(position);
   }
 
   void doubleTapFuc(String type) {
@@ -394,7 +404,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
       color: Colors.white,
       fontSize: 12,
     );
-    return PlayerHoverRegion(
+    final player = PlayerHoverRegion(
         enabled: desktop,
         onVisibilityChanged: (visible) => _.controls = visible,
         child: Stack(
@@ -968,5 +978,25 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             ),
           ],
         ));
+    if (!desktop) return player;
+    return DesktopCommandTarget(
+      requiresFocus: true,
+      commands: {
+        DesktopCommand.playPause: () async {
+          if (_.playerStatus.playing) {
+            await _.pause();
+          } else {
+            await _.play();
+          }
+        },
+        if (_.videoType != 'live') ...{
+          DesktopCommand.seekBackward: () => _seekByKeyboard(-5),
+          DesktopCommand.seekForward: () => _seekByKeyboard(5),
+        },
+        DesktopCommand.fullscreen: () =>
+            _.triggerFullScreen(status: !_.isFullScreen.value),
+      },
+      child: player,
+    );
   }
 }
