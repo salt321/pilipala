@@ -19,6 +19,7 @@ void main() {
                 player: _PlayerProbe(onCreated: () => created++),
                 details: const SizedBox.expand(key: ValueKey('details'))))));
     final handle = find.byKey(const ValueKey('video-details-toggle'));
+    expect(tester.getSize(handle), const Size(12, 72));
     final opacity =
         find.ancestor(of: handle, matching: find.byType(AnimatedOpacity));
     expect(tester.widget<AnimatedOpacity>(opacity).opacity, 0);
