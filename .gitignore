@@ -65,6 +65,9 @@ unlinked_spec.ds
 /third_party/
 /pubspec_overrides.yaml
 
+# Local mobile improvement roadmap; keep out of commits.
+/MOBILE_IMPROVEMENT_PLAN.local.md
+
 # Obfuscation related
 app.*.map.json
 
