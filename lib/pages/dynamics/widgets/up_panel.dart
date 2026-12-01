@@ -68,9 +68,7 @@ class _UpPanelState extends State<UpPanel> {
                   onPressed: userInfo?.mid == null
                       ? null
                       : () => Get.toNamed('/follow?mid=${userInfo!.mid}'),
-                  child: Text(liveList.isEmpty
-                      ? '更多 ›'
-                      : '${liveList.length}人直播中 · 更多 ›')),
+                  child: const Text('更多 ›')),
             ])),
         if (widget.upData.frequentFailed)
           const Padding(
@@ -83,12 +81,45 @@ class _UpPanelState extends State<UpPanel> {
             child: Text('暂无可显示的最常访问用户'),
           ),
         if (upList.isNotEmpty) _avatarRow(upList, controller: scrollController),
-        if (liveList.isNotEmpty) _avatarRow(liveList),
-        Container(
-            height: 8,
-            color: Theme.of(context).colorScheme.surfaceContainerLow),
+        if (liveList.isNotEmpty) ...[
+          _sectionGap('frequent-live-gap'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            child: Row(children: [
+              const Icon(Icons.live_tv_rounded, size: 20),
+              const SizedBox(width: 8),
+              const Expanded(
+                  child: Text('关注直播',
+                      style: TextStyle(
+                          fontSize: 17, fontWeight: FontWeight.w600))),
+              Text('${liveList.length}人直播中',
+                  style:
+                      TextStyle(color: Theme.of(context).colorScheme.primary)),
+            ]),
+          ),
+          _avatarRow(liveList),
+        ],
+        _sectionGap('header-feed-gap'),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Text('最新动态',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+        ),
       ]),
     ));
+  }
+
+  Widget _sectionGap(String key) {
+    final colors = Theme.of(context).colorScheme;
+    // Paint our own contrasting band instead of relying on parent backgrounds.
+    return SizedBox(
+      key: ValueKey(key),
+      height: 10,
+      width: double.infinity,
+      child: ColoredBox(
+          color: Color.alphaBlend(
+              colors.onSurface.withValues(alpha: 0.12), colors.surface)),
+    );
   }
 
   Widget _avatarRow(List<dynamic> items, {ScrollController? controller}) {

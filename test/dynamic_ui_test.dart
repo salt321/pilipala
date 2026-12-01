@@ -24,6 +24,42 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  testWidgets('顶部访问、直播与信息流分区在浅深主题均有独立灰带', (tester) async {
+    final data = FollowUpModel(
+      upList: [UpItem(mid: 801, uname: '常访用户', face: '')],
+      liveList: [LiveUserItem(mid: 802, uname: '直播用户', face: '', roomId: 1)],
+    )..frequentLoaded = true;
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(MaterialApp(
+          theme: ThemeData(brightness: brightness),
+          home: Scaffold(
+              body: CustomScrollView(slivers: [UpPanel(upData: data)]))));
+      await tester.pumpAndSettle();
+      expect(find.text('最常访问'), findsOneWidget);
+      expect(find.text('关注直播'), findsOneWidget);
+      expect(find.text('最新动态'), findsOneWidget);
+      for (final key in ['frequent-live-gap', 'header-feed-gap']) {
+        final gap = find.byKey(ValueKey(key));
+        expect(tester.getSize(gap).height, 10);
+        final box = tester.widget<ColoredBox>(
+            find.descendant(of: gap, matching: find.byType(ColoredBox)));
+        expect(box.color,
+            isNot(Theme.of(tester.element(gap)).colorScheme.surface));
+      }
+      expect(
+          tester.getTopLeft(find.text('关注直播')).dy,
+          greaterThan(tester
+              .getBottomLeft(find.byKey(const ValueKey('frequent-live-gap')))
+              .dy));
+      expect(
+          tester.getTopLeft(find.text('最新动态')).dy,
+          greaterThan(tester
+              .getBottomLeft(find.byKey(const ValueKey('header-feed-gap')))
+              .dy));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('最常访问成功及空状态使用真实加载状态', (tester) async {
     final data = FollowUpModel()
       ..applyFrequentUsers([
