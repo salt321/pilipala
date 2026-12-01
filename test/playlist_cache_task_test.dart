@@ -1,12 +1,41 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pilipala/models/playlist_video.dart';
 import 'package:pilipala/models/video/play/url.dart';
 import 'package:pilipala/services/playlist_cache_task.dart';
+import 'package:pilipala/services/offline_cache_service.dart';
 import 'package:pilipala/pages/offline_media/cache_dialog.dart';
 
 void main() {
+  test('空间不足停止后续下载并提示，不误判其他文件错误', () async {
+    expect(
+        OfflineCacheService.isStorageFull(
+            const FileSystemException('full', '', OSError('full', 28))),
+        true);
+    expect(
+        OfflineCacheService.isStorageFull(
+            const FileSystemException('denied', '', OSError('denied', 13))),
+        false);
+    var calls = 0;
+    final task = PlaylistCacheTask(
+        items: List.generate(
+            2,
+            (i) => PlaylistVideo(bvid: 'BV1xx411c7mD', cid: i + 1, title: '视频')
+                .toMedia()),
+        isCached: (_) => false,
+        isBusy: (_) => false,
+        cancelDownload: (_) {},
+        downloadOne: (_, __) async {
+          calls++;
+          throw const OfflineStorageFullException();
+        });
+    await task.run();
+    expect(calls, 1);
+    expect(task.cancelled, true);
+    expect(task.failures.single, contains('存储空间不足'));
+  });
   final items = List.generate(
       5,
       (i) => PlaylistVideo(bvid: 'BV1xx411c7mD', cid: i + 1, title: 'item $i')

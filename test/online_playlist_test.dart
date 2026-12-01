@@ -5,6 +5,24 @@ import 'package:pilipala/models/playlist_video.dart';
 import 'package:pilipala/services/offline_playlist_service.dart';
 
 void main() {
+  test('共享缓存提示列出引用，移除后保留在线项目而删除纯缓存引用', () async {
+    final dir = await Directory.systemTemp.createTemp('shared-cache-');
+    addTearDown(() => dir.delete(recursive: true));
+    final service =
+        OfflinePlaylistService.forTesting(File('${dir.path}/lists.json'));
+    const video = PlaylistVideo(bvid: 'BV1xx411c7mD', cid: 42, title: '视频');
+    await service.create(name: '缓存列表', cacheKeys: [video.key]);
+    final online = await service.create(name: '在线列表', cacheKeys: []);
+    await service.addVideo(online.id, video);
+    final impact = await service.cacheRemovalImpact([video.key]);
+    expect(impact, contains('影响 2 个播放列表'));
+    expect(impact, contains('缓存列表'));
+    expect(impact, contains('在线列表'));
+    await service.removeCacheKey(video.key);
+    final lists = await service.listPlaylists();
+    expect(lists.singleWhere((e) => e.name == '缓存列表').cacheKeys, isEmpty);
+    expect(lists.singleWhere((e) => e.name == '在线列表').cacheKeys, [video.key]);
+  });
   test('旧列表仍按原键和模式读取', () {
     final old = OfflinePlaylist.fromJson({
       'id': 'old',
