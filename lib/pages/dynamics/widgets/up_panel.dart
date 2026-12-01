@@ -58,12 +58,12 @@ class _UpPanelState extends State<UpPanel> {
       color: Theme.of(context).colorScheme.surface,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+            padding: const EdgeInsets.fromLTRB(16, 2, 8, 0),
             child: Row(children: [
               Expanded(
                   child: Text(widget.upData.frequentLoaded ? '最常访问' : '关注动态',
                       style: const TextStyle(
-                          fontSize: 17, fontWeight: FontWeight.w600))),
+                          fontSize: 15, fontWeight: FontWeight.w600))),
               TextButton(
                   onPressed: userInfo?.mid == null
                       ? null
@@ -82,16 +82,28 @@ class _UpPanelState extends State<UpPanel> {
           ),
         if (upList.isNotEmpty) _avatarRow(upList, controller: scrollController),
         if (liveList.isNotEmpty) ...[
-          _sectionGap('frequent-live-gap'),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SizedBox(
+              key: const ValueKey('frequent-live-gap'),
+              height: 1,
+              width: double.infinity,
+              child: ColoredBox(
+                  color: Theme.of(context)
+                      .colorScheme
+                      .onSurface
+                      .withValues(alpha: 0.08)),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
             child: Row(children: [
-              const Icon(Icons.live_tv_rounded, size: 20),
+              const Icon(Icons.live_tv_rounded, size: 18),
               const SizedBox(width: 8),
               const Expanded(
                   child: Text('关注直播',
                       style: TextStyle(
-                          fontSize: 17, fontWeight: FontWeight.w600))),
+                          fontSize: 15, fontWeight: FontWeight.w600))),
               Text('${liveList.length}人直播中',
                   style:
                       TextStyle(color: Theme.of(context).colorScheme.primary)),
@@ -123,23 +135,23 @@ class _UpPanelState extends State<UpPanel> {
   }
 
   Widget _avatarRow(List<dynamic> items, {ScrollController? controller}) {
-    final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
+    final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
     return SizedBox(
-        height: 88 + 34 * scale,
+        height: 70 + 32 * scale,
         child: ListView.builder(
           controller: controller,
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           itemCount: items.length,
           itemBuilder: (context, index) => SizedBox(
-              width: 76 + 12 * scale, child: upItemBuild(items[index], index)),
+              width: 64 + 12 * scale, child: upItemBuild(items[index], index)),
         ));
   }
 
   Widget upItemBuild(data, i) {
     final validUser = data.mid != null && data.mid > 0;
     final live = data.type == 'live';
-    final scale = MediaQuery.textScalerOf(context).scale(13);
+    final scale = MediaQuery.textScalerOf(context).scale(12);
     return InkWell(
       onTap: !validUser
           ? null
@@ -154,27 +166,27 @@ class _UpPanelState extends State<UpPanel> {
         padding: const EdgeInsets.symmetric(horizontal: 5),
         child: Column(mainAxisAlignment: MainAxisAlignment.start, children: [
           SizedBox(
-              height: 76,
+              height: 64,
               child: Stack(alignment: Alignment.topCenter, children: [
                 Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: SizedBox(
-                      width: 56,
-                      height: 56,
+                      width: 48,
+                      height: 48,
                       child: data.face?.isNotEmpty == true
                           ? NetworkImgLayer(
-                              width: 56,
-                              height: 56,
+                              width: 48,
+                              height: 48,
                               src: data.face,
                               type: 'avatar',
                               fadeInDuration: Duration.zero,
                               fadeOutDuration: Duration.zero)
                           : const CircleAvatar(
-                              radius: 28, child: Icon(Icons.person_outline)),
+                              radius: 24, child: Icon(Icons.person_outline)),
                     )),
                 if (!live && (data.hasUpdate ?? false))
                   Positioned(
-                      top: 50,
+                      top: 44,
                       right: 8,
                       child: Container(
                           width: 8,
@@ -220,7 +232,7 @@ class _UpPanelState extends State<UpPanel> {
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                      fontSize: 13,
+                      fontSize: 12,
                       height: 1.3,
                       color: Theme.of(context).colorScheme.onSurfaceVariant))),
         ]),

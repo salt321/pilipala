@@ -24,7 +24,7 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  testWidgets('顶部访问、直播与信息流分区在浅深主题均有独立灰带', (tester) async {
+  testWidgets('常访直播之间为细线，信息流保持灰带，头像布局紧凑', (tester) async {
     final data = FollowUpModel(
       upList: [UpItem(mid: 801, uname: '常访用户', face: '')],
       liveList: [LiveUserItem(mid: 802, uname: '直播用户', face: '', roomId: 1)],
@@ -40,12 +40,16 @@ void main() {
       expect(find.text('最新动态'), findsOneWidget);
       for (final key in ['frequent-live-gap', 'header-feed-gap']) {
         final gap = find.byKey(ValueKey(key));
-        expect(tester.getSize(gap).height, 10);
+        expect(tester.getSize(gap).height, key == 'frequent-live-gap' ? 1 : 10);
         final box = tester.widget<ColoredBox>(
             find.descendant(of: gap, matching: find.byType(ColoredBox)));
         expect(box.color,
             isNot(Theme.of(tester.element(gap)).colorScheme.surface));
+        if (key == 'frequent-live-gap') {
+          expect(box.color.a, closeTo(0.08, 0.01));
+        }
       }
+      expect(tester.getSize(find.byType(CircleAvatar).first).width, 48);
       expect(
           tester.getTopLeft(find.text('关注直播')).dy,
           greaterThan(tester
