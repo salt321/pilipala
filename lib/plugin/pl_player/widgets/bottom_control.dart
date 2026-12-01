@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/plugin/pl_player/index.dart';
 import 'package:pilipala/utils/feed_back.dart';
+import 'package:pilipala/common/widgets/desktop_shell.dart';
+import 'progress_hover_preview.dart';
 
 class BottomControl extends StatelessWidget implements PreferredSizeWidget {
   final PlPlayerController? controller;
@@ -37,34 +39,47 @@ class BottomControl extends StatelessWidget implements PreferredSizeWidget {
               if (value > max || max <= 0) {
                 return const SizedBox();
               }
-              return Padding(
-                padding: const EdgeInsets.only(left: 7, right: 7, bottom: 6),
-                child: ProgressBar(
-                  progress: Duration(seconds: value),
-                  buffered: Duration(seconds: buffer),
-                  total: Duration(seconds: max),
-                  progressBarColor: colorTheme,
-                  baseBarColor: Colors.white.withOpacity(0.2),
-                  bufferedBarColor: colorTheme.withOpacity(0.4),
-                  timeLabelLocation: TimeLabelLocation.none,
-                  thumbColor: colorTheme,
-                  barHeight: 3.5,
-                  thumbRadius: 7,
-                  onDragStart: (duration) {
-                    feedBack();
-                    _.onChangedSliderStart();
-                  },
-                  onDragUpdate: (duration) {
-                    _.onUpdatedSliderProgress(duration.timeStamp);
-                  },
-                  onSeek: (duration) {
-                    _.onChangedSliderEnd();
-                    _.onChangedSlider(duration.inSeconds.toDouble());
-                    _.seekTo(Duration(seconds: duration.inSeconds),
-                        type: 'slider');
-                  },
-                ),
+              final progress = ProgressBar(
+                progress: Duration(seconds: value),
+                buffered: Duration(seconds: buffer),
+                total: Duration(seconds: max),
+                progressBarColor: colorTheme,
+                baseBarColor: Colors.white.withOpacity(0.2),
+                bufferedBarColor: colorTheme.withOpacity(0.4),
+                timeLabelLocation: TimeLabelLocation.none,
+                thumbColor: colorTheme,
+                barHeight: 3.5,
+                thumbRadius: 7,
+                onDragStart: (duration) {
+                  feedBack();
+                  _.onChangedSliderStart();
+                },
+                onDragUpdate: (duration) {
+                  _.onUpdatedSliderProgress(duration.timeStamp);
+                },
+                onSeek: (duration) {
+                  _.onChangedSliderEnd();
+                  _.onChangedSlider(duration.inSeconds.toDouble());
+                  _.seekTo(Duration(seconds: duration.inSeconds),
+                      type: 'slider');
+                },
               );
+              return Padding(
+                  padding: const EdgeInsets.only(left: 7, right: 7, bottom: 6),
+                  child: !DesktopShell.supported ||
+                          _.videoType == 'live' ||
+                          _.previewBvid.isEmpty ||
+                          _.previewCid <= 0
+                      ? progress
+                      : ProgressHoverPreview(
+                          key: ValueKey('${_.previewBvid}:${_.previewCid}'),
+                          bvid: _.previewBvid,
+                          cid: _.previewCid,
+                          duration: Duration(seconds: max),
+                          enabled:
+                              _.showControls.value && !_.controlsLock.value,
+                          child: progress,
+                        ));
             },
           ),
           Row(children: [...buildBottomControl!]),
