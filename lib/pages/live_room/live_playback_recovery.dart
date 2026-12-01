@@ -19,20 +19,26 @@ class LivePlaybackRecovery {
 
   void observe(
       {required bool progressed, required bool paused, bool failed = false}) {
-    if (_closed || _stopped || _running || _timer != null) return;
+    if (_closed || _running || _timer != null) return;
     if (progressed) {
       _stalledTicks = 0;
       _healthyTicks++;
       if (_healthyTicks >= 5) {
         attempts = 0;
+        _stopped = false;
         recovering = false;
         onState('', false);
       }
       return;
     }
+    if (_stopped) return;
     _healthyTicks = 0;
-    if (paused && !recovering) {
+    if (paused && !failed) {
       _stalledTicks = 0;
+      if (recovering) {
+        recovering = false;
+        onState('', false);
+      }
       return;
     }
     if (failed || ++_stalledTicks >= 20) _schedule();

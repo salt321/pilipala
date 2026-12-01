@@ -20,6 +20,11 @@ void main() {
     }
     expect(calls, 5);
     expect(retryable, true);
+    for (var second = 0; second < 5; second++) {
+      recovery.observe(progressed: true, paused: false);
+    }
+    expect(retryable, false);
+    expect(recovery.attempts, 0);
     recovery.dispose();
   });
   testWidgets('重连最多五次，失败后允许手动启动新一轮', (tester) async {
