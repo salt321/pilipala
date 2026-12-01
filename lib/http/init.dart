@@ -18,6 +18,7 @@ import 'constants.dart';
 import 'interceptor.dart';
 import 'black.dart';
 import 'load_failure.dart';
+import '../utils/load_diagnostics.dart';
 import '../utils/blacklist_filter.dart';
 
 class Request {
@@ -222,16 +223,17 @@ class Request {
    */
   get(url, {data, options, cancelToken, extra}) async {
     final path = Uri.parse(url.toString()).path;
-    final classifyFailure = {
-      Api.replyList,
-      Api.userFavFolder,
-      Api.userFavFolderDetail,
-      Api.liveList,
-      Api.liveRoomInfo,
-      Api.liveRoomInfoH5,
-      Api.getFollowingLive,
-      '/room/v3/area/getRoomList',
-    }.any((endpoint) => Uri.parse(endpoint).path == path);
+    final operation = <String, DiagnosticOperation>{
+      Api.replyList: DiagnosticOperation.comments,
+      Api.userFavFolder: DiagnosticOperation.favoriteFolders,
+      Api.userFavFolderDetail: DiagnosticOperation.favoriteVideos,
+      Uri.parse(Api.liveList).path: DiagnosticOperation.liveList,
+      Uri.parse(Api.liveRoomInfo).path: DiagnosticOperation.liveRoom,
+      Uri.parse(Api.liveRoomInfoH5).path: DiagnosticOperation.liveRoom,
+      Uri.parse(Api.getFollowingLive).path: DiagnosticOperation.followedLive,
+      '/room/v3/area/getRoomList': DiagnosticOperation.liveList,
+    }[path];
+    final classifyFailure = operation != null;
     final filterContent = {
       Api.recommendListWeb,
       Uri.parse(Api.recommendListApp).path,
@@ -284,6 +286,11 @@ class Request {
           response.data['code'] != 0) {
         final failure = LoadFailure.fromApi(response.data['code'],
             comments: path == Api.replyList);
+        LoadDiagnostics.record(
+            operation: operation!,
+            kind: failure.kind,
+            apiCode: int.tryParse(response.data['code']?.toString() ?? ''),
+            httpStatus: response.statusCode);
         response.data = {
           ...response.data as Map,
           'message': failure.message,
@@ -294,6 +301,10 @@ class Request {
     } on DioException catch (e) {
       if (classifyFailure) {
         final failure = LoadFailure.fromDio(e);
+        LoadDiagnostics.record(
+            operation: operation!,
+            kind: failure.kind,
+            httpStatus: e.response?.statusCode);
         return Response(
             requestOptions: RequestOptions(),
             statusCode: e.response?.statusCode,
