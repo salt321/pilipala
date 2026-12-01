@@ -979,13 +979,18 @@ class PlPlayerController {
   Future<void> triggerFullScreen({bool status = true}) async {
     FullScreenMode mode = FullScreenModeCode.fromCode(
         setting.get(SettingBoxKey.fullScreenMode, defaultValue: 0))!;
-    await StatusBarControl.setHidden(true, animation: StatusBarAnimation.FADE);
+    final mobile = Platform.isAndroid || Platform.isIOS;
+    if (mobile) {
+      await StatusBarControl.setHidden(true,
+          animation: StatusBarAnimation.FADE);
+    }
     if (!isFullScreen.value && status) {
       /// 按照视频宽高比决定全屏方向
       toggleFullScreen(true);
 
       /// 进入全屏
       await enterFullScreen();
+      if (!mobile) return;
       if (mode == FullScreenMode.vertical ||
           (mode == FullScreenMode.auto && direction.value == 'vertical')) {
         await verticalScreen();
@@ -993,9 +998,11 @@ class PlPlayerController {
         await landScape();
       }
     } else if (isFullScreen.value && !status) {
-      StatusBarControl.setHidden(false, animation: StatusBarAnimation.FADE);
+      if (mobile) {
+        StatusBarControl.setHidden(false, animation: StatusBarAnimation.FADE);
+      }
       exitFullScreen();
-      await verticalScreen();
+      if (mobile) await verticalScreen();
       toggleFullScreen(false);
     }
   }

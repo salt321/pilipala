@@ -221,7 +221,9 @@ class _VideoDetailPageState extends State<VideoDetailPage>
   }
 
   getStatusHeight() async {
-    statusHeight = await StatusBarControl.getHeight;
+    statusHeight = Platform.isAndroid || Platform.isIOS
+        ? await StatusBarControl.getHeight
+        : 0;
   }
 
   @override

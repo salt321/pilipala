@@ -1,4 +1,5 @@
 // 操作栏
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -54,7 +55,9 @@ class _ActionPanelState extends State<ActionPanel>
   }
 
   onInit() async {
-    statusHeight = await StatusBarControl.getHeight;
+    statusHeight = Platform.isAndroid || Platform.isIOS
+        ? await StatusBarControl.getHeight
+        : 0;
   }
 
   // 动态点赞
