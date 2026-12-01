@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -117,9 +118,38 @@ class _MainAppState extends State<MainApp> with SingleTickerProviderStateMixin {
     super.dispose();
   }
 
+  Widget _desktopNavigation() => Obx(() => NavigationRail(
+        selectedIndex: _mainController.selectedIndex,
+        onDestinationSelected: setIndex,
+        labelType: NavigationRailLabelType.all,
+        minWidth: 88,
+        leading: const Padding(
+          padding: EdgeInsets.symmetric(vertical: 20),
+          child:
+              Text('PiliPala', style: TextStyle(fontWeight: FontWeight.bold)),
+        ),
+        destinations: _mainController.navigationBars
+            .map((item) => NavigationRailDestination(
+                  icon: Badge(
+                    isLabelVisible: _mainController.dynamicBadgeType.value !=
+                            DynamicBadgeMode.hidden &&
+                        item['count'] > 0,
+                    label: _mainController.dynamicBadgeType.value ==
+                            DynamicBadgeMode.number
+                        ? Text(item['count'].toString())
+                        : null,
+                    child: item['icon'],
+                  ),
+                  selectedIcon: item['selectIcon'],
+                  label: Text(item['label']),
+                ))
+            .toList(),
+      ));
+
   @override
   Widget build(BuildContext context) {
     Box localCache = GStrorage.localCache;
+    final desktop = Platform.isMacOS && MediaQuery.sizeOf(context).width >= 720;
     double statusBarHeight = MediaQuery.of(context).padding.top;
     double sheetHeight = MediaQuery.sizeOf(context).height -
         MediaQuery.of(context).padding.top -
@@ -133,54 +163,60 @@ class _MainAppState extends State<MainApp> with SingleTickerProviderStateMixin {
       },
       child: Scaffold(
         extendBody: true,
-        body: Stack(
-          children: [
-            if (_mainController.enableGradientBg)
-              Align(
-                alignment: Alignment.topLeft,
-                child: Opacity(
-                  opacity: Theme.of(context).brightness == Brightness.dark
-                      ? 0.3
-                      : 0.6,
-                  child: Container(
-                    width: MediaQuery.of(context).size.width,
-                    height: MediaQuery.of(context).size.height,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                          colors: [
-                            Theme.of(context)
-                                .colorScheme
-                                .primary
-                                .withOpacity(0.7),
-                            Theme.of(context).colorScheme.surface,
-                            Theme.of(context)
-                                .colorScheme
-                                .surface
-                                .withOpacity(0.3),
-                          ],
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          stops: const [0.1, 0.3, 5]),
+        body: Row(children: [
+          if (desktop && _mainController.navigationBars.length > 1)
+            _desktopNavigation(),
+          Expanded(
+              child: Stack(
+            children: [
+              if (_mainController.enableGradientBg)
+                Align(
+                  alignment: Alignment.topLeft,
+                  child: Opacity(
+                    opacity: Theme.of(context).brightness == Brightness.dark
+                        ? 0.3
+                        : 0.6,
+                    child: Container(
+                      width: MediaQuery.of(context).size.width,
+                      height: MediaQuery.of(context).size.height,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                            colors: [
+                              Theme.of(context)
+                                  .colorScheme
+                                  .primary
+                                  .withOpacity(0.7),
+                              Theme.of(context).colorScheme.surface,
+                              Theme.of(context)
+                                  .colorScheme
+                                  .surface
+                                  .withOpacity(0.3),
+                            ],
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const [0.1, 0.3, 5]),
+                      ),
                     ),
                   ),
                 ),
+              PageView(
+                physics: const NeverScrollableScrollPhysics(),
+                controller: _mainController.pageController,
+                onPageChanged: (index) {
+                  _mainController.selectedIndex = index;
+                  if (_mainController.pages[index] is MediaPage &&
+                      Get.isRegistered<MineController>()) {
+                    Get.find<MineController>().queryUserInfo();
+                  }
+                  setState(() {});
+                },
+                children: _mainController.pages,
               ),
-            PageView(
-              physics: const NeverScrollableScrollPhysics(),
-              controller: _mainController.pageController,
-              onPageChanged: (index) {
-                _mainController.selectedIndex = index;
-                if (_mainController.pages[index] is MediaPage &&
-                    Get.isRegistered<MineController>()) {
-                  Get.find<MineController>().queryUserInfo();
-                }
-                setState(() {});
-              },
-              children: _mainController.pages,
-            ),
-          ],
-        ),
-        bottomNavigationBar: _mainController.navigationBars.length > 1
+            ],
+          )),
+        ]),
+        bottomNavigationBar: !desktop &&
+                _mainController.navigationBars.length > 1
             ? StreamBuilder(
                 stream: _mainController.hideTabBar
                     ? _mainController.bottomBarStream.stream.distinct()

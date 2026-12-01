@@ -30,8 +30,10 @@ import './services/loggeer.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  await SystemChrome.setPreferredOrientations(
-      [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
+  if (Platform.isAndroid || Platform.isIOS) {
+    await SystemChrome.setPreferredOrientations(
+        [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
+  }
   await GStrorage.init();
   clearLogs();
   Request();
@@ -63,7 +65,8 @@ void main() async {
     ));
   }
 
-  PiliSchame.init();
+  // The existing scheme plugin only supplies mobile platform channels.
+  if (Platform.isAndroid || Platform.isIOS) PiliSchame.init();
   await GlobalDataCache().initialize();
 }
 
