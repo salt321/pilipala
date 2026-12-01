@@ -504,22 +504,32 @@ class _VideoInfoState extends State<VideoInfo> with TickerProviderStateMixin {
           /// 点赞收藏转发
           Material(child: actionGrid(context, videoIntroController)),
           _buildOfflineCacheButton(context),
-          ListTile(
-            leading: const Icon(Icons.playlist_add),
-            title: const Text('加入播放列表'),
-            subtitle: const Text('保存当前分 P，无需先下载'),
-            onTap: () {
-              final detail = videoIntroController.videoDetail.value;
-              final metadata = _resolveOfflineCacheMetadata(detail);
-              addVideoToPlaylist(
-                  context,
-                  PlaylistVideo(
-                      bvid: videoDetailCtr.bvid,
-                      cid: videoDetailCtr.cid.value,
-                      title: metadata.title,
-                      durationSeconds: metadata.durationSeconds,
-                      ownerName: detail.owner?.name ?? ''));
-            },
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Material(
+              color: t.colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(12),
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                dense: true,
+                leading: const Icon(Icons.playlist_add_rounded),
+                title: const Text('加入播放列表'),
+                subtitle: const Text('保存当前分 P，无需先下载'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () {
+                  final detail = videoIntroController.videoDetail.value;
+                  final metadata = _resolveOfflineCacheMetadata(detail);
+                  addVideoToPlaylist(
+                      context,
+                      PlaylistVideo(
+                          bvid: videoDetailCtr.bvid,
+                          cid: videoDetailCtr.cid.value,
+                          title: metadata.title,
+                          durationSeconds: metadata.durationSeconds,
+                          ownerName: detail.owner?.name ?? ''));
+                },
+              ),
+            ),
           ),
           // 合集 videoPart 简洁
           if (widget.videoDetail!.ugcSeason != null) ...[
