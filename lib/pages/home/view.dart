@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:pilipala/common/widgets/desktop_refresh_button.dart';
+import 'package:pilipala/common/widgets/desktop_shell.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/common/widgets/network_img_layer.dart';
@@ -69,7 +71,7 @@ class _HomePageState extends State<HomePage>
       body: Column(
         children: [
           CustomAppBar(
-            stream: _homeController.hideSearchBar
+            stream: _homeController.hideSearchBar && !DesktopShell.supported
                 ? stream
                 : const Stream<bool>.empty(),
             ctr: _homeController,
@@ -231,6 +233,9 @@ class UserInfoWidget extends StatelessWidget {
             const SizedBox(width: 8),
             SearchBar(ctr: ctr),
             const SizedBox(width: 4),
+            if (DesktopShell.supported && ctr != null)
+              DesktopRefreshButton(
+                  onRefresh: ctr!.onRefresh, tooltip: '刷新当前首页栏目'),
             IconButton(
               tooltip: userLogin.value ? '消息' : '登录查看消息',
               onPressed: () {
