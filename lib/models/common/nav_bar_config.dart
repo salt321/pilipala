@@ -8,6 +8,19 @@ import '../../pages/rank/index.dart';
 // 页面 ID 保持不变，只调整展示顺序，兼容已有启动页设置。
 const defaultNavigationOrder = <int>[0, 2, 1, 3];
 
+/// Explicit startup preference changes take priority over the last desktop tab.
+int resolveDesktopNavigationId(
+    Object? stored, int startup, List<int> available) {
+  if (available.isEmpty) return startup;
+  if (stored is Map &&
+      stored['startup'] == startup &&
+      stored['page'] is int &&
+      available.contains(stored['page'])) {
+    return stored['page'] as int;
+  }
+  return available.contains(startup) ? startup : available.first;
+}
+
 List<int> resolveNavigationOrder(dynamic stored) {
   if (stored == null ||
       (stored is List &&

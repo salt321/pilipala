@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -12,6 +13,22 @@ import '../../models/common/dynamic_badge_mode.dart';
 import '../../models/common/nav_bar_config.dart';
 
 class MainController extends GetxController {
+  static const desktopPageKey = 'desktopSelectedPageV1';
+
+  Future<void> saveDesktopPage(int index) async {
+    if (!(Platform.isMacOS || Platform.isWindows || Platform.isLinux) ||
+        index < 0 ||
+        index >= pagesIds.length) return;
+    try {
+      await setting.put(desktopPageKey, {
+        'page': pagesIds[index],
+        'startup': setting.get(SettingBoxKey.defaultHomePage, defaultValue: 0),
+      });
+    } catch (_) {
+      SmartDialog.showToast('无法保存桌面页面，下次启动可能无法恢复');
+    }
+  }
+
   List<Widget> pages = <Widget>[];
   List<int> pagesIds = <int>[];
   RxList navigationBars = [].obs;
@@ -100,6 +117,13 @@ class MainController extends GetxController {
     navigationBars.value = defaultNavTabs;
     int defaultHomePage =
         setting.get(SettingBoxKey.defaultHomePage, defaultValue: 0) as int;
+    if ((Platform.isMacOS || Platform.isWindows || Platform.isLinux) &&
+        navigationBars.isNotEmpty) {
+      defaultHomePage = resolveDesktopNavigationId(
+          setting.get(desktopPageKey),
+          defaultHomePage,
+          navigationBars.map<int>((item) => item['id'] as int).toList());
+    }
     int defaultIndex =
         navigationBars.indexWhere((item) => item['id'] == defaultHomePage);
     // 如果找不到匹配项，默认索引设置为0或其他合适的值

@@ -52,6 +52,15 @@ class _MainAppState extends State<MainApp> with SingleTickerProviderStateMixin {
   }
 
   void setIndex(int value) async {
+    if (DesktopShell.supported) {
+      if (value < 0 || value >= _mainController.pages.length) return;
+      _mainController.pageController.jumpToPage(value);
+      if (_mainController.pages[value] is DynamicsPage) {
+        _mainController.clearUnread();
+      }
+      // Desktop has explicit refresh controls; tab navigation preserves content.
+      return;
+    }
     feedBack();
     _mainController.pageController.jumpToPage(value);
     var currentPage = _mainController.pages[value];
@@ -183,7 +192,10 @@ class _MainAppState extends State<MainApp> with SingleTickerProviderStateMixin {
                 controller: _mainController.pageController,
                 onPageChanged: (index) {
                   _mainController.selectedIndex = index;
-                  if (desktop) DesktopShell.selectedIndex.value = index;
+                  if (desktop) {
+                    DesktopShell.selectedIndex.value = index;
+                    _mainController.saveDesktopPage(index);
+                  }
                   if (_mainController.pages[index] is MediaPage &&
                       Get.isRegistered<MineController>()) {
                     Get.find<MineController>().queryUserInfo();
