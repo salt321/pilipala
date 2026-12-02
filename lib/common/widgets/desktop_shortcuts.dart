@@ -132,7 +132,7 @@ class DesktopShortcutBindings {
     DesktopCommand.seekBackward: '后退 5 秒',
     DesktopCommand.seekForward: '前进 5 秒',
     DesktopCommand.fullscreen: '切换全屏',
-    DesktopCommand.exitFullscreen: '退出全屏',
+    DesktopCommand.exitFullscreen: '退出全屏 / 返回',
   };
 
   static String describe(SingleActivator key) => [
@@ -173,13 +173,13 @@ class DesktopShortcutBindings {
       }
       result[command] = [binding];
     }
-    // Existing user bindings take priority over newly introduced sidebar defaults.
+    // Explicit user bindings take priority over defaults added by later versions.
     final customKeys = {
       for (final entry in result.entries)
         if (overrides.containsKey(entry.key.name))
           for (final key in entry.value) describe(key),
     };
-    for (final command in desktopSidebarCommands) {
+    for (final command in DesktopCommand.values) {
       if (!overrides.containsKey(command.name)) {
         result[command]!
             .removeWhere((key) => customKeys.contains(describe(key)));
@@ -344,6 +344,32 @@ class DesktopShortcutHost extends StatelessWidget {
         context?.findAncestorStateOfType<EditableTextState>() != null;
   }
 
+  static bool get _controlOwnsKey {
+    final keys = HardwareKeyboard.instance.logicalKeysPressed;
+    if (!keys.any({
+      LogicalKeyboardKey.space,
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.arrowDown,
+      LogicalKeyboardKey.arrowLeft,
+      LogicalKeyboardKey.arrowRight
+    }.contains)) {
+      return false;
+    }
+    final context = FocusManager.instance.primaryFocus?.context;
+    var owns = false;
+    context?.visitAncestorElements((element) {
+      final widget = element.widget;
+      owns = widget is ButtonStyleButton ||
+          widget is InkResponse ||
+          widget is Slider ||
+          widget is Checkbox ||
+          widget is Switch;
+      return !owns;
+    });
+    return owns;
+  }
+
   static _DesktopCommandTargetState? _target(DesktopCommand command) {
     for (final target in _targets.values.toList().reversed) {
       if (target.accepts(command)) return target;
@@ -375,6 +401,12 @@ class _DesktopCommandAction extends Action<DesktopCommandIntent> {
   _DesktopCommandAction({this.sidebarLabels, this.onSidebarSelect});
   final List<String> Function()? sidebarLabels;
   final ValueChanged<int>? onSidebarSelect;
+  bool get _canEscapeBack {
+    final context = FocusManager.instance.primaryFocus?.context;
+    return (context == null || ModalRoute.of(context) is! PopupRoute) &&
+        (Get.key.currentState?.canPop() ?? false);
+  }
+
   bool _canSelectSidebar(DesktopCommand command) {
     final index = desktopSidebarCommands.indexOf(command);
     final context = FocusManager.instance.primaryFocus?.context;
@@ -387,8 +419,10 @@ class _DesktopCommandAction extends Action<DesktopCommandIntent> {
   @override
   bool isEnabled(DesktopCommandIntent intent) =>
       !DesktopShortcutHost._editing &&
+      !DesktopShortcutHost._controlOwnsKey &&
       (_canSelectSidebar(intent.command) ||
           DesktopShortcutHost._target(intent.command) != null ||
+          (intent.command == DesktopCommand.exitFullscreen && _canEscapeBack) ||
           (intent.command == DesktopCommand.back &&
               (Get.key.currentState?.canPop() ?? false)));
   @override
@@ -403,7 +437,8 @@ class _DesktopCommandAction extends Action<DesktopCommandIntent> {
     final target = DesktopShortcutHost._target(intent.command);
     if (target != null) {
       unawaited(target.run(intent.command));
-    } else if (intent.command == DesktopCommand.back) {
+    } else if (intent.command == DesktopCommand.back ||
+        (intent.command == DesktopCommand.exitFullscreen && _canEscapeBack)) {
       Get.key.currentState?.maybePop();
       DesktopShortcutFeedback.show(Icons.arrow_back, '返回上一页');
     }

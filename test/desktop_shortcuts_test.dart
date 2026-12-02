@@ -2,9 +2,95 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 import 'package:pilipala/common/widgets/desktop_shortcuts.dart';
 
 void main() {
+  test('existing custom binding wins over newly added volume default', () {
+    final bindings = DesktopShortcutBindings.resolve({
+      'seekForward': {
+        'key': LogicalKeyboardKey.arrowUp.keyId,
+        'control': false,
+        'meta': false,
+        'alt': false,
+        'shift': false
+      }
+    });
+    expect(bindings[DesktopCommand.volumeUp], isEmpty);
+    expect(bindings[DesktopCommand.seekForward]!.single.trigger,
+        LogicalKeyboardKey.arrowUp);
+  });
+
+  testWidgets('focused slider owns arrows rather than global volume shortcut',
+      (tester) async {
+    var global = 0;
+    var value = .5;
+    await tester.pumpWidget(MaterialApp(
+        builder: (_, child) => DesktopShortcutHost(child: child!),
+        home: Scaffold(
+            body: DesktopCommandTarget(
+                commands: {
+              DesktopCommand.volumeUp: () {
+                global++;
+              }
+            },
+                child: Slider(
+                    autofocus: true,
+                    value: value,
+                    onChanged: (next) => value = next)))));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    expect(global, 0);
+    expect(value, greaterThan(.5));
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets('focused button keeps Space instead of player shortcut',
+      (tester) async {
+    var activated = 0;
+    var played = 0;
+    await tester.pumpWidget(MaterialApp(
+        builder: (_, child) => DesktopShortcutHost(child: child!),
+        home: Scaffold(
+            body: DesktopCommandTarget(
+                commands: {
+              DesktopCommand.playPause: () {
+                played++;
+              }
+            },
+                child: FilledButton(
+                    autofocus: true,
+                    onPressed: () => activated++,
+                    child: const Text('确认'))))));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(played, 0);
+    expect(activated, 1);
+  });
+
+  testWidgets('Escape closes popup before returning from detail route',
+      (tester) async {
+    await tester.pumpWidget(GetMaterialApp(
+        builder: (_, child) => DesktopShortcutHost(child: child!),
+        home: const Scaffold(body: Text('首页'))));
+    Get.key.currentState!.push(MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('详情'))));
+    await tester.pumpAndSettle();
+    showDialog<void>(
+        context: tester.element(find.text('详情')),
+        builder: (_) => const AlertDialog(title: Text('窗口')));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('窗口'), findsNothing);
+    expect(find.text('详情'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('首页'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    Get.reset();
+  });
   testWidgets('volume shortcuts work without click but not while typing',
       (tester) async {
     final calls = <DesktopCommand>[];
