@@ -39,6 +39,11 @@ class PlPlayerController {
 
   // 添加一个私有静态变量来保存实例
   static PlPlayerController? _instance;
+  static final Rxn<PlPlayerController> _activeInstance =
+      Rxn<PlPlayerController>();
+
+  /// Read-only observation without invoking the factory or changing playerCount.
+  static PlPlayerController? get activePlayer => _activeInstance.value;
 
   // 流事件  监听播放状态变化
   StreamSubscription? _playerEventSubs;
@@ -338,6 +343,7 @@ class PlPlayerController {
   }) {
     // 如果实例尚未创建，则创建一个新实例
     _instance ??= PlPlayerController._internal(videoType);
+    _activeInstance.value = _instance;
     if (videoType != 'none') {
       _instance!._playerCount.value += 1;
       _videoType.value = videoType;
@@ -1147,6 +1153,7 @@ class PlPlayerController {
       return;
     }
     _playerCount.value = 0;
+    if (identical(_activeInstance.value, this)) _activeInstance.value = null;
     try {
       _timer?.cancel();
       _timerForVolume?.cancel();

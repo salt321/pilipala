@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'desktop_shortcuts.dart';
 import 'desktop_mascot.dart';
+import 'package:pilipala/plugin/pl_player/controller.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/models/common/dynamic_badge_mode.dart';
 import 'package:pilipala/pages/main/controller.dart';
@@ -52,9 +53,16 @@ class DesktopShell extends StatelessWidget {
                         minWidth: 96,
                         selectedIndex: selectedIndex.value,
                         labelType: NavigationRailLabelType.all,
-                        leading: const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 12),
-                            child: DesktopMascot()),
+                        leading: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Obx(() {
+                              final player = PlPlayerController.activePlayer;
+                              return DesktopMascot(
+                                  playing: player != null &&
+                                    player.playerStatus.playing &&
+                                    player.dataStatus.loaded &&
+                                      !player.isBuffering.value);
+                            })),
                         onDestinationSelected: _selectTab,
                         destinations: Get.find<MainController>()
                             .navigationBars

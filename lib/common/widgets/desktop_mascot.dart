@@ -3,10 +3,10 @@ import 'dart:math' as math;
 import 'dart:ui' show ViewFocusEvent, ViewFocusState;
 import 'package:flutter/material.dart';
 
-/// Sequence 1–2: quiet idle movement and pointer greeting only.
-/// Playback/network/account expressions must use real state in later batches.
+/// Presentation only: the shell supplies the existing player's reactive status.
 class DesktopMascot extends StatefulWidget {
-  const DesktopMascot({super.key});
+  const DesktopMascot({super.key, this.playing = false});
+  final bool playing;
   @override
   State<DesktopMascot> createState() => _DesktopMascotState();
 }
@@ -36,6 +36,19 @@ class _DesktopMascotState extends State<DesktopMascot>
     _syncMotion();
   }
 
+  @override
+  void didUpdateWidget(covariant DesktopMascot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.playing == widget.playing) return;
+    _rest?.cancel();
+    _idle.reset();
+    if (widget.playing && _motion) {
+      _idle.forward();
+    } else {
+      _scheduleIdle();
+    }
+  }
+
   void _syncMotion() {
     final enabled = _active &&
         _focused &&
@@ -54,7 +67,7 @@ class _DesktopMascotState extends State<DesktopMascot>
   void _scheduleIdle() {
     _rest?.cancel();
     if (!_motion) return;
-    _rest = Timer(const Duration(seconds: 4), () {
+    _rest = Timer(Duration(seconds: widget.playing ? 2 : 4), () {
       if (mounted && _motion) _idle.forward(from: 0);
     });
   }
@@ -105,6 +118,7 @@ class _DesktopMascotState extends State<DesktopMascot>
     final colors = Theme.of(context).colorScheme;
     return Semantics(
       label: 'PiliPala 应用图标',
+      value: widget.playing ? '正在播放' : '待机',
       image: true,
       child: MouseRegion(
         onEnter: (event) => _greet(true, event.localPosition),
@@ -131,6 +145,7 @@ class _DesktopMascotState extends State<DesktopMascot>
                           phase: _idle.value,
                           look: _motion ? _look : Offset.zero,
                           greeting: greeting,
+                          playing: widget.playing,
                           screen: colors.surfaceContainerLow,
                           ink: colors.onSurface)),
                 ),
@@ -148,9 +163,11 @@ class _MascotPainter extends CustomPainter {
       {required this.phase,
       required this.look,
       required this.greeting,
+      required this.playing,
       required this.screen,
       required this.ink});
   final double phase, greeting;
+  final bool playing;
   final Offset look;
   final Color screen, ink;
 
@@ -162,8 +179,11 @@ class _MascotPainter extends CustomPainter {
       ..strokeWidth = 3
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
-    canvas.drawLine(const Offset(26, 15), const Offset(21, 8), outline);
-    canvas.drawLine(const Offset(43, 15), const Offset(48, 8), outline);
+    final sway = playing
+        ? math.sin(phase * math.pi * 2) * math.sin(phase * math.pi) * 1.6
+        : 0.0;
+    canvas.drawLine(const Offset(26, 15), Offset(21 + sway, 8), outline);
+    canvas.drawLine(const Offset(43, 15), Offset(48 + sway, 8), outline);
     // The television bowl and its left stem form one continuous P silhouette.
     final body = Path()
       ..moveTo(14, 14)
@@ -196,14 +216,15 @@ class _MascotPainter extends CustomPainter {
     }
     final smile = Path()
       ..moveTo(31, 33)
-      ..quadraticBezierTo(35, 36 + greeting, 39, 33);
+      ..quadraticBezierTo(35, (playing ? 39 : 36) + greeting, 39, 33);
+    if (playing) smile.close();
     canvas.drawPath(
         smile,
         Paint()
           ..color = ink
           ..strokeWidth = 1.8
           ..strokeCap = StrokeCap.round
-          ..style = PaintingStyle.stroke);
+          ..style = playing ? PaintingStyle.fill : PaintingStyle.stroke);
     final blush = Paint()..color = const Color(0x66E78BA7);
     canvas.drawOval(const Rect.fromLTWH(21, 32, 5, 2.5), blush);
     canvas.drawOval(const Rect.fromLTWH(44, 32, 5, 2.5), blush);
@@ -211,6 +232,7 @@ class _MascotPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _MascotPainter oldDelegate) =>
+      playing != oldDelegate.playing ||
       phase != oldDelegate.phase ||
       look != oldDelegate.look ||
       greeting != oldDelegate.greeting ||
