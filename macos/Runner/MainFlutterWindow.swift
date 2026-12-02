@@ -8,6 +8,98 @@ class MainFlutterWindow: NSWindow {
   private var playerWindowChannel: FlutterMethodChannel?
   private var playerWindowFrame: NSRect?
   private var playerWindowStyle: NSWindow.StyleMask?
+  private var geometryObservers: [NSObjectProtocol] = []
+  private var geometrySave: DispatchWorkItem?
+  private var nativeFullscreenTransition = false
+  private let geometryKey = "desktopNormalWindowFrameV1"
+
+  // Keep the title bar and entire normal window on an attached display.
+  private func visibleFrame(_ proposed: NSRect) -> NSRect {
+    let screens = NSScreen.screens
+    guard let target = screens.max(by: {
+      let a = $0.visibleFrame.intersection(proposed)
+      let b = $1.visibleFrame.intersection(proposed)
+      return (a.isNull ? 0 : a.width * a.height) < (b.isNull ? 0 : b.width * b.height)
+    }) else { return proposed }
+    let overlap = target.visibleFrame.intersection(proposed)
+    let available = (overlap.isNull ? (NSScreen.main ?? target) : target).visibleFrame
+    let width = min(max(proposed.width, 800), available.width)
+    let height = min(max(proposed.height, 600), available.height)
+    return NSRect(x: min(max(proposed.minX, available.minX), available.maxX - width),
+                  y: min(max(proposed.minY, available.minY), available.maxY - height),
+                  width: width, height: height)
+  }
+
+  private func saveNormalFrame() {
+    guard playerWindowFrame == nil, !nativeFullscreenTransition,
+          !styleMask.contains(.fullScreen), !isMiniaturized else { return }
+    let normal = frame
+    UserDefaults.standard.set([normal.minX, normal.minY, normal.width, normal.height],
+                              forKey: geometryKey)
+  }
+
+  private func scheduleGeometrySave() {
+    geometrySave?.cancel()
+    let task = DispatchWorkItem { [weak self] in self?.saveNormalFrame() }
+    geometrySave = task
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: task)
+  }
+
+  private func constrainNormalFrame() {
+    if let saved = playerWindowFrame {
+      playerWindowFrame = visibleFrame(saved)
+      return
+    }
+    guard !nativeFullscreenTransition, !styleMask.contains(.fullScreen) else { return }
+    let safe = visibleFrame(frame)
+    minSize = NSSize(width: min(800, safe.width), height: min(600, safe.height))
+    if safe != frame { setFrame(safe, display: true) }
+  }
+
+  private func restoreWindowGeometry() {
+    if let values = UserDefaults.standard.array(forKey: geometryKey) as? [Double] {
+      if values.count == 4 && values.allSatisfy({ $0.isFinite }) && values[2] > 0 && values[3] > 0 {
+        let safe = visibleFrame(NSRect(x: values[0], y: values[1], width: values[2], height: values[3]))
+        minSize = NSSize(width: min(800, safe.width), height: min(600, safe.height))
+        setFrame(safe, display: true)
+      } else {
+        NSLog("Invalid saved window geometry; using default window placement")
+      }
+    }
+    constrainNormalFrame()
+    let center = NotificationCenter.default
+    for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
+      geometryObservers.append(center.addObserver(forName: name, object: self, queue: .main) {
+        [weak self] _ in self?.scheduleGeometrySave()
+      })
+    }
+    for name in [NSWindow.willCloseNotification, NSApplication.willTerminateNotification] {
+      geometryObservers.append(center.addObserver(forName: name, object: nil, queue: .main) {
+        [weak self] _ in self?.saveNormalFrame()
+      })
+    }
+    geometryObservers.append(center.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+        object: nil, queue: .main) { [weak self] _ in
+      self?.constrainNormalFrame()
+      self?.scheduleGeometrySave()
+    })
+    geometryObservers.append(center.addObserver(forName: NSWindow.willEnterFullScreenNotification,
+        object: self, queue: .main) { [weak self] _ in
+      self?.saveNormalFrame()
+      self?.nativeFullscreenTransition = true
+    })
+    geometryObservers.append(center.addObserver(forName: NSWindow.didExitFullScreenNotification,
+        object: self, queue: .main) { [weak self] _ in
+      self?.nativeFullscreenTransition = false
+      self?.constrainNormalFrame()
+      self?.scheduleGeometrySave()
+    })
+  }
+
+  deinit {
+    geometrySave?.cancel()
+    geometryObservers.forEach { NotificationCenter.default.removeObserver($0) }
+  }
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController.init()
     self.contentViewController = flutterViewController
@@ -33,6 +125,9 @@ class MainFlutterWindow: NSWindow {
             return
           }
           self.playerWindowFrame = self.frame
+          self.geometrySave?.cancel()
+          UserDefaults.standard.set([self.frame.minX, self.frame.minY, self.frame.width, self.frame.height],
+                                    forKey: self.geometryKey)
           self.playerWindowStyle = self.styleMask
           self.styleMask = [.borderless, .resizable]
           self.setFrame(screen.frame, display: true)
@@ -41,9 +136,10 @@ class MainFlutterWindow: NSWindow {
       case "exitPlayerFullscreen":
         if let frame = self.playerWindowFrame, let style = self.playerWindowStyle {
           self.styleMask = style
-          self.setFrame(frame, display: true)
+          self.setFrame(self.visibleFrame(frame), display: true)
           self.playerWindowFrame = nil
           self.playerWindowStyle = nil
+          self.scheduleGeometrySave()
         }
         result(nil)
       default:
@@ -82,6 +178,7 @@ class MainFlutterWindow: NSWindow {
     }
 
     super.awakeFromNib()
+    restoreWindowGeometry()
   }
 }
 
