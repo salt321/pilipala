@@ -730,6 +730,9 @@ class _VideoDetailPageState extends State<VideoDetailPage>
                         onPlay: vdCtr.playQueueItem,
                         onNext: vdCtr.queuePlayNext,
                         onEdit: vdCtr.editQueue,
+                        onLoadMore: vdCtr.hasMoreQueueItems
+                            ? vdCtr.loadMoreQueue
+                            : null,
                         itemAt: (index) {
                           if (vdCtr.isOffline) {
                             final item = vdCtr.offlineItems[index];

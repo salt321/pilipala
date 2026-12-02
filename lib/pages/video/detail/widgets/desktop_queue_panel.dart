@@ -16,7 +16,8 @@ class DesktopQueuePanel extends StatefulWidget {
       required this.resumeProgress,
       required this.onResume,
       this.locked = true,
-      this.onLock});
+      this.onLock,
+      this.onLoadMore});
   final int count, current, revision;
   final bool busy, resumeProgress, locked;
   final String title;
@@ -25,6 +26,7 @@ class DesktopQueuePanel extends StatefulWidget {
   final ValueChanged<List<int>> onEdit;
   final VoidCallback onResume;
   final VoidCallback? onLock;
+  final VoidCallback? onLoadMore;
   @override
   State<DesktopQueuePanel> createState() => _DesktopQueuePanelState();
 }
@@ -125,6 +127,10 @@ class _DesktopQueuePanelState extends State<DesktopQueuePanel> {
                       _selected.length == widget.count - 1 ? '取消全选' : '全选')),
               Text('已选 ${_selected.length}'),
               const Spacer(),
+              if (widget.onLoadMore != null)
+                TextButton(
+                    onPressed: widget.busy ? null : widget.onLoadMore,
+                    child: const Text('加载更多')),
               TextButton.icon(
                   onPressed:
                       widget.busy || _selected.isEmpty ? null : _removeSelected,

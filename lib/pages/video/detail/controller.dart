@@ -57,6 +57,53 @@ class VideoDetailController extends GetxController
   bool _offlineSwitching = false;
   final RxInt queueRevision = 0.obs;
   final RxBool queueBusy = false.obs;
+  int? _queuePageCursor;
+  int? _queueLoadedCount;
+  bool _queueExhausted = false;
+
+  bool get hasMoreQueueItems {
+    final count = Get.arguments['count'];
+    return sourceType.value == 'fav' &&
+        !_queueExhausted &&
+        count is int &&
+        (_queueLoadedCount ?? mediaList.length) < count;
+  }
+
+  void _rememberQueuePage() {
+    if (_queueLoadedCount == null && mediaList.isNotEmpty) {
+      _queueLoadedCount = mediaList.length;
+      _queuePageCursor = mediaList.last.id;
+    }
+  }
+
+  Future<void> loadMoreQueue() async {
+    if (queueBusy.value || !hasMoreQueueItems) return;
+    _rememberQueuePage();
+    queueBusy.value = true;
+    try {
+      final result = await UserHttp.getMediaList(
+          type: 3,
+          bizId: Get.arguments['mediaId'],
+          ps: 20,
+          oid: _queuePageCursor);
+      if (isClosed) return;
+      if (result['status'] != true) throw StateError('Queue page unavailable');
+      final page = (result['data'] as List).cast<MediaVideoItemModel>();
+      if (page.isEmpty) {
+        _queueExhausted = true;
+      } else {
+        _queuePageCursor = page.last.id;
+        _queueLoadedCount = (_queueLoadedCount ?? 0) + page.length;
+        final known = mediaList.map((item) => item.bvid).toSet();
+        mediaList.addAll(page.where((item) => known.add(item.bvid)));
+      }
+      queueRevision.value++;
+    } catch (_) {
+      SmartDialog.showToast('队列加载失败，已保留现有内容，请重试');
+    } finally {
+      queueBusy.value = false;
+    }
+  }
 
   int get queueLength => isOffline ? offlineItems.length : mediaList.length;
   int get queueCurrentIndex =>
@@ -64,6 +111,7 @@ class VideoDetailController extends GetxController
 
   void editQueue(List<int> oldIndexes) {
     if (_offlineSwitching || queueBusy.value) return;
+    if (!isOffline) _rememberQueuePage();
     final current = queueCurrentIndex;
     if (!oldIndexes.contains(current) ||
         oldIndexes.toSet().length != oldIndexes.length ||
