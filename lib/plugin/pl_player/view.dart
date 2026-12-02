@@ -398,28 +398,13 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     return list;
   }
 
-  Widget _buildDesktopVolumeButton(Player player) => StreamBuilder<double>(
-      stream: player.stream.volume,
-      initialData: player.state.volume,
-      builder: (context, snapshot) {
-        final volume = snapshot.data ?? player.state.volume;
-        return IconButton(
-          tooltip: snapshot.hasError ? '音量状态不可用，点击重试' : '音量 ${volume.round()}%',
-          iconSize: 21,
-          color: Colors.white,
-          icon: Icon(volume == 0
-              ? Icons.volume_off
-              : volume < 50
-                  ? Icons.volume_down
-                  : Icons.volume_up),
-          onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) => DesktopVolumeControl(
-                  initialVolume: player.state.volume,
-                  volumeChanges: player.stream.volume,
-                  setVolume: player.setVolume)),
-        );
-      });
+  Widget _buildDesktopVolumeButton(Player player) => DesktopVolumeControl(
+      key: ObjectKey(player),
+      initialVolume: player.state.volume,
+      volumeChanges: player.stream.volume,
+      restoreVolume: () => widget.controller.desktopVolume.audible,
+      setVolume: (value) =>
+          widget.controller.changeDesktopVolume(value: value));
 
   @override
   Widget build(BuildContext context) {
@@ -1016,6 +1001,19 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     if (!desktop) return player;
     return DesktopCommandTarget(
       feedback: {
+        for (final command in [
+          DesktopCommand.volumeUp,
+          DesktopCommand.volumeDown,
+          DesktopCommand.mute
+        ])
+          command: () => (
+                _.desktopVolume.volume == 0
+                    ? Icons.volume_off
+                    : Icons.volume_up,
+                _.desktopVolume.volume == 0
+                    ? '已静音'
+                    : '音量 ${_.desktopVolume.volume.round()}%'
+              ),
         DesktopCommand.playPause: () => _.playerStatus.playing
             ? (Icons.play_arrow, '正在播放')
             : (Icons.pause, '已暂停'),
@@ -1024,6 +1022,9 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             : (Icons.fullscreen_exit, '已退出全屏'),
       },
       commands: {
+        DesktopCommand.volumeUp: () => _.changeDesktopVolume(delta: 5),
+        DesktopCommand.volumeDown: () => _.changeDesktopVolume(delta: -5),
+        DesktopCommand.mute: () => _.changeDesktopVolume(toggle: true),
         DesktopCommand.playPause: () async {
           if (_.playerStatus.playing) {
             await _.pause();

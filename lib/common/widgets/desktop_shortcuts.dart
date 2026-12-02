@@ -17,7 +17,10 @@ enum DesktopCommand {
   sidebar1,
   sidebar2,
   sidebar3,
-  sidebar4
+  sidebar4,
+  volumeUp,
+  volumeDown,
+  mute
 }
 
 // Extend this list and the digit bindings when adding sidebar destinations.
@@ -116,6 +119,9 @@ class DesktopShortcutBindings {
   static bool _saving = false;
   static String? loadError;
   static const labels = {
+    DesktopCommand.volumeUp: '增大音量 5%',
+    DesktopCommand.volumeDown: '减小音量 5%',
+    DesktopCommand.mute: '静音 / 恢复音量',
     DesktopCommand.sidebar1: '侧栏第 1 页',
     DesktopCommand.sidebar2: '侧栏第 2 页',
     DesktopCommand.sidebar3: '侧栏第 3 页',
@@ -295,6 +301,12 @@ class DesktopShortcutHost extends StatelessWidget {
   final ValueChanged<int>? onSidebarSelect;
   static final Map<Object, _DesktopCommandTargetState> _targets = {};
   static Map<ShortcutActivator, Intent> get defaults => {
+        const SingleActivator(LogicalKeyboardKey.arrowUp):
+            const DesktopCommandIntent(DesktopCommand.volumeUp),
+        const SingleActivator(LogicalKeyboardKey.arrowDown):
+            const DesktopCommandIntent(DesktopCommand.volumeDown),
+        const SingleActivator(LogicalKeyboardKey.keyM):
+            const DesktopCommandIntent(DesktopCommand.mute),
         for (final (index, key) in [
           LogicalKeyboardKey.digit1,
           LogicalKeyboardKey.digit2,
@@ -452,6 +464,9 @@ class _DesktopCommandTargetState extends State<DesktopCommandTarget> {
       if (!mounted && command != DesktopCommand.back) return;
       final feedback = widget.feedback[command]?.call();
       final icon = switch (command) {
+        DesktopCommand.volumeUp => Icons.volume_up,
+        DesktopCommand.volumeDown => Icons.volume_down,
+        DesktopCommand.mute => Icons.volume_off,
         DesktopCommand.refresh => Icons.refresh,
         DesktopCommand.back => Icons.arrow_back,
         DesktopCommand.playPause => Icons.play_arrow,

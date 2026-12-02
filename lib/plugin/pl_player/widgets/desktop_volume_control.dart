@@ -7,10 +7,12 @@ class DesktopVolumeControl extends StatefulWidget {
       {super.key,
       required this.initialVolume,
       required this.volumeChanges,
-      required this.setVolume});
+      required this.setVolume,
+      this.restoreVolume});
   final double initialVolume;
   final Stream<double> volumeChanges;
   final Future<void> Function(double) setVolume;
+  final double Function()? restoreVolume;
   @override
   State<DesktopVolumeControl> createState() => _DesktopVolumeControlState();
 }
@@ -23,6 +25,16 @@ class _DesktopVolumeControlState extends State<DesktopVolumeControl> {
   bool _writing = false;
   String? _error;
   late final StreamSubscription<double> _subscription;
+  final MenuController _menu = MenuController();
+  Timer? _closeTimer;
+  bool _dragging = false;
+
+  void _closeLater() {
+    _closeTimer?.cancel();
+    _closeTimer = Timer(const Duration(milliseconds: 220), () {
+      if (mounted && !_dragging) _menu.close();
+    });
+  }
 
   @override
   void initState() {
@@ -78,40 +90,67 @@ class _DesktopVolumeControlState extends State<DesktopVolumeControl> {
 
   @override
   void dispose() {
+    _closeTimer?.cancel();
     _pending = null;
     _subscription.cancel();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('音量'),
-        content: SizedBox(
-            width: 280,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Row(children: [
-                IconButton(
-                    tooltip: _volume == 0 ? '恢复音量' : '静音',
-                    onPressed: () => _changeVolume(_volume == 0 ? _restore : 0),
-                    icon: Icon(
-                        _volume == 0 ? Icons.volume_off : Icons.volume_up)),
-                Expanded(
-                    child: Slider(
-                        value: _volume,
-                        max: 100,
-                        label: '${_volume.round()}%',
-                        onChanged: _changeVolume)),
-                SizedBox(width: 44, child: Text('${_volume.round()}%')),
-              ]),
-              if (_error != null)
-                Text(_error!,
-                    style:
-                        TextStyle(color: Theme.of(context).colorScheme.error)),
-            ])),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('完成'))
-        ],
-      );
+  Widget build(BuildContext context) => MenuAnchor(
+      controller: _menu,
+      menuChildren: [
+        MouseRegion(
+            onEnter: (_) => _closeTimer?.cancel(),
+            onExit: (_) => _closeLater(),
+            child: SizedBox(
+                width: 240,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Row(children: [
+                    const SizedBox(width: 8),
+                    Expanded(
+                        child: Slider(
+                            value: _volume,
+                            max: 100,
+                            label: '${_volume.round()}%',
+                            onChangeStart: (_) {
+                              _dragging = true;
+                              _closeTimer?.cancel();
+                            },
+                            onChangeEnd: (_) {
+                              _dragging = false;
+                              _closeLater();
+                            },
+                            onChanged: _changeVolume)),
+                    SizedBox(width: 44, child: Text('${_volume.round()}%')),
+                  ]),
+                  if (_error != null)
+                    Text(_error!,
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error)),
+                ])))
+      ],
+      builder: (context, controller, child) => MouseRegion(
+            onEnter: (_) {
+              _closeTimer?.cancel();
+              controller.open();
+            },
+            onExit: (_) => _closeLater(),
+            child: IconButton(
+              tooltip: _volume == 0 ? '恢复音量' : '静音',
+              color: Colors.white,
+              iconSize: 21,
+              onPressed: () {
+                controller.open();
+                _changeVolume(_volume == 0
+                    ? (widget.restoreVolume?.call() ?? _restore)
+                    : 0);
+              },
+              icon: Icon(_volume == 0
+                  ? Icons.volume_off
+                  : _volume < 50
+                      ? Icons.volume_down
+                      : Icons.volume_up),
+            ),
+          ));
 }
