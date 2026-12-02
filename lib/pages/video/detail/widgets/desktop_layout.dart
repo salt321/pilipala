@@ -11,10 +11,12 @@ class DesktopVideoLayout extends StatefulWidget {
       required this.fullScreen,
       required this.onBack,
       required this.onExitFullScreen,
+      this.queue,
       this.onPlaylist});
 
   final Widget player;
   final Widget details;
+  final Widget? queue;
   final bool fullScreen;
   final VoidCallback onBack;
   final VoidCallback onExitFullScreen;
@@ -26,6 +28,7 @@ class DesktopVideoLayout extends StatefulWidget {
 
 class _DesktopVideoLayoutState extends State<DesktopVideoLayout> {
   bool _expanded = false;
+  bool _queueOpen = false;
   bool _edgeHovered = false;
   Widget get player => widget.player;
   Widget get details => widget.details;
@@ -105,11 +108,16 @@ class _DesktopVideoLayoutState extends State<DesktopVideoLayout> {
                           Text('视频详情',
                               style: Theme.of(context).textTheme.titleMedium),
                           const Spacer(),
-                          if (onPlaylist != null)
+                          if (onPlaylist != null || widget.queue != null)
                             OutlinedButton.icon(
-                                onPressed: onPlaylist,
+                                onPressed: widget.queue == null
+                                    ? onPlaylist
+                                    : () => setState(() {
+                                          _queueOpen = !_queueOpen;
+                                          _expanded = false;
+                                        }),
                                 icon: const Icon(Icons.queue_music),
-                                label: const Text('播放队列')),
+                                label: Text(_queueOpen ? '简介 / 评论' : '播放队列')),
                         ]))),
                 Expanded(child: LayoutBuilder(builder: (context, constraints) {
                   final wide = constraints.maxWidth >= 1000;
@@ -157,7 +165,17 @@ class _DesktopVideoLayoutState extends State<DesktopVideoLayout> {
                                             constraints.maxHeight)),
                                     child: Material(
                                         color: colors.surface,
-                                        child: details)))),
+                                        child: IndexedStack(
+                                          index:
+                                              _queueOpen && widget.queue != null
+                                                  ? 1
+                                                  : 0,
+                                          children: [
+                                            details,
+                                            if (widget.queue != null)
+                                              widget.queue!
+                                          ],
+                                        ))))),
                         if (!fullScreen)
                           Positioned(
                               left: playerLeft + actualWidth - 28,

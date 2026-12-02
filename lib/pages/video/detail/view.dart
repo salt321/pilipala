@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'widgets/desktop_queue_panel.dart';
 import 'dart:io';
 
 import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart';
@@ -706,6 +707,47 @@ class _VideoDetailPageState extends State<VideoDetailPage>
               onPlaylist: vdCtr.sourceType.value == 'watchLater' ||
                       vdCtr.sourceType.value == 'fav'
                   ? () => vdCtr.showMediaListPanel()
+                  : null,
+              queue: vdCtr.isOffline ||
+                      vdCtr.sourceType.value == 'watchLater' ||
+                      vdCtr.sourceType.value == 'fav'
+                  ? Obx(() {
+                      final active = vdCtr.activePlaylistIndex.value;
+                      return DesktopQueuePanel(
+                        count: vdCtr.queueLength,
+                        current: vdCtr.isOffline
+                            ? vdCtr.offlineCurrentIndex
+                            : active,
+                        revision: vdCtr.queueRevision.value,
+                        busy: vdCtr.queueBusy.value,
+                        title: vdCtr.watchLaterTitle.value,
+                        resumeProgress: vdCtr.resumePlaylistProgress.value,
+                        onResume: vdCtr.togglePlaylistProgressResume,
+                        locked: vdCtr.lockMediaPlaylist.value,
+                        onLock: vdCtr.isOffline
+                            ? null
+                            : vdCtr.toggleMediaPlaylistLock,
+                        onPlay: vdCtr.playQueueItem,
+                        onNext: vdCtr.queuePlayNext,
+                        onEdit: vdCtr.editQueue,
+                        itemAt: (index) {
+                          if (vdCtr.isOffline) {
+                            final item = vdCtr.offlineItems[index];
+                            return (
+                              item.cacheKey,
+                              item.title,
+                              '${item.ownerName} · ${item.videoPath.isEmpty ? '在线' : '缓存'}'
+                            );
+                          }
+                          final item = vdCtr.mediaList[index];
+                          return (
+                            item.bvid ?? '$index',
+                            item.title ?? '',
+                            '${item.upper?.name ?? ''} · 在线'
+                          );
+                        },
+                      );
+                    })
                   : null,
               player: Stack(fit: StackFit.expand, children: [
                 Obx(() => isShowing.value
