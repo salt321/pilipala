@@ -93,7 +93,8 @@ class _DesktopQueuePanelState extends State<DesktopQueuePanel> {
             dense: true,
             title: Text(widget.title.isEmpty ? '播放队列' : widget.title,
                 maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: Text('${widget.count} 项 · 当前会话队列'),
+            subtitle: Text('${widget.count} 项 · 当前会话队列',
+                maxLines: 1, overflow: TextOverflow.ellipsis),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               IconButton(
                   tooltip: widget.resumeProgress ? '继承历史进度' : '从头播放',
@@ -109,34 +110,39 @@ class _DesktopQueuePanelState extends State<DesktopQueuePanel> {
             ])),
         Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(children: [
-              TextButton(
-                  onPressed: widget.busy
-                      ? null
-                      : () => setState(() {
-                            if (_selected.length == widget.count - 1) {
-                              _selected.clear();
-                            } else {
-                              _selected.addAll([
-                                for (var i = 0; i < widget.count; i++)
-                                  if (i != widget.current) i
-                              ]);
-                            }
-                          }),
-                  child: Text(
-                      _selected.length == widget.count - 1 ? '取消全选' : '全选')),
-              Text('已选 ${_selected.length}'),
-              const Spacer(),
-              if (widget.onLoadMore != null)
-                TextButton(
-                    onPressed: widget.busy ? null : widget.onLoadMore,
-                    child: const Text('加载更多')),
-              TextButton.icon(
-                  onPressed:
-                      widget.busy || _selected.isEmpty ? null : _removeSelected,
-                  icon: const Icon(Icons.playlist_remove),
-                  label: const Text('移除')),
-            ])),
+            child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  TextButton(
+                      onPressed: widget.busy
+                          ? null
+                          : () => setState(() {
+                                if (_selected.length == widget.count - 1) {
+                                  _selected.clear();
+                                } else {
+                                  _selected.addAll([
+                                    for (var i = 0; i < widget.count; i++)
+                                      if (i != widget.current) i
+                                  ]);
+                                }
+                              }),
+                      child: Text(_selected.length == widget.count - 1
+                          ? '取消全选'
+                          : '全选')),
+                  Text('已选 ${_selected.length}'),
+                  if (widget.onLoadMore != null)
+                    TextButton(
+                        onPressed: widget.busy ? null : widget.onLoadMore,
+                        child: const Text('加载更多')),
+                  TextButton.icon(
+                      onPressed: widget.busy || _selected.isEmpty
+                          ? null
+                          : _removeSelected,
+                      icon: const Icon(Icons.playlist_remove),
+                      label: const Text('移除')),
+                ])),
         if (widget.busy) const LinearProgressIndicator(minHeight: 2),
         const Divider(height: 1),
         Expanded(
@@ -144,7 +150,10 @@ class _DesktopQueuePanelState extends State<DesktopQueuePanel> {
                 ? const Center(child: Text('当前队列为空'))
                 : ReorderableListView.builder(
                     scrollController: _scroll,
-                    itemExtent: 84,
+                    // Uniform scaled row height preserves lazy layout at large text sizes.
+                    itemExtent: 84 *
+                        (MediaQuery.textScalerOf(context).scale(14) / 14)
+                            .clamp(1.0, double.infinity),
                     buildDefaultDragHandles: false,
                     itemCount: widget.count,
                     onReorder: _reorder,

@@ -3,6 +3,33 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pilipala/pages/video/detail/widgets/desktop_queue_panel.dart';
 
 void main() {
+  testWidgets('narrow queue supports large text with pagination actions',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+            child: Scaffold(
+                body: SizedBox(
+                    width: 360,
+                    height: 540,
+                    child: DesktopQueuePanel(
+                        count: 1000,
+                        current: 0,
+                        revision: 0,
+                        busy: false,
+                        title: '很长的播放列表名称用于检查窄侧栏显示',
+                        resumeProgress: true,
+                        onResume: () {},
+                        onLock: () {},
+                        onLoadMore: () {},
+                        itemAt: (i) =>
+                            ('$i', '这是一个有很长标题的测试视频 $i', '作者名称 · 缓存视频'),
+                        onPlay: (_) {},
+                        onNext: (_) {},
+                        onEdit: (_) {}))))));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets(
       'queue is virtualized and exposes reorder and play-next callbacks',
       (tester) async {
