@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'desktop_video_actions.dart';
 import 'package:pilipala/common/widgets/blacklist_dialog.dart';
 import 'package:pilipala/http/black.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -116,59 +117,62 @@ class VideoCardV extends StatelessWidget {
 
   Widget _buildVisible(BuildContext context) {
     String heroTag = Utils.makeHeroTag(videoItem.id);
-    return InkWell(
-      onTap: () async => onPushDetail(heroTag),
-      onLongPress: () => imageSaveDialog(
-        context,
-        videoItem,
-        SmartDialog.dismiss,
-      ),
-      borderRadius: BorderRadius.circular(16),
-      child: Column(
-        children: [
-          AspectRatio(
-            aspectRatio: StyleString.aspectRatio,
-            child: LayoutBuilder(builder: (context, boxConstraints) {
-              double maxWidth = boxConstraints.maxWidth;
-              double maxHeight = boxConstraints.maxHeight;
-              return Stack(
-                children: [
-                  Hero(
-                    tag: heroTag,
-                    child: NetworkImgLayer(
-                      src: videoItem.pic,
-                      width: maxWidth,
-                      height: maxHeight,
-                    ),
-                  ),
-                  if (videoItem.duration > 0)
-                    if (crossAxisCount == 1) ...[
-                      PBadge(
-                        bottom: 10,
-                        right: 10,
-                        text: Utils.timeFormat(videoItem.duration),
-                      )
-                    ] else ...[
-                      PBadge(
-                        bottom: 6,
-                        right: 7,
-                        size: 'small',
-                        type: 'gray',
-                        text: Utils.timeFormat(videoItem.duration),
-                      )
-                    ],
-                ],
-              );
-            }),
+    return DesktopVideoActions(
+        bvid: videoItem.goto == 'av' ? (videoItem.bvid ?? '') : '',
+        cid: videoItem.goto == 'av' ? videoItem.cid : null,
+        child: InkWell(
+          onTap: () async => onPushDetail(heroTag),
+          onLongPress: () => imageSaveDialog(
+            context,
+            videoItem,
+            SmartDialog.dismiss,
           ),
-          VideoContent(
-            videoItem: videoItem,
-            crossAxisCount: crossAxisCount,
-            blockUserCb: blockUserCb,
-          )
-        ],
-      ),
-    );
+          borderRadius: BorderRadius.circular(16),
+          child: Column(
+            children: [
+              AspectRatio(
+                aspectRatio: StyleString.aspectRatio,
+                child: LayoutBuilder(builder: (context, boxConstraints) {
+                  double maxWidth = boxConstraints.maxWidth;
+                  double maxHeight = boxConstraints.maxHeight;
+                  return Stack(
+                    children: [
+                      Hero(
+                        tag: heroTag,
+                        child: NetworkImgLayer(
+                          src: videoItem.pic,
+                          width: maxWidth,
+                          height: maxHeight,
+                        ),
+                      ),
+                      if (videoItem.duration > 0)
+                        if (crossAxisCount == 1) ...[
+                          PBadge(
+                            bottom: 10,
+                            right: 10,
+                            text: Utils.timeFormat(videoItem.duration),
+                          )
+                        ] else ...[
+                          PBadge(
+                            bottom: 6,
+                            right: 7,
+                            size: 'small',
+                            type: 'gray',
+                            text: Utils.timeFormat(videoItem.duration),
+                          )
+                        ],
+                    ],
+                  );
+                }),
+              ),
+              VideoContent(
+                videoItem: videoItem,
+                crossAxisCount: crossAxisCount,
+                blockUserCb: blockUserCb,
+              )
+            ],
+          ),
+        ));
   }
 }
 
@@ -335,7 +339,8 @@ class MorePanel extends StatelessWidget {
   }
 
   void blockUser() async {
-    await BlacklistDialog.open(mid: videoItem.owner.mid,
+    await BlacklistDialog.open(
+        mid: videoItem.owner.mid,
         name: videoItem.owner.name ?? videoItem.owner.mid.toString());
     if (BlackHttp.isBlocked(videoItem.owner.mid)) {
       blockUserCb?.call(videoItem.owner.mid);
