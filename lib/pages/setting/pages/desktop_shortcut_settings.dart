@@ -71,9 +71,11 @@ class DesktopShortcutSettingsPage extends StatelessWidget {
                   title: Text(DesktopShortcutBindings.labels[command]!,
                       style: titleStyle),
                   subtitle: Text(
-                      bindings[command]!
-                          .map(DesktopShortcutBindings.describe)
-                          .join(' / '),
+                      bindings[command]!.isEmpty
+                          ? '未绑定（默认键已被自定义操作占用）'
+                          : bindings[command]!
+                              .map(DesktopShortcutBindings.describe)
+                              .join(' / '),
                       style: subtitleStyle),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _editBinding(context, command),

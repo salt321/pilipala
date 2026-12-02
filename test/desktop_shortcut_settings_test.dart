@@ -45,6 +45,23 @@ void main() {
             const SingleActivator(LogicalKeyboardKey.tab)),
         isNotNull);
   });
+
+  test('existing custom number keys take priority over new sidebar defaults',
+      () {
+    final bindings = DesktopShortcutBindings.resolve({
+      'playPause': {
+        'key': LogicalKeyboardKey.digit1.keyId,
+        'control': !Platform.isMacOS,
+        'meta': Platform.isMacOS,
+        'alt': false,
+        'shift': false
+      },
+    });
+    expect(bindings[DesktopCommand.playPause]!.single.trigger,
+        LogicalKeyboardKey.digit1);
+    expect(bindings[DesktopCommand.sidebar1], isEmpty);
+    expect(bindings[DesktopCommand.sidebar2], hasLength(1));
+  });
   test('malformed settings fall back visibly and reset repairs them', () async {
     await Hive.box('setting')
         .put(DesktopShortcutBindings.storageKey, 'invalid');
