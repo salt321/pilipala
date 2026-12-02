@@ -1,9 +1,102 @@
+import 'dart:ui' show ViewFocusEvent, ViewFocusState, ViewFocusDirection;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pilipala/common/widgets/desktop_mascot.dart';
 
 void main() {
+  testWidgets('loading takes priority and moves a dot without moving the body',
+      (tester) async {
+    Widget page(bool loading) => MaterialApp(
+        home: Scaffold(
+            body: DesktopMascot(
+                loading: loading,
+                playing: loading,
+                paused: true,
+                playbackIdentity: 'video')));
+    await tester.pumpWidget(page(true));
+    await tester.pump();
+    final paint = find.descendant(
+        of: find.byType(DesktopMascot), matching: find.byType(CustomPaint));
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is Semantics && widget.properties.value == '正在加载'),
+        findsOneWidget);
+    expect(
+        paint,
+        paints
+          ..something((method, args) =>
+              method == #drawCircle &&
+              args[1] == 1.8 &&
+              (args[0] as Offset).dx > 42));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+        paint,
+        paints
+          ..something((method, args) =>
+              method == #drawCircle &&
+              args[1] == 1.8 &&
+              (args[0] as Offset).dy > 55));
+    expect(
+        tester
+            .widget<Transform>(find.byKey(const ValueKey('mascot-settle')))
+            .transform
+            .getTranslation()
+            .y,
+        0);
+    await tester.pumpWidget(page(false));
+    await tester.pump(const Duration(milliseconds: 448));
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is Semantics && widget.properties.value == '已暂停'),
+        findsOneWidget);
+    expect(
+        paint,
+        isNot(paints
+          ..something(
+              (method, args) => method == #drawCircle && args[1] == 1.8)));
+    expect(
+        paint,
+        isNot(paints
+          ..something((method, args) =>
+              method == #drawOval &&
+              (args.first as Rect).width == 4 &&
+              (args.first as Rect).height < 1)));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('loading respects reduced motion and window focus',
+      (tester) async {
+    Widget page(bool reduced) => MaterialApp(
+        home: MediaQuery(
+            data: MediaQueryData(disableAnimations: reduced),
+            child: const Scaffold(body: DesktopMascot(loading: true))));
+    await tester.pumpWidget(page(true));
+    await tester.pump(const Duration(seconds: 10));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(page(false));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    tester.binding.handleViewFocusChanged(ViewFocusEvent(
+        viewId: tester.view.viewId,
+        state: ViewFocusState.unfocused,
+        direction: ViewFocusDirection.undefined));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 10));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    tester.binding.handleViewFocusChanged(ViewFocusEvent(
+        viewId: tester.view.viewId,
+        state: ViewFocusState.focused,
+        direction: ViewFocusDirection.undefined));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('pause settles and blinks exactly once, then remains quiet',
       (tester) async {
     Widget page(bool playing, bool paused) => MaterialApp(

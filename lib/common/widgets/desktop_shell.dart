@@ -58,6 +58,11 @@ class DesktopShell extends StatelessWidget {
                             child: Obx(() {
                               final player = PlPlayerController.activePlayer;
                               return DesktopMascot(
+                                  loading: player != null &&
+                                      (player.dataStatus.loading ||
+                                          (player.dataStatus.loaded &&
+                                              player.isBuffering.value &&
+                                              !player.playerStatus.completed)),
                                   playbackIdentity: player == null
                                       ? null
                                       : (
