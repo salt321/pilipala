@@ -59,13 +59,6 @@ class DesktopShortcutSettingsPage extends StatelessWidget {
                 .labelMedium!
                 .copyWith(color: Theme.of(context).colorScheme.outline);
             return ListView(children: [
-              ListTile(
-                  dense: false,
-                  title: Text('使用说明', style: titleStyle),
-                  subtitle: Text(
-                      '点击操作录入按键，保存后立即生效并保存在本机。'
-                      '当前视频页无需先点击播放器；输入框编辑时不触发。部分系统按键无法被应用捕获。',
-                      style: subtitleStyle)),
               if (DesktopShortcutBindings.loadError != null)
                 Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),

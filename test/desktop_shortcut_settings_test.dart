@@ -82,7 +82,8 @@ void main() {
         builder: (_, child) => DesktopShortcutHost(child: child!),
         home: const DesktopShortcutSettingsPage()));
     expect(find.byType(Card), findsNothing);
-    expect(find.text('使用说明'), findsOneWidget);
+    expect(find.text('使用说明'), findsNothing);
+    expect(find.textContaining('点击操作录入按键'), findsNothing);
     await tester.tap(find.text('刷新当前页面'));
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
