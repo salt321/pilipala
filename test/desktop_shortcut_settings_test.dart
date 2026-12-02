@@ -81,6 +81,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(
         builder: (_, child) => DesktopShortcutHost(child: child!),
         home: const DesktopShortcutSettingsPage()));
+    expect(find.byType(Card), findsNothing);
+    expect(find.text('使用说明'), findsOneWidget);
     await tester.tap(find.text('刷新当前页面'));
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.space);

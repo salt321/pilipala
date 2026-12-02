@@ -5,6 +5,40 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pilipala/common/widgets/desktop_shortcuts.dart';
 
 void main() {
+  testWidgets(
+      'page player shortcut works without click and shows timed feedback',
+      (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(MaterialApp(
+      builder: (_, child) => DesktopShortcutHost(child: child!),
+      home: Scaffold(
+          body: DesktopCommandTarget(
+        commands: {
+          DesktopCommand.playPause: () {
+            calls++;
+          }
+        },
+        feedback: {DesktopCommand.playPause: () => (Icons.pause, '已暂停')},
+        child: const SizedBox.expand(),
+      )),
+    ));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(calls, 1);
+    final hud = find.byKey(const ValueKey('desktop-shortcut-feedback'));
+    expect(hud, findsOneWidget);
+    expect(find.text('已暂停'), findsOneWidget);
+    expect(tester.getCenter(hud), const Offset(400, 300));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(calls, 2);
+    await tester.pump(const Duration(milliseconds: 1500));
+    expect(hud, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(hud, findsNothing);
+  });
   testWidgets('player commands require focus and release it on outside click',
       (tester) async {
     var calls = 0;
