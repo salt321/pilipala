@@ -18,7 +18,9 @@ class MainController extends GetxController {
   Future<void> saveDesktopPage(int index) async {
     if (!(Platform.isMacOS || Platform.isWindows || Platform.isLinux) ||
         index < 0 ||
-        index >= pagesIds.length) return;
+        index >= pagesIds.length) {
+      return;
+    }
     try {
       await setting.put(desktopPageKey, {
         'page': pagesIds[index],
