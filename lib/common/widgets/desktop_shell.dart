@@ -17,56 +17,69 @@ class DesktopShell extends StatelessWidget {
   static final _immersive = false.obs;
   static void Function(int)? onSelectTab;
 
+  static void _selectTab(int index) {
+    Get.key.currentState?.popUntil((route) => route.isFirst);
+    onSelectTab?.call(index);
+  }
+
+  static List<String> _shortcutLabels() {
+    if (!ready.value || _immersive.value || onSelectTab == null) return [];
+    final bars = Get.find<MainController>().navigationBars;
+    assert(bars.length <= desktopSidebarCommands.length,
+        'New sidebar destinations require new desktop shortcut commands and bindings.');
+    return bars.map<String>((item) => item['label'] as String).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!supported) return child;
-    return DesktopShortcutHost(child: Material(child: Obx(() {
-      final visible = ready.value &&
-          !_immersive.value &&
-          Get.find<MainController>().navigationBars.length > 1;
-      return Row(children: [
-        if (visible)
-          NavigationRail(
-            minWidth: 96,
-            selectedIndex: selectedIndex.value,
-            labelType: NavigationRailLabelType.all,
-            leading: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Text('PiliPala',
-                    style: TextStyle(fontWeight: FontWeight.w700))),
-            onDestinationSelected: (index) {
-              Get.key.currentState?.popUntil((route) => route.isFirst);
-              onSelectTab?.call(index);
-            },
-            destinations: Get.find<MainController>()
-                .navigationBars
-                .map<NavigationRailDestination>((item) {
-              final controller = Get.find<MainController>();
-              return NavigationRailDestination(
-                  icon: Badge(
-                      isLabelVisible: controller.dynamicBadgeType.value !=
-                              DynamicBadgeMode.hidden &&
-                          item['count'] > 0,
-                      label: controller.dynamicBadgeType.value ==
-                              DynamicBadgeMode.number
-                          ? Text('${item['count']}')
-                          : null,
-                      child: item['icon']),
-                  selectedIcon: item['selectIcon'],
-                  label: Text(item['label']));
-            }).toList(),
-          ),
-        if (visible) const VerticalDivider(width: 1),
-        Expanded(
-            key: const ValueKey('desktop-route-content'),
-            child: LayoutBuilder(builder: (context, constraints) {
-              return MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(size: constraints.biggest),
-                  child: child);
-            })),
-      ]);
-    })));
+    return DesktopShortcutHost(
+        sidebarLabels: _shortcutLabels,
+        onSidebarSelect: _selectTab,
+        child: Material(child: Obx(() {
+          final visible = ready.value &&
+              !_immersive.value &&
+              Get.find<MainController>().navigationBars.length > 1;
+          return Row(children: [
+            if (visible)
+              NavigationRail(
+                minWidth: 96,
+                selectedIndex: selectedIndex.value,
+                labelType: NavigationRailLabelType.all,
+                leading: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Text('PiliPala',
+                        style: TextStyle(fontWeight: FontWeight.w700))),
+                onDestinationSelected: _selectTab,
+                destinations: Get.find<MainController>()
+                    .navigationBars
+                    .map<NavigationRailDestination>((item) {
+                  final controller = Get.find<MainController>();
+                  return NavigationRailDestination(
+                      icon: Badge(
+                          isLabelVisible: controller.dynamicBadgeType.value !=
+                                  DynamicBadgeMode.hidden &&
+                              item['count'] > 0,
+                          label: controller.dynamicBadgeType.value ==
+                                  DynamicBadgeMode.number
+                              ? Text('${item['count']}')
+                              : null,
+                          child: item['icon']),
+                      selectedIcon: item['selectIcon'],
+                      label: Text(item['label']));
+                }).toList(),
+              ),
+            if (visible) const VerticalDivider(width: 1),
+            Expanded(
+                key: const ValueKey('desktop-route-content'),
+                child: LayoutBuilder(builder: (context, constraints) {
+                  return MediaQuery(
+                      data: MediaQuery.of(context)
+                          .copyWith(size: constraints.biggest),
+                      child: child);
+                })),
+          ]);
+        })));
   }
 }
 

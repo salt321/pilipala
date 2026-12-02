@@ -13,8 +13,20 @@ enum DesktopCommand {
   seekBackward,
   seekForward,
   fullscreen,
-  exitFullscreen
+  exitFullscreen,
+  sidebar1,
+  sidebar2,
+  sidebar3,
+  sidebar4
 }
+
+// Extend this list and the digit bindings when adding sidebar destinations.
+const desktopSidebarCommands = [
+  DesktopCommand.sidebar1,
+  DesktopCommand.sidebar2,
+  DesktopCommand.sidebar3,
+  DesktopCommand.sidebar4
+];
 
 class DesktopCommandIntent extends Intent {
   const DesktopCommandIntent(this.command);
@@ -104,6 +116,10 @@ class DesktopShortcutBindings {
   static bool _saving = false;
   static String? loadError;
   static const labels = {
+    DesktopCommand.sidebar1: '侧栏第 1 页',
+    DesktopCommand.sidebar2: '侧栏第 2 页',
+    DesktopCommand.sidebar3: '侧栏第 3 页',
+    DesktopCommand.sidebar4: '侧栏第 4 页',
     DesktopCommand.refresh: '刷新当前页面',
     DesktopCommand.back: '返回上一页',
     DesktopCommand.playPause: '播放 / 暂停',
@@ -150,6 +166,18 @@ class DesktopShortcutBindings {
         throw const FormatException('Reserved shortcut');
       }
       result[command] = [binding];
+    }
+    // Existing user bindings take priority over newly introduced sidebar defaults.
+    final customKeys = {
+      for (final entry in result.entries)
+        if (overrides.containsKey(entry.key.name))
+          for (final key in entry.value) describe(key),
+    };
+    for (final command in desktopSidebarCommands) {
+      if (!overrides.containsKey(command.name)) {
+        result[command]!
+            .removeWhere((key) => customKeys.contains(describe(key)));
+      }
     }
     final seen = <String>{};
     for (final keys in result.values) {
@@ -257,10 +285,25 @@ class DesktopShortcutBindings {
 
 /// One default binding table; user overrides can later replace this mapping.
 class DesktopShortcutHost extends StatelessWidget {
-  const DesktopShortcutHost({super.key, required this.child});
+  const DesktopShortcutHost(
+      {super.key,
+      required this.child,
+      this.sidebarLabels,
+      this.onSidebarSelect});
   final Widget child;
+  final List<String> Function()? sidebarLabels;
+  final ValueChanged<int>? onSidebarSelect;
   static final Map<Object, _DesktopCommandTargetState> _targets = {};
   static Map<ShortcutActivator, Intent> get defaults => {
+        for (final (index, key) in [
+          LogicalKeyboardKey.digit1,
+          LogicalKeyboardKey.digit2,
+          LogicalKeyboardKey.digit3,
+          LogicalKeyboardKey.digit4
+        ].indexed)
+          SingleActivator(key,
+                  meta: Platform.isMacOS, control: !Platform.isMacOS):
+              DesktopCommandIntent(desktopSidebarCommands[index]),
         SingleActivator(LogicalKeyboardKey.keyR,
                 meta: Platform.isMacOS, control: !Platform.isMacOS):
             const DesktopCommandIntent(DesktopCommand.refresh),
@@ -306,21 +349,45 @@ class DesktopShortcutHost extends StatelessWidget {
                     key: DesktopCommandIntent(entry.key),
               },
               child: Actions(
-                  actions: {DesktopCommandIntent: _DesktopCommandAction()},
+                  actions: {
+                    DesktopCommandIntent: _DesktopCommandAction(
+                        sidebarLabels: sidebarLabels,
+                        onSidebarSelect: onSidebarSelect)
+                  },
                   child: Focus(
                       autofocus: true,
                       child: DesktopShortcutFeedback(child: child)))));
 }
 
 class _DesktopCommandAction extends Action<DesktopCommandIntent> {
+  _DesktopCommandAction({this.sidebarLabels, this.onSidebarSelect});
+  final List<String> Function()? sidebarLabels;
+  final ValueChanged<int>? onSidebarSelect;
+  bool _canSelectSidebar(DesktopCommand command) {
+    final index = desktopSidebarCommands.indexOf(command);
+    final context = FocusManager.instance.primaryFocus?.context;
+    if (context != null && ModalRoute.of(context) is PopupRoute) return false;
+    return index >= 0 &&
+        onSidebarSelect != null &&
+        index < (sidebarLabels?.call().length ?? 0);
+  }
+
   @override
   bool isEnabled(DesktopCommandIntent intent) =>
       !DesktopShortcutHost._editing &&
-      (DesktopShortcutHost._target(intent.command) != null ||
+      (_canSelectSidebar(intent.command) ||
+          DesktopShortcutHost._target(intent.command) != null ||
           (intent.command == DesktopCommand.back &&
               (Get.key.currentState?.canPop() ?? false)));
   @override
   Object? invoke(DesktopCommandIntent intent) {
+    if (_canSelectSidebar(intent.command)) {
+      final index = desktopSidebarCommands.indexOf(intent.command);
+      final label = sidebarLabels!()[index];
+      onSidebarSelect!(index);
+      DesktopShortcutFeedback.show(Icons.view_sidebar_outlined, label);
+      return null;
+    }
     final target = DesktopShortcutHost._target(intent.command);
     if (target != null) {
       unawaited(target.run(intent.command));
@@ -392,6 +459,11 @@ class _DesktopCommandTargetState extends State<DesktopCommandTarget> {
         DesktopCommand.seekForward => Icons.forward_5,
         DesktopCommand.fullscreen => Icons.fullscreen,
         DesktopCommand.exitFullscreen => Icons.fullscreen_exit,
+        DesktopCommand.sidebar1 ||
+        DesktopCommand.sidebar2 ||
+        DesktopCommand.sidebar3 ||
+        DesktopCommand.sidebar4 =>
+          Icons.view_sidebar_outlined,
       };
       DesktopShortcutFeedback.show(feedback?.$1 ?? icon,
           feedback?.$2 ?? DesktopShortcutBindings.labels[command]!);

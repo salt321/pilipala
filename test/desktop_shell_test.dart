@@ -1,9 +1,12 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:pilipala/common/widgets/desktop_shell.dart';
+import 'package:pilipala/common/widgets/desktop_shortcuts.dart';
+import 'package:pilipala/models/common/nav_bar_config.dart';
 import 'package:pilipala/common/widgets/desktop_page_frame.dart';
 import 'package:pilipala/pages/main/controller.dart';
 import 'package:pilipala/utils/storage.dart';
@@ -31,6 +34,61 @@ void main() {
   tearDownAll(() async {
     await Hive.close();
     await directory.delete(recursive: true);
+  });
+
+  test('every default sidebar destination has a shortcut slot', () {
+    expect(desktopSidebarCommands.length,
+        greaterThanOrEqualTo(defaultNavigationBars.length));
+  });
+
+  testWidgets('sidebar keys follow current order and respect input and dialogs',
+      (tester) async {
+    var selected = -1;
+    DesktopShell.onSelectTab = (index) => selected = index;
+    await tester.pumpWidget(GetMaterialApp(
+      builder: (_, child) => DesktopShell(child: child!),
+      home: const Scaffold(body: TextField()),
+    ));
+    await tester.pumpAndSettle();
+    final modifier = Platform.isMacOS
+        ? LogicalKeyboardKey.metaLeft
+        : LogicalKeyboardKey.controlLeft;
+    Future<void> press(LogicalKeyboardKey digit) async {
+      await tester.sendKeyDownEvent(modifier);
+      await tester.sendKeyEvent(digit);
+      await tester.sendKeyUpEvent(modifier);
+      await tester.pump();
+    }
+
+    await press(LogicalKeyboardKey.digit2);
+    expect(selected, 1);
+    await press(LogicalKeyboardKey.digit1);
+    expect(selected, 0);
+    await press(LogicalKeyboardKey.digit4);
+    expect(selected, 0); // Test shell has only two destinations.
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    await press(LogicalKeyboardKey.digit2);
+    expect(selected, 0);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    showDialog<void>(
+        context: Get.key.currentContext!,
+        builder: (_) => const AlertDialog(title: Text('modal')));
+    await tester.pumpAndSettle();
+    await press(LogicalKeyboardKey.digit2);
+    expect(selected, 0);
+    expect(find.text('modal'), findsOneWidget);
+    Get.key.currentState!.pop();
+    await tester.pumpAndSettle();
+    Get.key.currentState!.push(MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('detail'))));
+    await tester.pumpAndSettle();
+    await press(LogicalKeyboardKey.digit2);
+    await tester.pumpAndSettle();
+    expect(selected, 1);
+    expect(Get.key.currentState!.canPop(), isFalse);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('sidebar persists across routes and restores after fullscreen',
