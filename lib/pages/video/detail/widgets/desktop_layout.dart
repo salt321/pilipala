@@ -70,22 +70,36 @@ class _DesktopVideoLayoutState extends State<DesktopVideoLayout> {
                                       onPressed: onBack,
                                       icon: const Icon(Icons.arrow_back,
                                           size: 20),
-                                      label: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            const Text('返回上一页'),
-                                            DesktopShortcutKeycap(
-                                              text:
-                                                  DesktopShortcutBindings.hint(
-                                                      DesktopCommand.back),
-                                              visible: held,
-                                              width: 120,
-                                              opacityKey: const ValueKey(
-                                                  'video-back-hint-opacity'),
-                                              labelKey: const ValueKey(
-                                                  'video-back-hint'),
-                                            ),
-                                          ])))),
+                                      label: SizedBox(
+                                          width: 120,
+                                          height: 40,
+                                          child: Stack(children: [
+                                            AnimatedAlign(
+                                                alignment: held
+                                                    ? Alignment.topCenter
+                                                    : Alignment.center,
+                                                duration: MediaQuery
+                                                        .disableAnimationsOf(
+                                                            context)
+                                                    ? Duration.zero
+                                                    : const Duration(
+                                                        milliseconds: 120),
+                                                child: const Text('返回上一页')),
+                                            Align(
+                                                alignment:
+                                                    Alignment.bottomCenter,
+                                                child: DesktopShortcutKeycap(
+                                                  text: DesktopShortcutBindings
+                                                      .hint(
+                                                          DesktopCommand.back),
+                                                  visible: held,
+                                                  width: 120,
+                                                  opacityKey: const ValueKey(
+                                                      'video-back-hint-opacity'),
+                                                  labelKey: const ValueKey(
+                                                      'video-back-hint'),
+                                                )),
+                                          ]))))),
                           const VerticalDivider(
                               indent: 16, endIndent: 16, width: 28),
                           Text('视频详情',

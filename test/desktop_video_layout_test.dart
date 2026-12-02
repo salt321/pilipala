@@ -31,6 +31,13 @@ void main() {
               details: const SizedBox.expand())),
     ));
     final opacity = find.byKey(const ValueKey('video-back-hint-opacity'));
+    final text = find.text('返回上一页');
+    final button = find.ancestor(
+        of: text,
+        matching: find.byWidgetPredicate((widget) => widget is TextButton));
+    final initialButton = tester.getRect(button);
+    final initialText = tester.getCenter(text);
+    expect(initialText.dy, closeTo(initialButton.center.dy, 0.1));
     expect(tester.widget<AnimatedOpacity>(opacity).opacity, 0);
     final modifier = Platform.isMacOS
         ? LogicalKeyboardKey.metaLeft
@@ -38,6 +45,8 @@ void main() {
     await tester.sendKeyDownEvent(modifier);
     await tester.pumpAndSettle();
     expect(tester.widget<AnimatedOpacity>(opacity).opacity, 1);
+    expect(tester.getCenter(text).dy, lessThan(initialText.dy));
+    expect(tester.getRect(button), initialButton);
     expect(find.text(DesktopShortcutBindings.hint(DesktopCommand.back)),
         findsOneWidget);
     await tester.runAsync(() => DesktopShortcutBindings.save(
@@ -50,6 +59,8 @@ void main() {
     await tester.sendKeyUpEvent(modifier);
     await tester.pumpAndSettle();
     expect(tester.widget<AnimatedOpacity>(opacity).opacity, 0);
+    expect(tester.getCenter(text), initialText);
+    expect(tester.getRect(button), initialButton);
     await tester.pumpWidget(const SizedBox());
     expect(tester.takeException(), isNull);
   });
