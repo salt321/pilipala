@@ -17,7 +17,11 @@ import 'package:pilipala/utils/storage.dart';
 import 'package:uuid/uuid.dart';
 
 class LoginUtils {
+  /// Session-only event: callers have already verified and saved the account.
+  static final loginSuccessVersion = 0.obs;
+
   static Future refreshLoginStatus(bool status) async {
+    if (status) loginSuccessVersion.value++;
     try {
       // 更改我的页面登录状态
       if (Get.isRegistered<MineController>()) {

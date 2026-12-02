@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'desktop_shortcuts.dart';
 import 'desktop_mascot.dart';
 import 'desktop_network_monitor.dart';
+import 'package:pilipala/utils/login.dart';
 import 'package:pilipala/plugin/pl_player/controller.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/models/common/dynamic_badge_mode.dart';
@@ -61,6 +62,8 @@ class DesktopShell extends StatelessWidget {
                                       final player =
                                           PlPlayerController.activePlayer;
                                       return DesktopMascot(
+                                          loginSuccessVersion: LoginUtils
+                                              .loginSuccessVersion.value,
                                           disconnected: disconnected,
                                           loading: player != null &&
                                               (player.dataStatus.loading ||

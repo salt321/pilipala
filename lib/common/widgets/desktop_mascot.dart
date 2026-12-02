@@ -11,19 +11,22 @@ class DesktopMascot extends StatefulWidget {
       this.paused = false,
       this.loading = false,
       this.disconnected = false,
+      this.loginSuccessVersion = 0,
       this.playbackIdentity});
   final bool playing;
   final bool paused;
   final bool loading;
   final bool disconnected;
+  final int loginSuccessVersion;
   final Object? playbackIdentity;
   @override
   State<DesktopMascot> createState() => _DesktopMascotState();
 }
 
 class _DesktopMascotState extends State<DesktopMascot>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _idle;
+  late final AnimationController _celebration;
   Timer? _rest;
   bool _hovered = false;
   bool _active = true;
@@ -37,6 +40,9 @@ class _DesktopMascotState extends State<DesktopMascot>
   @override
   void initState() {
     super.initState();
+    _celebration = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 900))
+      ..addStatusListener(_celebrationStatus);
     _idle =
         AnimationController(vsync: this, duration: const Duration(seconds: 2))
           ..addStatusListener(_idleStatus);
@@ -52,6 +58,12 @@ class _DesktopMascotState extends State<DesktopMascot>
   @override
   void didUpdateWidget(covariant DesktopMascot oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.disconnected) {
+      _celebration.reset();
+    } else if (widget.loginSuccessVersion > oldWidget.loginSuccessVersion &&
+        _motion) {
+      _celebration.forward(from: 0);
+    }
     if (oldWidget.playing == widget.playing &&
         oldWidget.paused == widget.paused &&
         oldWidget.loading == widget.loading &&
@@ -100,6 +112,7 @@ class _DesktopMascotState extends State<DesktopMascot>
         _scheduleIdle();
       }
     } else {
+      _celebration.reset();
       _pausing = false;
       _idle.duration = const Duration(seconds: 2);
       _idle.reset();
@@ -108,7 +121,8 @@ class _DesktopMascotState extends State<DesktopMascot>
 
   void _scheduleIdle() {
     _rest?.cancel();
-    if (!_motion || (!widget.disconnected && (widget.paused || widget.loading))) {
+    if (!_motion ||
+        (!widget.disconnected && (widget.paused || widget.loading))) {
       return;
     }
     _rest = Timer(
@@ -122,6 +136,11 @@ class _DesktopMascotState extends State<DesktopMascot>
       if (_pausing) setState(() => _pausing = false);
       _scheduleIdle();
     }
+  }
+
+  // Only boundary changes rebuild semantics; movement uses AnimatedBuilder.
+  void _celebrationStatus(AnimationStatus status) {
+    if (mounted) setState(() {});
   }
 
   void _greet(bool hovering, [Offset position = const Offset(32, 32)]) {
@@ -158,6 +177,8 @@ class _DesktopMascotState extends State<DesktopMascot>
     _rest?.cancel();
     _idle.removeStatusListener(_idleStatus);
     _idle.dispose();
+    _celebration.removeStatusListener(_celebrationStatus);
+    _celebration.dispose();
     super.dispose();
   }
 
@@ -168,13 +189,15 @@ class _DesktopMascotState extends State<DesktopMascot>
       label: 'PiliPala 应用图标',
       value: widget.disconnected
           ? '网络已断开'
-          : widget.loading
-              ? '正在加载'
-              : widget.playing
-                  ? '正在播放'
-                  : widget.paused
-                      ? '已暂停'
-                      : '待机',
+          : _celebration.isAnimating
+              ? '登录成功'
+              : widget.loading
+                  ? '正在加载'
+                  : widget.playing
+                      ? '正在播放'
+                      : widget.paused
+                          ? '已暂停'
+                          : '待机',
       image: true,
       child: MouseRegion(
         onEnter: (event) => _greet(true, event.localPosition),
@@ -196,7 +219,7 @@ class _DesktopMascotState extends State<DesktopMascot>
             duration:
                 _motion ? const Duration(milliseconds: 180) : Duration.zero,
             builder: (context, greeting, _) => AnimatedBuilder(
-              animation: _idle,
+              animation: Listenable.merge([_idle, _celebration]),
               builder: (context, _) => Transform.rotate(
                 key: const ValueKey('mascot-tilt'),
                 angle: greeting * -.09,
@@ -204,26 +227,31 @@ class _DesktopMascotState extends State<DesktopMascot>
                   key: const ValueKey('mascot-settle'),
                   offset: Offset(
                       0,
-                      widget.loading && !widget.disconnected
-                          ? 0
-                          : _pausing
-                              ? _settleFrom *
-                                      (1 -
-                                          Curves.easeOut.transform(
-                                              (_idle.value / .45)
-                                                  .clamp(0.0, 1.0))) +
-                                  math.sin(_idle.value * math.pi) * .5
-                              : -math.sin(_idle.value * math.pi) * 1.2),
+                      _celebration.isAnimating
+                          ? -math.sin(_celebration.value * math.pi) * 5
+                          : widget.loading && !widget.disconnected
+                              ? 0
+                              : _pausing
+                                  ? _settleFrom *
+                                          (1 -
+                                              Curves.easeOut.transform(
+                                                  (_idle.value / .45)
+                                                      .clamp(0.0, 1.0))) +
+                                      math.sin(_idle.value * math.pi) * .5
+                                  : -math.sin(_idle.value * math.pi) * 1.2),
                   child: CustomPaint(
                       size: const Size(64, 64),
                       painter: _MascotPainter(
                           phase: _idle.value,
                           look: _motion ? _look : Offset.zero,
                           greeting: greeting,
-                          playing: widget.playing &&
-                              !widget.loading &&
-                              !widget.disconnected,
-                          loading: widget.loading && !widget.disconnected,
+                          playing: _celebration.isAnimating ||
+                              (widget.playing &&
+                                  !widget.loading &&
+                                  !widget.disconnected),
+                          loading: widget.loading &&
+                              !widget.disconnected &&
+                              !_celebration.isAnimating,
                           disconnected: widget.disconnected,
                           pausing: _pausing,
                           antennaFrom: _antennaFrom,
