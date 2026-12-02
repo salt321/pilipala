@@ -28,11 +28,15 @@ class _DesktopVolumeControlState extends State<DesktopVolumeControl> {
   final MenuController _menu = MenuController();
   Timer? _closeTimer;
   bool _dragging = false;
+  bool _insideButton = false;
+  bool _insidePanel = false;
 
   void _closeLater() {
     _closeTimer?.cancel();
     _closeTimer = Timer(const Duration(milliseconds: 220), () {
-      if (mounted && !_dragging) _menu.close();
+      if (mounted && !_dragging && !_insideButton && !_insidePanel) {
+        _menu.close();
+      }
     });
   }
 
@@ -101,8 +105,14 @@ class _DesktopVolumeControlState extends State<DesktopVolumeControl> {
       controller: _menu,
       menuChildren: [
         MouseRegion(
-            onEnter: (_) => _closeTimer?.cancel(),
-            onExit: (_) => _closeLater(),
+            onEnter: (_) {
+              _insidePanel = true;
+              _closeTimer?.cancel();
+            },
+            onExit: (_) {
+              _insidePanel = false;
+              _closeLater();
+            },
             child: SizedBox(
                 width: 240,
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -132,10 +142,14 @@ class _DesktopVolumeControlState extends State<DesktopVolumeControl> {
       ],
       builder: (context, controller, child) => MouseRegion(
             onEnter: (_) {
+              _insideButton = true;
               _closeTimer?.cancel();
               controller.open();
             },
-            onExit: (_) => _closeLater(),
+            onExit: (_) {
+              _insideButton = false;
+              _closeLater();
+            },
             child: IconButton(
               tooltip: _volume == 0 ? '恢复音量' : '静音',
               color: Colors.white,

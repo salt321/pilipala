@@ -1,14 +1,27 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pilipala/plugin/pl_player/widgets/desktop_volume_control.dart';
+
+Widget volumeHost({required Widget home}) => MaterialApp(
+    home: Scaffold(body: Align(alignment: Alignment.topLeft, child: home)));
+
+Future<TestGesture> openVolume(WidgetTester tester) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: const Offset(700, 500));
+  await mouse.moveTo(tester.getCenter(find.byType(IconButton)));
+  await tester.pumpAndSettle();
+  addTearDown(mouse.removePointer);
+  return mouse;
+}
 
 void main() {
   testWidgets('volume follows player and mute restores previous level',
       (tester) async {
     final events = StreamController<double>(sync: true);
     final writes = <double>[];
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(volumeHost(
         home: DesktopVolumeControl(
             initialVolume: 40,
             volumeChanges: events.stream,
@@ -16,7 +29,12 @@ void main() {
               writes.add(value);
               events.add(value);
             })));
+    expect(find.byType(Slider), findsNothing);
+    final mouse = await openVolume(tester);
     expect(find.text('40%'), findsOneWidget);
+    await mouse.moveTo(tester.getCenter(find.byType(Slider)));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(Slider), findsOneWidget);
     await tester.tap(find.byTooltip('静音'));
     await tester.pump();
     expect(writes, [0]);
@@ -37,7 +55,7 @@ void main() {
     final events = StreamController<double>();
     final first = Completer<void>();
     final writes = <double>[];
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(volumeHost(
         home: DesktopVolumeControl(
             initialVolume: 40,
             volumeChanges: events.stream,
@@ -45,6 +63,7 @@ void main() {
               writes.add(value);
               return writes.length == 1 ? first.future : Future<void>.value();
             })));
+    final mouse = await openVolume(tester);
     final change = tester.widget<Slider>(find.byType(Slider)).onChanged!;
     change(30);
     change(50);
@@ -54,13 +73,16 @@ void main() {
     await tester.pump();
     expect(writes, [30, 80]);
     expect(find.text('80%'), findsOneWidget);
+    await mouse.moveTo(const Offset(700, 500));
+    await tester.pumpAndSettle(const Duration(milliseconds: 300));
+    expect(find.byType(Slider), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(events.close);
   });
 
   testWidgets('write failure is visible and restores confirmed volume',
       (tester) async {
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(volumeHost(
         home: DesktopVolumeControl(
             initialVolume: 40,
             volumeChanges: const Stream<double>.empty(),

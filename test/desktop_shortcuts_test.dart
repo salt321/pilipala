@@ -5,6 +5,48 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pilipala/common/widgets/desktop_shortcuts.dart';
 
 void main() {
+  testWidgets('volume shortcuts work without click but not while typing',
+      (tester) async {
+    final calls = <DesktopCommand>[];
+    await tester.pumpWidget(MaterialApp(
+      builder: (_, child) => DesktopShortcutHost(child: child!),
+      home: Scaffold(
+          body: DesktopCommandTarget(
+              commands: {
+            for (final command in [
+              DesktopCommand.volumeUp,
+              DesktopCommand.volumeDown,
+              DesktopCommand.mute
+            ])
+              command: () {
+                calls.add(command);
+              }
+          },
+              child: const Column(children: [
+                TextField(),
+                Expanded(child: SizedBox.expand())
+              ]))),
+    ));
+    await tester.pump();
+    for (final key in [
+      LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.arrowDown,
+      LogicalKeyboardKey.keyM
+    ]) {
+      await tester.sendKeyEvent(key);
+      await tester.pump();
+    }
+    expect(calls, [
+      DesktopCommand.volumeUp,
+      DesktopCommand.volumeDown,
+      DesktopCommand.mute
+    ]);
+    await tester.tap(find.byType(TextField));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+    await tester.pump();
+    expect(calls.length, 3);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets(
       'page player shortcut works without click and shows timed feedback',
       (tester) async {
