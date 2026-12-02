@@ -4,6 +4,57 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pilipala/common/widgets/desktop_mascot.dart';
 
 void main() {
+  testWidgets(
+      'playing changes expression and starts motion, pause restores idle',
+      (tester) async {
+    final playing = ValueNotifier(false);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: ValueListenableBuilder<bool>(
+                valueListenable: playing,
+                builder: (_, value, __) =>
+                    Center(child: DesktopMascot(playing: value))))));
+    final paint = find.descendant(
+        of: find.byType(DesktopMascot), matching: find.byType(CustomPaint));
+    final idlePainter = tester.widget<CustomPaint>(paint).painter!;
+    playing.value = true;
+    await tester.pump();
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is Semantics && widget.properties.value == '正在播放'),
+        findsOneWidget);
+    final happyPainter = tester.widget<CustomPaint>(paint).painter!;
+    expect(happyPainter.shouldRepaint(idlePainter), isTrue);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+        tester.widget<CustomPaint>(paint).painter!.shouldRepaint(happyPainter),
+        isTrue);
+    playing.value = false;
+    await tester.pump();
+    expect(
+        find.byWidgetPredicate(
+            (widget) => widget is Semantics && widget.properties.value == '待机'),
+        findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    playing.dispose();
+    await tester.pump(const Duration(seconds: 8));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('playing expression stays static with reduced motion',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+        home: MediaQuery(
+            data: MediaQueryData(disableAnimations: true),
+            child: Scaffold(body: DesktopMascot(playing: true)))));
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is Semantics && widget.properties.value == '正在播放'),
+        findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets('mascot greets pointer and releases animation on disposal',
       (tester) async {
     await tester.pumpWidget(const MaterialApp(
