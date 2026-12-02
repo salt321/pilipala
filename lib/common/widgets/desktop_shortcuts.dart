@@ -345,6 +345,12 @@ class DesktopShortcutHost extends StatelessWidget {
   }
 
   static bool get _controlOwnsKey {
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isControlPressed ||
+        keyboard.isMetaPressed ||
+        keyboard.isAltPressed) {
+      return false;
+    }
     final keys = HardwareKeyboard.instance.logicalKeysPressed;
     if (!keys.any({
       LogicalKeyboardKey.space,

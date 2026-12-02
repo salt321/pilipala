@@ -6,6 +6,30 @@ import 'package:get/get.dart';
 import 'package:pilipala/common/widgets/desktop_shortcuts.dart';
 
 void main() {
+  testWidgets('modified navigation key remains available from focused button',
+      (tester) async {
+    var returned = 0;
+    await tester.pumpWidget(MaterialApp(
+        builder: (_, child) => DesktopShortcutHost(child: child!),
+        home: Scaffold(
+            body: DesktopCommandTarget(
+                commands: {
+              DesktopCommand.back: () {
+                returned++;
+              }
+            },
+                child: FilledButton(
+                    autofocus: true,
+                    onPressed: () {},
+                    child: const Text('按钮'))))));
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump();
+    expect(returned, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
   test('existing custom binding wins over newly added volume default', () {
     final bindings = DesktopShortcutBindings.resolve({
       'seekForward': {
