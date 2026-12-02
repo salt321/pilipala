@@ -60,7 +60,7 @@ class _DesktopVideoLayoutState extends State<DesktopVideoLayout> {
                                     BorderSide(color: colors.outlineVariant))),
                         child: Row(children: [
                           Tooltip(
-                              message: '返回上一页（Alt+← / ⌘+[）',
+                              message: '返回上一页（快捷键可在设置中修改）',
                               child: TextButton.icon(
                                   onPressed: onBack,
                                   icon: const Icon(Icons.arrow_back, size: 20),

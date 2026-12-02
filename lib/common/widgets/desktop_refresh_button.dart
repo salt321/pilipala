@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'desktop_shortcuts.dart';
-import 'dart:io';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
 /// Explicit desktop refresh with one owned in-flight operation per button.
@@ -30,16 +29,18 @@ class _DesktopRefreshButtonState extends State<DesktopRefreshButton> {
   @override
   Widget build(BuildContext context) => DesktopCommandTarget(
       commands: {DesktopCommand.refresh: _refresh},
-      child: IconButton(
-        tooltip: _busy
-            ? '正在刷新…'
-            : '${widget.tooltip}（${Platform.isMacOS ? "⌘R" : "Ctrl+R"} / F5）',
-        onPressed: _busy ? null : _refresh,
-        icon: _busy
-            ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2))
-            : const Icon(Icons.refresh),
-      ));
+      child: ValueListenableBuilder<int>(
+          valueListenable: DesktopShortcutBindings.revision,
+          builder: (_, __, ___) => IconButton(
+                tooltip: _busy
+                    ? '正在刷新…'
+                    : '${widget.tooltip}（${DesktopShortcutBindings.hint(DesktopCommand.refresh)}）',
+                onPressed: _busy ? null : _refresh,
+                icon: _busy
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.refresh),
+              )));
 }
