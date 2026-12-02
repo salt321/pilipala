@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/pages/setting/index.dart';
 import 'package:pilipala/pages/setting/pages/error_diagnostics.dart';
+import 'package:pilipala/common/widgets/desktop_shell.dart';
+import 'package:pilipala/pages/setting/pages/desktop_shortcut_settings.dart';
 
 class SettingPage extends StatelessWidget {
   const SettingPage({super.key});
@@ -20,6 +22,13 @@ class SettingPage extends StatelessWidget {
       ),
       body: ListView(
         children: [
+          if (DesktopShell.supported)
+            ListTile(
+              onTap: () => Get.to(() => const DesktopShortcutSettingsPage()),
+              title: const Text('桌面快捷键'),
+              subtitle: const Text('自定义按键、冲突检查与恢复默认'),
+              leading: const Icon(Icons.keyboard_outlined),
+            ),
           ListTile(
             onTap: () => Get.toNamed('/privacySetting'),
             dense: false,
