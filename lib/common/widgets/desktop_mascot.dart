@@ -125,25 +125,14 @@ class _DesktopMascotState extends State<DesktopMascot>
                 angle: greeting * -.09,
                 child: Transform.translate(
                   offset: Offset(0, -math.sin(_idle.value * math.pi) * 1.2),
-                  child: Stack(children: [
-                    CustomPaint(
-                        size: const Size(64, 64),
-                        painter: _MascotPainter(
-                            phase: _idle.value,
-                            look: _motion ? _look : Offset.zero,
-                            greeting: greeting,
-                            screen: colors.surfaceContainerLow,
-                            ink: colors.onSurface)),
-                    Positioned(
-                        right: 1,
-                        bottom: 2,
-                        child: ClipOval(
-                            child: Image.asset(
-                                'assets/images/logo/logo_ios.png',
-                                width: 20,
-                                height: 20,
-                                excludeFromSemantics: true))),
-                  ]),
+                  child: CustomPaint(
+                      size: const Size(64, 64),
+                      painter: _MascotPainter(
+                          phase: _idle.value,
+                          look: _motion ? _look : Offset.zero,
+                          greeting: greeting,
+                          screen: colors.surfaceContainerLow,
+                          ink: colors.onSurface)),
                 ),
               ),
             ),
@@ -173,33 +162,41 @@ class _MascotPainter extends CustomPainter {
       ..strokeWidth = 3
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
-    canvas.drawLine(const Offset(24, 18), const Offset(18, 10), outline);
-    canvas.drawLine(const Offset(40, 18), const Offset(46, 10), outline);
-    canvas.drawLine(const Offset(19, 51), const Offset(17, 55), outline);
-    canvas.drawLine(const Offset(45, 51), const Offset(47, 55), outline);
+    canvas.drawLine(const Offset(26, 15), const Offset(21, 8), outline);
+    canvas.drawLine(const Offset(43, 15), const Offset(48, 8), outline);
+    // The television bowl and its left stem form one continuous P silhouette.
+    final body = Path()
+      ..moveTo(14, 14)
+      ..lineTo(39, 14)
+      ..cubicTo(64, 14, 64, 45, 39, 45)
+      ..lineTo(21, 45)
+      ..lineTo(21, 56)
+      ..quadraticBezierTo(21, 60, 17, 60)
+      ..lineTo(12, 60)
+      ..quadraticBezierTo(8, 60, 8, 56)
+      ..lineTo(8, 20)
+      ..quadraticBezierTo(8, 14, 14, 14)
+      ..close();
+    canvas.drawPath(body, Paint()..color = green);
     canvas.drawRRect(
         RRect.fromRectAndRadius(
-            const Rect.fromLTWH(6, 17, 52, 36), const Radius.circular(11)),
-        Paint()..color = green);
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(
-            const Rect.fromLTWH(11, 22, 42, 25), const Radius.circular(7)),
+            const Rect.fromLTWH(19, 20, 33, 19), const Radius.circular(7)),
         Paint()..color = screen);
     final blink = phase > .46 && phase < .58
         ? ((phase - .52).abs() / .06).clamp(.08, 1.0)
         : 1.0;
     final eyes = Paint()..color = ink;
-    for (final x in [24.0, 40.0]) {
+    for (final x in [27.0, 43.0]) {
       canvas.drawOval(
           Rect.fromCenter(
-              center: Offset(x + look.dx * 1.8, 32 + look.dy * 1.2),
+              center: Offset(x + look.dx * 1.8, 27 + look.dy * 1.2),
               width: 4,
-              height: 6 * blink),
+              height: 4.5 * blink),
           eyes);
     }
     final smile = Path()
-      ..moveTo(28, 38)
-      ..quadraticBezierTo(32, 41 + greeting, 36, 38);
+      ..moveTo(31, 33)
+      ..quadraticBezierTo(35, 36 + greeting, 39, 33);
     canvas.drawPath(
         smile,
         Paint()
@@ -208,8 +205,8 @@ class _MascotPainter extends CustomPainter {
           ..strokeCap = StrokeCap.round
           ..style = PaintingStyle.stroke);
     final blush = Paint()..color = const Color(0x66E78BA7);
-    canvas.drawOval(const Rect.fromLTWH(16, 36, 6, 3), blush);
-    canvas.drawOval(const Rect.fromLTWH(42, 36, 6, 3), blush);
+    canvas.drawOval(const Rect.fromLTWH(21, 32, 5, 2.5), blush);
+    canvas.drawOval(const Rect.fromLTWH(44, 32, 5, 2.5), blush);
   }
 
   @override

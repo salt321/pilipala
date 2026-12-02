@@ -9,6 +9,8 @@ void main() {
     await tester.pumpWidget(const MaterialApp(
         home: Scaffold(body: Center(child: DesktopMascot()))));
     final tilt = find.byKey(const ValueKey('mascot-tilt'));
+    expect(find.byType(Image), findsNothing);
+    expect(find.byType(CustomPaint), findsWidgets);
     final initial = tester.widget<Transform>(tilt).transform.clone();
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
