@@ -16,6 +16,14 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory directory;
   setUpAll(() async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+        const MethodChannel('dev.fluttercommunity.plus/connectivity'),
+        (_) async => ['wifi']);
+    messenger.setMockMethodCallHandler(
+        const MethodChannel('dev.fluttercommunity.plus/connectivity_status'),
+        (_) async => null);
     directory = await Directory.systemTemp.createTemp('desktop-shell-');
     Hive.init(directory.path);
     GStrorage.setting = await Hive.openBox('setting');
@@ -33,6 +41,13 @@ void main() {
     Get.reset();
   });
   tearDownAll(() async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+        const MethodChannel('dev.fluttercommunity.plus/connectivity'), null);
+    messenger.setMockMethodCallHandler(
+        const MethodChannel('dev.fluttercommunity.plus/connectivity_status'),
+        null);
     await Hive.close();
     await directory.delete(recursive: true);
   });

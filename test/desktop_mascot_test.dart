@@ -5,6 +5,41 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pilipala/common/widgets/desktop_mascot.dart';
 
 void main() {
+  testWidgets('disconnected overrides loading and recovers without stale pause',
+      (tester) async {
+    Widget page(bool offline) => MaterialApp(
+        home: Scaffold(
+            body: DesktopMascot(
+                disconnected: offline, loading: true, playing: true)));
+    await tester.pumpWidget(page(true));
+    final paint = find.descendant(
+        of: find.byType(DesktopMascot), matching: find.byType(CustomPaint));
+    expect(
+        find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.value == '网络已断开'),
+        findsOneWidget);
+    expect(
+        paint,
+        paints
+          ..something((method, args) =>
+              method == #drawLine &&
+              args[0] == const Offset(30, 44) &&
+              args[1] == const Offset(46, 58)));
+    await tester.pumpWidget(page(false));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+        find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.value == '正在加载'),
+        findsOneWidget);
+    expect(
+        paint,
+        isNot(paints
+          ..something((method, args) =>
+              method == #drawLine && args[0] == const Offset(30, 44))));
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('loading takes priority and moves a dot without moving the body',
       (tester) async {
     Widget page(bool loading) => MaterialApp(
