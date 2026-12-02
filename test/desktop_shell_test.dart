@@ -55,15 +55,23 @@ void main() {
     final navigator = Get.key.currentState;
     final rail = tester.getRect(find.byType(NavigationRail));
     final hint = find.byKey(const ValueKey('sidebar-shortcut-hint-0'));
-    expect(hint, findsNothing);
+    final opacity = find.byKey(const ValueKey('sidebar-hint-opacity-0'));
+    expect(tester.widget<AnimatedOpacity>(opacity).opacity, 0);
     final modifier = Platform.isMacOS
         ? LogicalKeyboardKey.metaLeft
         : LogicalKeyboardKey.controlLeft;
     await tester.sendKeyDownEvent(modifier);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
     expect(hint, findsOneWidget);
-    expect(find.text(DesktopShortcutBindings.hint(DesktopCommand.sidebar1)),
-        findsOneWidget);
+    expect(find.text(Platform.isMacOS ? '⌘ 1' : 'Ctrl+1'), findsOneWidget);
+    final colors = Theme.of(tester.element(hint)).colorScheme;
+    expect((tester.widget<Container>(hint).decoration as BoxDecoration).color,
+        colors.primaryContainer);
+    final otherHint = find.byKey(const ValueKey('sidebar-shortcut-hint-1'));
+    expect(
+        (tester.widget<Container>(otherHint).decoration as BoxDecoration).color,
+        colors.surfaceContainerHighest);
     expect(tester.getRect(find.byType(NavigationRail)), rail);
     expect(Get.key.currentState, same(navigator));
     await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
@@ -75,9 +83,20 @@ void main() {
             control: true, shift: true)));
     await tester.pump();
     expect(find.text('Ctrl+Shift+A'), findsOneWidget);
+    expect(tester.widget<AnimatedOpacity>(opacity).duration,
+        const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 120));
     await tester.sendKeyUpEvent(modifier);
     await tester.pump();
-    expect(hint, findsNothing);
+    await tester.pump(const Duration(milliseconds: 60));
+    final fade = tester.widget<FadeTransition>(find
+        .descendant(of: opacity, matching: find.byType(FadeTransition))
+        .first);
+    expect(fade.opacity.value, greaterThan(0));
+    expect(fade.opacity.value, lessThan(1));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pump();
+    expect(tester.widget<AnimatedOpacity>(opacity).opacity, 0);
     await tester.sendKeyDownEvent(modifier);
     await tester.pump();
     expect(hint, findsOneWidget);
@@ -86,7 +105,9 @@ void main() {
         state: ViewFocusState.unfocused,
         direction: ViewFocusDirection.undefined));
     await tester.pump();
-    expect(hint, findsNothing);
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump();
+    expect(tester.widget<AnimatedOpacity>(opacity).opacity, 0);
     tester.binding.handleViewFocusChanged(ViewFocusEvent(
         viewId: tester.view.viewId,
         state: ViewFocusState.focused,

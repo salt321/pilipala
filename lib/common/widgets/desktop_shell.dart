@@ -44,7 +44,7 @@ class DesktopShell extends StatelessWidget {
                       !_immersive.value &&
                       Get.find<MainController>().navigationBars.length > 1;
                   final bindings =
-                      held && visible ? DesktopShortcutBindings.current : null;
+                      visible ? DesktopShortcutBindings.current : null;
                   return Row(children: [
                     if (visible)
                       NavigationRail(
@@ -70,6 +70,12 @@ class DesktopShell extends StatelessWidget {
                                   .join(' / ')
                               : '';
                           final controller = Get.find<MainController>();
+                          final colors = Theme.of(context).colorScheme;
+                          final selected = selectedIndex.value == index;
+                          final displayHint =
+                              hint.length == 3 && hint.startsWith('⌘+')
+                                  ? hint.replaceFirst('+', ' ')
+                                  : hint;
                           return NavigationRailDestination(
                               icon: Badge(
                                   isLabelVisible:
@@ -89,37 +95,54 @@ class DesktopShell extends StatelessWidget {
                                     SizedBox(
                                         height: 20,
                                         width: 76,
-                                        child: held
-                                            ? IgnorePointer(
-                                                child: Center(
-                                                    child: Container(
-                                                key: ValueKey(
-                                                    'sidebar-shortcut-hint-$index'),
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 5,
-                                                        vertical: 1),
-                                                decoration: BoxDecoration(
-                                                    color: Theme.of(context)
-                                                        .colorScheme
-                                                        .inverseSurface,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            4)),
-                                                child: FittedBox(
-                                                    fit: BoxFit.scaleDown,
-                                                    child: Text(
-                                                        hint.isEmpty
-                                                            ? '未绑定'
-                                                            : hint,
-                                                        style: TextStyle(
-                                                            fontSize: 11,
-                                                            color: Theme.of(
-                                                                    context)
-                                                                .colorScheme
-                                                                .onInverseSurface))),
-                                              )))
-                                            : const SizedBox.shrink()),
+                                        child: AnimatedOpacity(
+                                            key: ValueKey(
+                                                'sidebar-hint-opacity-$index'),
+                                            opacity: held ? 1 : 0,
+                                            duration:
+                                                MediaQuery.disableAnimationsOf(
+                                                        context)
+                                                    ? Duration.zero
+                                                    : const Duration(
+                                                        milliseconds: 120),
+                                            child: ExcludeSemantics(
+                                                excluding: !held,
+                                                child: IgnorePointer(
+                                                    child: Center(
+                                                        child: Container(
+                                                  key: ValueKey(
+                                                      'sidebar-shortcut-hint-$index'),
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                      horizontal: 5,
+                                                      vertical: 1),
+                                                  decoration: BoxDecoration(
+                                                      color: selected
+                                                          ? colors
+                                                              .primaryContainer
+                                                          : colors
+                                                              .surfaceContainerHighest,
+                                                      border: Border.all(
+                                                          color: colors
+                                                              .outlineVariant,
+                                                          width: 0.5),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              4)),
+                                                  child: FittedBox(
+                                                      fit: BoxFit.scaleDown,
+                                                      child: Text(
+                                                          displayHint.isEmpty
+                                                              ? '未绑定'
+                                                              : displayHint,
+                                                          style: TextStyle(
+                                                              fontSize: 11,
+                                                              color: selected
+                                                                  ? colors
+                                                                      .onPrimaryContainer
+                                                                  : colors
+                                                                      .onSurfaceVariant))),
+                                                )))))),
                                   ]));
                         }).toList(),
                       ),
