@@ -5,8 +5,14 @@ import 'package:flutter/material.dart';
 
 /// Presentation only: the shell supplies the existing player's reactive status.
 class DesktopMascot extends StatefulWidget {
-  const DesktopMascot({super.key, this.playing = false});
+  const DesktopMascot(
+      {super.key,
+      this.playing = false,
+      this.paused = false,
+      this.playbackIdentity});
   final bool playing;
+  final bool paused;
+  final Object? playbackIdentity;
   @override
   State<DesktopMascot> createState() => _DesktopMascotState();
 }
@@ -19,6 +25,9 @@ class _DesktopMascotState extends State<DesktopMascot>
   bool _active = true;
   bool _focused = true;
   bool _motion = false;
+  bool _pausing = false;
+  double _settleFrom = 0;
+  double _antennaFrom = 0;
   Offset _look = Offset.zero;
 
   @override
@@ -39,10 +48,24 @@ class _DesktopMascotState extends State<DesktopMascot>
   @override
   void didUpdateWidget(covariant DesktopMascot oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.playing == widget.playing) return;
+    if (oldWidget.playing == widget.playing &&
+        oldWidget.paused == widget.paused &&
+        oldWidget.playbackIdentity == widget.playbackIdentity) {
+      return;
+    }
+    final pauseTransition = oldWidget.playing &&
+        widget.paused &&
+        oldWidget.playbackIdentity == widget.playbackIdentity &&
+        _motion;
+    _settleFrom = -math.sin(_idle.value * math.pi) * 1.2;
+    _antennaFrom = math.sin(_idle.value * math.pi * 2) *
+        math.sin(_idle.value * math.pi) *
+        1.6;
     _rest?.cancel();
+    _pausing = pauseTransition;
     _idle.reset();
-    if (widget.playing && _motion) {
+    _idle.duration = Duration(milliseconds: _pausing ? 640 : 2000);
+    if ((_pausing || widget.playing) && _motion) {
       _idle.forward();
     } else {
       _scheduleIdle();
@@ -60,20 +83,25 @@ class _DesktopMascotState extends State<DesktopMascot>
     if (enabled) {
       _scheduleIdle();
     } else {
+      _pausing = false;
+      _idle.duration = const Duration(seconds: 2);
       _idle.reset();
     }
   }
 
   void _scheduleIdle() {
     _rest?.cancel();
-    if (!_motion) return;
+    if (!_motion || widget.paused) return;
     _rest = Timer(Duration(seconds: widget.playing ? 2 : 4), () {
       if (mounted && _motion) _idle.forward(from: 0);
     });
   }
 
   void _idleStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed) _scheduleIdle();
+    if (status == AnimationStatus.completed) {
+      if (_pausing) setState(() => _pausing = false);
+      _scheduleIdle();
+    }
   }
 
   void _greet(bool hovering, [Offset position = const Offset(32, 32)]) {
@@ -118,7 +146,11 @@ class _DesktopMascotState extends State<DesktopMascot>
     final colors = Theme.of(context).colorScheme;
     return Semantics(
       label: 'PiliPala 应用图标',
-      value: widget.playing ? '正在播放' : '待机',
+      value: widget.playing
+          ? '正在播放'
+          : widget.paused
+              ? '已暂停'
+              : '待机',
       image: true,
       child: MouseRegion(
         onEnter: (event) => _greet(true, event.localPosition),
@@ -138,7 +170,17 @@ class _DesktopMascotState extends State<DesktopMascot>
                 key: const ValueKey('mascot-tilt'),
                 angle: greeting * -.09,
                 child: Transform.translate(
-                  offset: Offset(0, -math.sin(_idle.value * math.pi) * 1.2),
+                  key: const ValueKey('mascot-settle'),
+                  offset: Offset(
+                      0,
+                      _pausing
+                          ? _settleFrom *
+                                  (1 -
+                                      Curves.easeOut.transform(
+                                          (_idle.value / .45)
+                                              .clamp(0.0, 1.0))) +
+                              math.sin(_idle.value * math.pi) * .5
+                          : -math.sin(_idle.value * math.pi) * 1.2),
                   child: CustomPaint(
                       size: const Size(64, 64),
                       painter: _MascotPainter(
@@ -146,6 +188,8 @@ class _DesktopMascotState extends State<DesktopMascot>
                           look: _motion ? _look : Offset.zero,
                           greeting: greeting,
                           playing: widget.playing,
+                          pausing: _pausing,
+                          antennaFrom: _antennaFrom,
                           screen: colors.surfaceContainerLow,
                           ink: colors.onSurface)),
                 ),
@@ -164,10 +208,13 @@ class _MascotPainter extends CustomPainter {
       required this.look,
       required this.greeting,
       required this.playing,
+      required this.pausing,
+      required this.antennaFrom,
       required this.screen,
       required this.ink});
   final double phase, greeting;
-  final bool playing;
+  final bool playing, pausing;
+  final double antennaFrom;
   final Offset look;
   final Color screen, ink;
 
@@ -181,7 +228,9 @@ class _MascotPainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
     final sway = playing
         ? math.sin(phase * math.pi * 2) * math.sin(phase * math.pi) * 1.6
-        : 0.0;
+        : pausing
+            ? antennaFrom * (1 - phase) * (1 - phase)
+            : 0.0;
     canvas.drawLine(const Offset(26, 15), Offset(21 + sway, 8), outline);
     canvas.drawLine(const Offset(43, 15), Offset(48 + sway, 8), outline);
     // The television bowl and its left stem form one continuous P silhouette.
@@ -202,8 +251,10 @@ class _MascotPainter extends CustomPainter {
         RRect.fromRectAndRadius(
             const Rect.fromLTWH(19, 20, 33, 19), const Radius.circular(7)),
         Paint()..color = screen);
-    final blink = phase > .46 && phase < .58
-        ? ((phase - .52).abs() / .06).clamp(.08, 1.0)
+    final blinkCenter = pausing ? .70 : .52;
+    final blinkWidth = pausing ? .15 : .06;
+    final blink = (phase - blinkCenter).abs() < blinkWidth
+        ? ((phase - blinkCenter).abs() / blinkWidth).clamp(.08, 1.0)
         : 1.0;
     final eyes = Paint()..color = ink;
     for (final x in [27.0, 43.0]) {
@@ -233,6 +284,8 @@ class _MascotPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _MascotPainter oldDelegate) =>
       playing != oldDelegate.playing ||
+      pausing != oldDelegate.pausing ||
+      antennaFrom != oldDelegate.antennaFrom ||
       phase != oldDelegate.phase ||
       look != oldDelegate.look ||
       greeting != oldDelegate.greeting ||

@@ -58,9 +58,19 @@ class DesktopShell extends StatelessWidget {
                             child: Obx(() {
                               final player = PlPlayerController.activePlayer;
                               return DesktopMascot(
+                                  playbackIdentity: player == null
+                                      ? null
+                                      : (
+                                          player,
+                                          player.previewBvid,
+                                          player.previewCid
+                                        ),
+                                  paused: player != null &&
+                                      player.dataStatus.loaded &&
+                                      player.playerStatus.paused,
                                   playing: player != null &&
-                                    player.playerStatus.playing &&
-                                    player.dataStatus.loaded &&
+                                      player.playerStatus.playing &&
+                                      player.dataStatus.loaded &&
                                       !player.isBuffering.value);
                             })),
                         onDestinationSelected: _selectTab,

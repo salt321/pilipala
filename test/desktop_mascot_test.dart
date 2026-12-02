@@ -4,6 +4,91 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pilipala/common/widgets/desktop_mascot.dart';
 
 void main() {
+  testWidgets('pause settles and blinks exactly once, then remains quiet',
+      (tester) async {
+    Widget page(bool playing, bool paused) => MaterialApp(
+        home: Scaffold(
+            body: DesktopMascot(
+                playing: playing,
+                paused: paused,
+                playbackIdentity: 'video-1')));
+    final paint = find.descendant(
+        of: find.byType(DesktopMascot), matching: find.byType(CustomPaint));
+    final closedEyes = paints
+      ..something((method, args) =>
+          method == #drawOval &&
+          (args.first as Rect).width == 4 &&
+          (args.first as Rect).height < 1);
+    await tester.pumpWidget(page(true, false));
+    await tester.pumpWidget(page(false, true));
+    await tester.pump(const Duration(milliseconds: 448));
+    expect(paint, closedEyes);
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is Semantics && widget.properties.value == '已暂停'),
+        findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 192));
+    expect(paint, isNot(closedEyes));
+    final settled = tester
+        .widget<Transform>(find.byKey(const ValueKey('mascot-settle')))
+        .transform;
+    expect(settled.getTranslation().y, closeTo(0, .001));
+    await tester.pump(const Duration(seconds: 10));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(page(false, true));
+    await tester.pump(const Duration(milliseconds: 448));
+    expect(paint, isNot(closedEyes));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(page(true, false));
+    await tester.pumpWidget(page(false, true));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpWidget(page(true, false));
+    await tester.pump(const Duration(milliseconds: 348));
+    expect(paint, isNot(closedEyes));
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'initial pause, source replacement and reduced motion do not blink',
+      (tester) async {
+    Widget page(bool playing, bool paused, String source,
+            {bool reduced = false}) =>
+        MaterialApp(
+            home: MediaQuery(
+                data: MediaQueryData(disableAnimations: reduced),
+                child: Scaffold(
+                    body: DesktopMascot(
+                        playing: playing,
+                        paused: paused,
+                        playbackIdentity: source))));
+    final paint = find.descendant(
+        of: find.byType(DesktopMascot), matching: find.byType(CustomPaint));
+    final closedEyes = paints
+      ..something((method, args) =>
+          method == #drawOval &&
+          (args.first as Rect).width == 4 &&
+          (args.first as Rect).height < 1);
+    await tester.pumpWidget(page(false, true, 'first'));
+    await tester.pump(const Duration(milliseconds: 448));
+    expect(paint, isNot(closedEyes));
+    await tester.pumpWidget(page(true, false, 'first'));
+    await tester.pumpWidget(page(false, true, 'second'));
+    await tester.pump(const Duration(milliseconds: 448));
+    expect(paint, isNot(closedEyes));
+    await tester.pumpWidget(page(true, false, 'second', reduced: true));
+    await tester.pumpWidget(page(false, true, 'second', reduced: true));
+    await tester.pump(const Duration(milliseconds: 448));
+    expect(paint, isNot(closedEyes));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(page(true, false, 'second'));
+    await tester
+        .pumpWidget(page(false, false, 'second')); // Buffering/end, not paused.
+    await tester.pump(const Duration(milliseconds: 448));
+    expect(paint, isNot(closedEyes));
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
+  });
   testWidgets(
       'playing changes expression and starts motion, pause restores idle',
       (tester) async {
