@@ -53,6 +53,7 @@ class _DesktopVolumeControlState extends State<DesktopVolumeControl> {
       _confirmed = value.clamp(0, 100).toDouble();
       if (_writing) return;
       setState(() {
+        _error = null;
         _volume = value.clamp(0, 100).toDouble();
         if (_volume > 0) _restore = _volume;
       });

@@ -17,6 +17,43 @@ Future<TestGesture> openVolume(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('late failed write after disposal does not update disposed UI',
+      (tester) async {
+    final events = StreamController<double>();
+    final pending = Completer<void>();
+    await tester.pumpWidget(volumeHost(
+        home: DesktopVolumeControl(
+            initialVolume: 40,
+            volumeChanges: events.stream,
+            setVolume: (_) => pending.future)));
+    await tester.tap(find.byTooltip('静音'));
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    expect(events.hasListener, isFalse);
+    pending.completeError(StateError('player disposed'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await tester.runAsync(events.close);
+  });
+
+  testWidgets('volume stream recovery clears stale error', (tester) async {
+    final events = StreamController<double>(sync: true);
+    await tester.pumpWidget(volumeHost(
+        home: DesktopVolumeControl(
+            initialVolume: 40,
+            volumeChanges: events.stream,
+            setVolume: (_) async {})));
+    await openVolume(tester);
+    events.addError(StateError('disconnected'));
+    await tester.pump();
+    expect(find.text('无法读取播放器音量，请重新打开面板'), findsOneWidget);
+    events.add(60);
+    await tester.pump();
+    expect(find.text('60%'), findsOneWidget);
+    expect(find.text('无法读取播放器音量，请重新打开面板'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(events.close);
+  });
   testWidgets('volume follows player and mute restores previous level',
       (tester) async {
     final events = StreamController<double>(sync: true);
