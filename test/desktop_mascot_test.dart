@@ -5,6 +5,46 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pilipala/common/widgets/desktop_mascot.dart';
 
 void main() {
+  testWidgets('login event jumps once, does not replay on mount or rebuild',
+      (tester) async {
+    Widget page(int version, {bool offline = false, bool reduced = false}) =>
+        MaterialApp(
+            home: MediaQuery(
+          data: MediaQueryData(disableAnimations: reduced),
+          child: Scaffold(
+              body: DesktopMascot(
+                  loginSuccessVersion: version,
+                  loading: true,
+                  disconnected: offline)),
+        ));
+    Finder status(String value) => find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.value == value);
+    double height() => tester
+        .widget<Transform>(find.byKey(const ValueKey('mascot-settle')))
+        .transform
+        .getTranslation()
+        .y;
+    await tester.pumpWidget(page(4));
+    expect(status('登录成功'), findsNothing);
+    expect(height(), 0);
+    await tester.pumpWidget(page(5));
+    expect(status('登录成功'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(height(), closeTo(-5, .01));
+    await tester.pumpWidget(page(5));
+    await tester.pump(const Duration(milliseconds: 451));
+    expect(status('正在加载'), findsOneWidget);
+    expect(height(), 0);
+    await tester.pumpWidget(page(6));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpWidget(page(6, offline: true));
+    expect(status('网络已断开'), findsOneWidget);
+    await tester.pumpWidget(page(7, reduced: true));
+    expect(status('登录成功'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('disconnected overrides loading and recovers without stale pause',
       (tester) async {
     Widget page(bool offline) => MaterialApp(
