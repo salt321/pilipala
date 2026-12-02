@@ -5,6 +5,8 @@ import 'package:audio_video_progress_bar/audio_video_progress_bar.dart';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_volume_controller/flutter_volume_controller.dart';
+import 'widgets/desktop_volume_control.dart';
+import 'package:pilipala/common/widgets/desktop_shell.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
@@ -372,6 +374,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           BottomControlType.fullscreen,
         ];
     for (var i = 0; i < userSpecifyItem.length; i++) {
+      if (DesktopShell.supported &&
+          userSpecifyItem[i] == BottomControlType.fullscreen &&
+          _.videoPlayerController != null) {
+        list.add(_buildDesktopVolumeButton(_.videoPlayerController!));
+      }
       if (userSpecifyItem[i] == BottomControlType.custom) {
         if (widget.customWidget != null && widget.customWidget is Widget) {
           list.add(widget.customWidget!);
@@ -383,8 +390,36 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         list.add(videoProgressWidgets[userSpecifyItem[i]]!);
       }
     }
+    if (DesktopShell.supported &&
+        !userSpecifyItem.contains(BottomControlType.fullscreen) &&
+        _.videoPlayerController != null) {
+      list.add(_buildDesktopVolumeButton(_.videoPlayerController!));
+    }
     return list;
   }
+
+  Widget _buildDesktopVolumeButton(Player player) => StreamBuilder<double>(
+      stream: player.stream.volume,
+      initialData: player.state.volume,
+      builder: (context, snapshot) {
+        final volume = snapshot.data ?? player.state.volume;
+        return IconButton(
+          tooltip: snapshot.hasError ? '音量状态不可用，点击重试' : '音量 ${volume.round()}%',
+          iconSize: 21,
+          color: Colors.white,
+          icon: Icon(volume == 0
+              ? Icons.volume_off
+              : volume < 50
+                  ? Icons.volume_down
+                  : Icons.volume_up),
+          onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => DesktopVolumeControl(
+                  initialVolume: player.state.volume,
+                  volumeChanges: player.stream.volume,
+                  setVolume: player.setVolume)),
+        );
+      });
 
   @override
   Widget build(BuildContext context) {
