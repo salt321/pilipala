@@ -553,7 +553,8 @@ class VideoIntroController extends GetxController {
     }
 
     if (isCustomPlaylist) {
-      videoDetailCtr.activePlaylistIndex.value = nextIndex;
+      await videoDetailCtr.playQueueItem(nextIndex);
+      return;
     }
 
     final nextItem = episodes[nextIndex];

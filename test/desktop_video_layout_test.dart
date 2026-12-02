@@ -8,6 +8,29 @@ import 'package:pilipala/common/widgets/desktop_shortcuts.dart';
 import 'package:pilipala/pages/video/detail/widgets/desktop_layout.dart';
 
 void main() {
+  testWidgets('desktop queue replaces detail slot without replacing player',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: DesktopVideoLayout(
+                fullScreen: false,
+                onBack: () {},
+                onExitFullScreen: () {},
+                player: const SizedBox(key: ValueKey('stable-player')),
+                details: const Text('原有评论'),
+                queue: const Text('当前队列')))));
+    final player = tester.element(find.byKey(const ValueKey('stable-player')));
+    expect(find.text('原有评论'), findsOneWidget);
+    await tester.tap(find.text('播放队列'));
+    await tester.pumpAndSettle();
+    expect(find.text('当前队列'), findsOneWidget);
+    expect(find.text('原有评论'), findsNothing);
+    expect(tester.element(find.byKey(const ValueKey('stable-player'))),
+        same(player));
+    await tester.tap(find.text('简介 / 评论'));
+    await tester.pumpAndSettle();
+    expect(find.text('原有评论'), findsOneWidget);
+  });
   testWidgets('back hint reads current user binding and updates while held',
       (tester) async {
     final directory = await tester.runAsync(() async {
