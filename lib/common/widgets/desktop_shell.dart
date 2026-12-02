@@ -38,7 +38,7 @@ class DesktopShell extends StatelessWidget {
     return DesktopShortcutHost(
         sidebarLabels: _shortcutLabels,
         onSidebarSelect: _selectTab,
-        child: _SidebarShortcutHints(
+        child: DesktopShortcutHints(
             builder: (context, held) => Material(child: Obx(() {
                   final visible = ready.value &&
                       !_immersive.value &&
@@ -70,12 +70,7 @@ class DesktopShell extends StatelessWidget {
                                   .join(' / ')
                               : '';
                           final controller = Get.find<MainController>();
-                          final colors = Theme.of(context).colorScheme;
                           final selected = selectedIndex.value == index;
-                          final displayHint =
-                              hint.length == 3 && hint.startsWith('⌘+')
-                                  ? hint.replaceFirst('+', ' ')
-                                  : hint;
                           return NavigationRailDestination(
                               icon: Badge(
                                   isLabelVisible:
@@ -92,57 +87,14 @@ class DesktopShell extends StatelessWidget {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Text(item['label']),
-                                    SizedBox(
-                                        height: 20,
-                                        width: 76,
-                                        child: AnimatedOpacity(
-                                            key: ValueKey(
-                                                'sidebar-hint-opacity-$index'),
-                                            opacity: held ? 1 : 0,
-                                            duration:
-                                                MediaQuery.disableAnimationsOf(
-                                                        context)
-                                                    ? Duration.zero
-                                                    : const Duration(
-                                                        milliseconds: 120),
-                                            child: ExcludeSemantics(
-                                                excluding: !held,
-                                                child: IgnorePointer(
-                                                    child: Center(
-                                                        child: Container(
-                                                  key: ValueKey(
-                                                      'sidebar-shortcut-hint-$index'),
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                      horizontal: 5,
-                                                      vertical: 1),
-                                                  decoration: BoxDecoration(
-                                                      color: selected
-                                                          ? colors
-                                                              .primaryContainer
-                                                          : colors
-                                                              .surfaceContainerHighest,
-                                                      border: Border.all(
-                                                          color: colors
-                                                              .outlineVariant,
-                                                          width: 0.5),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              4)),
-                                                  child: FittedBox(
-                                                      fit: BoxFit.scaleDown,
-                                                      child: Text(
-                                                          displayHint.isEmpty
-                                                              ? '未绑定'
-                                                              : displayHint,
-                                                          style: TextStyle(
-                                                              fontSize: 11,
-                                                              color: selected
-                                                                  ? colors
-                                                                      .onPrimaryContainer
-                                                                  : colors
-                                                                      .onSurfaceVariant))),
-                                                )))))),
+                                    DesktopShortcutKeycap(
+                                        text: hint,
+                                        visible: held,
+                                        selected: selected,
+                                        opacityKey: ValueKey(
+                                            'sidebar-hint-opacity-$index'),
+                                        labelKey: ValueKey(
+                                            'sidebar-shortcut-hint-$index')),
                                   ]));
                         }).toList(),
                       ),
@@ -160,15 +112,74 @@ class DesktopShell extends StatelessWidget {
   }
 }
 
-/// Observes in-app modifier state without consuming navigation shortcuts.
-class _SidebarShortcutHints extends StatefulWidget {
-  const _SidebarShortcutHints({required this.builder});
-  final Widget Function(BuildContext, bool) builder;
+/// Shared presentation only; callers supply the resolved user binding.
+class DesktopShortcutKeycap extends StatelessWidget {
+  const DesktopShortcutKeycap(
+      {super.key,
+      required this.text,
+      required this.visible,
+      this.selected = false,
+      this.width = 76,
+      this.opacityKey,
+      this.labelKey});
+  final String text;
+  final bool visible, selected;
+  final double width;
+  final Key? opacityKey, labelKey;
+
   @override
-  State<_SidebarShortcutHints> createState() => _SidebarShortcutHintsState();
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final label = text.length == 3 && text.startsWith('⌘+')
+        ? text.replaceFirst('+', ' ')
+        : text;
+    return SizedBox(
+        height: 20,
+        width: width,
+        child: AnimatedOpacity(
+          key: opacityKey,
+          opacity: visible ? 1 : 0,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 120),
+          child: ExcludeSemantics(
+              excluding: !visible,
+              child: IgnorePointer(
+                child: Center(
+                    child: Container(
+                  key: labelKey,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(
+                      color: selected
+                          ? colors.primaryContainer
+                          : colors.surfaceContainerHighest,
+                      border:
+                          Border.all(color: colors.outlineVariant, width: 0.5),
+                      borderRadius: BorderRadius.circular(4)),
+                  child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(label.isEmpty ? '未绑定' : label,
+                          style: TextStyle(
+                              fontSize: 11,
+                              color: selected
+                                  ? colors.onPrimaryContainer
+                                  : colors.onSurfaceVariant))),
+                )),
+              )),
+        ));
+  }
 }
 
-class _SidebarShortcutHintsState extends State<_SidebarShortcutHints>
+/// Observes in-app modifier state without consuming navigation shortcuts.
+class DesktopShortcutHints extends StatefulWidget {
+  const DesktopShortcutHints({super.key, required this.builder});
+  final Widget Function(BuildContext, bool) builder;
+  @override
+  State<DesktopShortcutHints> createState() => _DesktopShortcutHintsState();
+}
+
+class _DesktopShortcutHintsState extends State<DesktopShortcutHints>
     with WidgetsBindingObserver {
   bool _held = false;
   bool _focused = true;
@@ -177,6 +188,9 @@ class _SidebarShortcutHintsState extends State<_SidebarShortcutHints>
   @override
   void initState() {
     super.initState();
+    _held = Platform.isMacOS
+        ? HardwareKeyboard.instance.isMetaPressed
+        : HardwareKeyboard.instance.isControlPressed;
     HardwareKeyboard.instance.addHandler(_onKey);
     WidgetsBinding.instance.addObserver(this);
     DesktopShortcutBindings.revision.addListener(_bindingsChanged);
@@ -196,7 +210,7 @@ class _SidebarShortcutHintsState extends State<_SidebarShortcutHints>
   }
 
   void _bindingsChanged() {
-    if (mounted && _held) setState(() {});
+    if (mounted) setState(() {});
   }
 
   @override

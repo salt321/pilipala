@@ -59,12 +59,33 @@ class _DesktopVideoLayoutState extends State<DesktopVideoLayout> {
                                 bottom:
                                     BorderSide(color: colors.outlineVariant))),
                         child: Row(children: [
-                          Tooltip(
-                              message: '返回上一页（快捷键可在设置中修改）',
-                              child: TextButton.icon(
-                                  onPressed: onBack,
-                                  icon: const Icon(Icons.arrow_back, size: 20),
-                                  label: const Text('返回上一页'))),
+                          DesktopShortcutHints(
+                              builder: (context, held) => Tooltip(
+                                  message:
+                                      '返回上一页（${DesktopShortcutBindings.hint(DesktopCommand.back)}）',
+                                  child: TextButton.icon(
+                                      style: TextButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 12, vertical: 4)),
+                                      onPressed: onBack,
+                                      icon: const Icon(Icons.arrow_back,
+                                          size: 20),
+                                      label: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Text('返回上一页'),
+                                            DesktopShortcutKeycap(
+                                              text:
+                                                  DesktopShortcutBindings.hint(
+                                                      DesktopCommand.back),
+                                              visible: held,
+                                              width: 120,
+                                              opacityKey: const ValueKey(
+                                                  'video-back-hint-opacity'),
+                                              labelKey: const ValueKey(
+                                                  'video-back-hint'),
+                                            ),
+                                          ])))),
                           const VerticalDivider(
                               indent: 16, endIndent: 16, width: 28),
                           Text('视频详情',

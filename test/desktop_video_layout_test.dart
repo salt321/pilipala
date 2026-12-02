@@ -1,11 +1,58 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 import 'package:pilipala/common/widgets/desktop_shortcuts.dart';
 import 'package:pilipala/pages/video/detail/widgets/desktop_layout.dart';
 
 void main() {
+  testWidgets('back hint reads current user binding and updates while held',
+      (tester) async {
+    final directory = await tester.runAsync(() async {
+      final dir = await Directory.systemTemp.createTemp('back-hint-');
+      Hive.init(dir.path);
+      await Hive.openBox('setting');
+      return dir;
+    });
+    addTearDown(() async {
+      await Hive.close();
+      await directory!.delete(recursive: true);
+    });
+    await tester.pumpWidget(MaterialApp(
+      builder: (_, child) => DesktopShortcutHost(child: child!),
+      home: Scaffold(
+          body: DesktopVideoLayout(
+              fullScreen: false,
+              onBack: () {},
+              onExitFullScreen: () {},
+              player: const SizedBox.expand(),
+              details: const SizedBox.expand())),
+    ));
+    final opacity = find.byKey(const ValueKey('video-back-hint-opacity'));
+    expect(tester.widget<AnimatedOpacity>(opacity).opacity, 0);
+    final modifier = Platform.isMacOS
+        ? LogicalKeyboardKey.metaLeft
+        : LogicalKeyboardKey.controlLeft;
+    await tester.sendKeyDownEvent(modifier);
+    await tester.pumpAndSettle();
+    expect(tester.widget<AnimatedOpacity>(opacity).opacity, 1);
+    expect(find.text(DesktopShortcutBindings.hint(DesktopCommand.back)),
+        findsOneWidget);
+    await tester.runAsync(() => DesktopShortcutBindings.save(
+        DesktopCommand.back,
+        const SingleActivator(LogicalKeyboardKey.keyB,
+            control: true, shift: true)));
+    await tester.pump();
+    expect(find.text('Ctrl+Shift+B'), findsOneWidget);
+    expect(find.byTooltip('返回上一页（Ctrl+Shift+B）'), findsOneWidget);
+    await tester.sendKeyUpEvent(modifier);
+    await tester.pumpAndSettle();
+    expect(tester.widget<AnimatedOpacity>(opacity).opacity, 0);
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('edge handle hides details without remounting the player',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(1200, 760));
