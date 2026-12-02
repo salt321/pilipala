@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ViewFocusEvent, ViewFocusState;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 /// Presentation only: the shell supplies the existing player's reactive status.
@@ -47,6 +48,7 @@ class _DesktopMascotState extends State<DesktopMascot>
         AnimationController(vsync: this, duration: const Duration(seconds: 2))
           ..addStatusListener(_idleStatus);
     WidgetsBinding.instance.addObserver(this);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_trackPointer);
   }
 
   @override
@@ -113,6 +115,7 @@ class _DesktopMascotState extends State<DesktopMascot>
       }
     } else {
       _celebration.reset();
+      _look = Offset.zero;
       _pausing = false;
       _idle.duration = const Duration(seconds: 2);
       _idle.reset();
@@ -143,19 +146,39 @@ class _DesktopMascotState extends State<DesktopMascot>
     if (mounted) setState(() {});
   }
 
-  void _greet(bool hovering, [Offset position = const Offset(32, 32)]) {
-    setState(() {
-      _hovered = hovering;
-      _look = hovering
-          ? Offset(((position.dx - 32) / 32).clamp(-1, 1),
-              ((position.dy - 32) / 32).clamp(-1, 1))
-          : Offset.zero;
-    });
+  void _greet(bool hovering) {
+    setState(() => _hovered = hovering);
+  }
+
+  /// Window-wide events update only this mascot, not the desktop shell.
+  void _trackPointer(PointerEvent event) {
+    if (!mounted ||
+        event.viewId != View.of(context).viewId ||
+        event.kind != PointerDeviceKind.mouse) {
+      return;
+    }
+    if (event is PointerRemovedEvent) {
+      if (_look != Offset.zero) setState(() => _look = Offset.zero);
+      return;
+    }
+    if (!_motion ||
+        (event is! PointerHoverEvent && event is! PointerMoveEvent)) {
+      return;
+    }
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final direction =
+        box.globalToLocal(event.position) - box.size.center(Offset.zero);
+    final look = direction / math.sqrt(direction.distanceSquared + 96 * 96);
+    if ((_look - look).distanceSquared > .000001) {
+      setState(() => _look = look);
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _active = state == AppLifecycleState.resumed;
+    if (!_active) _look = Offset.zero;
     setState(_syncMotion);
   }
 
@@ -174,6 +197,7 @@ class _DesktopMascotState extends State<DesktopMascot>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_trackPointer);
     _rest?.cancel();
     _idle.removeStatusListener(_idleStatus);
     _idle.dispose();
@@ -200,8 +224,7 @@ class _DesktopMascotState extends State<DesktopMascot>
                           : '待机',
       image: true,
       child: MouseRegion(
-        onEnter: (event) => _greet(true, event.localPosition),
-        onHover: (event) => _greet(true, event.localPosition),
+        onEnter: (_) => _greet(true),
         onExit: (_) => _greet(false),
         child: RepaintBoundary(
             child: SizedBox(

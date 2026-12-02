@@ -5,6 +5,44 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pilipala/common/widgets/desktop_mascot.dart';
 
 void main() {
+  testWidgets('eyes follow distant window pointer and reset when it leaves',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(body: Center(child: DesktopMascot()))));
+    final paint = find.descendant(
+        of: find.byType(DesktopMascot), matching: find.byType(CustomPaint));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(700, 500));
+    await mouse.moveTo(const Offset(750, 550));
+    await tester.pump();
+    expect(
+        paint,
+        paints
+          ..something((method, args) =>
+              method == #drawOval &&
+              (args.first as Rect).center.dx > 43.5 &&
+              (args.first as Rect).center.dy > 27));
+    await mouse.moveTo(const Offset(50, 50));
+    await tester.pump();
+    expect(
+        paint,
+        paints
+          ..something((method, args) =>
+              method == #drawOval &&
+              (args.first as Rect).center.dx < 26.5 &&
+              (args.first as Rect).center.dy < 27));
+    await mouse.removePointer();
+    await tester.pump();
+    expect(
+        paint,
+        paints
+          ..something((method, args) =>
+              method == #drawOval &&
+              (args.first as Rect).center == const Offset(27, 27)));
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('login event jumps once, does not replay on mount or rebuild',
       (tester) async {
     Widget page(int version, {bool offline = false, bool reduced = false}) =>
