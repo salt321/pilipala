@@ -27,7 +27,6 @@ class SettingPage extends StatelessWidget {
               onTap: () => Get.to(() => const DesktopShortcutSettingsPage()),
               title: const Text('桌面快捷键'),
               subtitle: const Text('自定义按键、冲突检查与恢复默认'),
-              leading: const Icon(Icons.keyboard_outlined),
             ),
           ListTile(
             onTap: () => Get.toNamed('/privacySetting'),
