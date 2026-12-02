@@ -8,6 +8,7 @@ import 'package:hive/hive.dart';
 import 'package:ns_danmaku/ns_danmaku.dart';
 import 'package:pilipala/http/constants.dart';
 import 'package:pilipala/http/user.dart';
+import 'package:pilipala/http/search.dart';
 import 'package:pilipala/http/video.dart';
 import 'package:pilipala/models/common/reply_type.dart';
 import 'package:pilipala/models/common/search_type.dart';
@@ -54,6 +55,80 @@ class VideoDetailController extends GetxController
   int offlineCurrentIndex = 0;
   late OfflinePlaybackQueue offlineQueue;
   bool _offlineSwitching = false;
+  final RxInt queueRevision = 0.obs;
+  final RxBool queueBusy = false.obs;
+
+  int get queueLength => isOffline ? offlineItems.length : mediaList.length;
+  int get queueCurrentIndex =>
+      isOffline ? offlineCurrentIndex : activePlaylistIndex.value;
+
+  void editQueue(List<int> oldIndexes) {
+    if (_offlineSwitching || queueBusy.value) return;
+    final current = queueCurrentIndex;
+    if (!oldIndexes.contains(current) ||
+        oldIndexes.toSet().length != oldIndexes.length ||
+        oldIndexes.any((i) => i < 0 || i >= queueLength)) {
+      SmartDialog.showToast('队列变更无效，不能移除正在播放的视频');
+      return;
+    }
+    if (isOffline) {
+      offlineQueue.remap(oldIndexes);
+      final reordered = oldIndexes.map((i) => offlineItems[i]).toList();
+      offlineItems
+        ..clear()
+        ..addAll(reordered);
+      offlineCurrentIndex = oldIndexes.indexOf(current);
+    } else {
+      mediaList.assignAll(oldIndexes.map((i) => mediaList[i]).toList());
+    }
+    activePlaylistIndex.value = oldIndexes.indexOf(current);
+    queueRevision.value++;
+  }
+
+  void queuePlayNext(int index) {
+    if (_offlineSwitching ||
+        queueBusy.value ||
+        index < 0 ||
+        index >= queueLength ||
+        index == queueCurrentIndex) {
+      return;
+    }
+    final current = queueCurrentIndex;
+    final order = List<int>.generate(queueLength, (i) => i)..remove(index);
+    order.insert(order.indexOf(current) + 1, index);
+    editQueue(order);
+    if (isOffline) {
+      offlineQueue.playNext(offlineCurrentIndex + 1);
+    } else {
+      lockMediaPlaylist.value = true;
+    }
+  }
+
+  Future<void> playQueueItem(int index) async {
+    if (_offlineSwitching ||
+        queueBusy.value ||
+        index < 0 ||
+        index >= queueLength) {
+      return;
+    }
+    if (isOffline) {
+      await _switchOfflineItem(index, () => offlineQueue.select(index));
+      return;
+    }
+    queueBusy.value = true;
+    try {
+      final item = mediaList[index];
+      final nextCid = await SearchHttp.ab2c(aid: item.id, bvid: item.bvid!);
+      if (isClosed) return;
+      if (nextCid <= 0) throw StateError('Video part unavailable');
+      await changeMediaList(
+          item.bvid!, nextCid, item.id, item.cover ?? '', index);
+    } catch (_) {
+      SmartDialog.showToast('无法切换队列视频，请检查网络或视频权限后重试');
+    } finally {
+      queueBusy.value = false;
+    }
+  }
 
   bool get isOffline => sourceType.value == 'offline';
 
@@ -601,18 +676,25 @@ class VideoDetailController extends GetxController
         ? offlineQueue.peekPrevious()
         : offlineQueue.peekNext(automatic: automatic);
     if (target == null) return false;
-    _offlineSwitching = true;
-    final previous = offlineCurrentIndex;
-    offlineCurrentItem.value = offlineItems[target];
-    try {
-      await _initializeOfflineSource(
-          forceFromStart: automatic && target == previous);
-      if (isClosed) return false;
+    return _switchOfflineItem(target, () {
       if (offset < 0) {
         offlineQueue.commitPrevious();
       } else {
         offlineQueue.commitNext(automatic: automatic);
       }
+    }, forceFromStart: automatic && target == offlineCurrentIndex);
+  }
+
+  Future<bool> _switchOfflineItem(int target, VoidCallback commit,
+      {bool forceFromStart = false}) async {
+    _offlineSwitching = true;
+    queueBusy.value = true;
+    final previous = offlineCurrentIndex;
+    offlineCurrentItem.value = offlineItems[target];
+    try {
+      await _initializeOfflineSource(forceFromStart: forceFromStart);
+      if (isClosed) return false;
+      commit();
       offlineCurrentIndex = target;
       activePlaylistIndex.value = target;
       activePlaylistBvid.value = offlineItems[target].bvid;
@@ -627,6 +709,7 @@ class VideoDetailController extends GetxController
       return false;
     } finally {
       _offlineSwitching = false;
+      queueBusy.value = false;
     }
   }
 
@@ -846,7 +929,7 @@ class VideoDetailController extends GetxController
     cid.value = cidVal;
     danmakuCid.value = cidVal;
     cover.value = coverVal;
-    queryVideoUrl(
+    await queryVideoUrl(
       resumeHistoryProgress: resumePlaylistProgress.value,
     );
     clearSubtitleContent();
@@ -862,7 +945,7 @@ class VideoDetailController extends GetxController
     } catch (_) {}
     videoIntroCtr.lastPlayCid.value = cidVal;
     videoIntroCtr.bvid = bvidVal;
-    replyReplyBottomSheetCtr!.close();
+    replyReplyBottomSheetCtr?.close();
     await videoIntroCtr.queryVideoIntro();
   }
 

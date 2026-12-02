@@ -21,7 +21,8 @@ class OfflinePlaybackQueue {
     }
   }
 
-  final int length;
+  int length;
+  int? _priorityNext;
   final OfflinePlayMode mode;
   final Random _random;
   final List<int> _remaining = [];
@@ -30,8 +31,54 @@ class OfflinePlaybackQueue {
 
   int get current => _history[_cursor];
 
+  void playNext(int index) {
+    if (index < 0 || index >= length) {
+      throw RangeError.range(index, 0, length - 1);
+    }
+    _priorityNext = index;
+  }
+
+  void select(int index) {
+    if (index < 0 || index >= length) {
+      throw RangeError.range(index, 0, length - 1);
+    }
+    _history.removeRange(_cursor + 1, _history.length);
+    _history.add(index);
+    _cursor++;
+    _remaining.remove(index);
+    if (_priorityNext == index) _priorityNext = null;
+  }
+
+  /// Maps old indexes to a reordered subset without discarding playback history.
+  void remap(List<int> oldIndexes) {
+    final mapping = <int, int>{
+      for (var i = 0; i < oldIndexes.length; i++) oldIndexes[i]: i
+    };
+    if (mapping.length != oldIndexes.length ||
+        !mapping.containsKey(current) ||
+        oldIndexes.any((i) => i < 0 || i >= length)) {
+      throw ArgumentError(
+          'Queue edit must retain the current item and unique valid indexes');
+    }
+    final before = _history.take(_cursor + 1).where(mapping.containsKey).length;
+    final history =
+        _history.where(mapping.containsKey).map((i) => mapping[i]!).toList();
+    final remaining =
+        _remaining.where(mapping.containsKey).map((i) => mapping[i]!).toList();
+    _history
+      ..clear()
+      ..addAll(history);
+    _remaining
+      ..clear()
+      ..addAll(remaining);
+    _cursor = before - 1;
+    _priorityNext = mapping[_priorityNext];
+    length = oldIndexes.length;
+  }
+
   int? peekNext({bool automatic = false}) {
     if (automatic && mode == OfflinePlayMode.singleRepeat) return current;
+    if (_priorityNext != null) return _priorityNext;
     if (_cursor + 1 < _history.length) return _history[_cursor + 1];
     if (mode == OfflinePlayMode.shuffle) {
       if (_remaining.isEmpty) _refill();
@@ -50,8 +97,13 @@ class OfflinePlaybackQueue {
 
   void commitNext({bool automatic = false}) {
     final target = peekNext(automatic: automatic);
-    if (target == null || (automatic && mode == OfflinePlayMode.singleRepeat))
+    if (target == null || (automatic && mode == OfflinePlayMode.singleRepeat)) {
       return;
+    }
+    if (_priorityNext != null) {
+      select(target);
+      return;
+    }
     if (_cursor + 1 < _history.length) {
       _cursor++;
       return;

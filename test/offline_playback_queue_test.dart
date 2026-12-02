@@ -5,6 +5,20 @@ import 'package:pilipala/models/offline_playback_queue.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 
 void main() {
+  test('editing queue preserves current identity and actual history', () {
+    final queue = OfflinePlaybackQueue(
+        length: 4, startIndex: 0, mode: OfflinePlayMode.shuffle);
+    queue.select(2);
+    queue.remap([3, 2, 0]);
+    expect(queue.current, 1);
+    expect(queue.peekPrevious(), 2);
+    queue.playNext(0);
+    expect(queue.peekNext(), 0);
+    queue.commitNext();
+    expect(queue.current, 0);
+    expect(queue.peekPrevious(), 1);
+    expect(() => queue.remap([1, 2]), throwsArgumentError);
+  });
   test('顺序结束停止，列表循环回到首项', () {
     for (final mode in [
       OfflinePlayMode.sequential,
