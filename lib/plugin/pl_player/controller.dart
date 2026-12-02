@@ -22,6 +22,7 @@ import 'package:pilipala/utils/feed_back.dart';
 import 'package:pilipala/utils/global_data_cache.dart';
 import 'package:pilipala/utils/storage.dart';
 import 'package:pilipala/services/playlist_progress.dart';
+import 'package:pilipala/services/desktop_player_volume.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:status_bar_control/status_bar_control.dart';
 import 'package:universal_platform/universal_platform.dart';
@@ -199,6 +200,22 @@ class PlPlayerController {
 
   /// [videoPlayerController] instace of Player
   Player? get videoPlayerController => _videoPlayerController;
+  late final DesktopPlayerVolume desktopVolume = DesktopPlayerVolume(
+      read: () => GStrorage.setting.get(DesktopPlayerVolume.storageKey),
+      save: (value) =>
+          GStrorage.setting.put(DesktopPlayerVolume.storageKey, value));
+
+  Future<void> changeDesktopVolume(
+      {double? value, double? delta, bool toggle = false}) {
+    final player = _videoPlayerController;
+    if (player == null) return Future.error(StateError('Player unavailable'));
+    return desktopVolume.change((next) async {
+      if (!identical(player, _videoPlayerController)) {
+        throw StateError('Player replaced');
+      }
+      await player.setVolume(next);
+    }, value: value, delta: delta, toggle: toggle);
+  }
 
   /// [videoController] instace of Player
   VideoController? get videoController => _videoController;
@@ -466,6 +483,14 @@ class PlPlayerController {
         );
 
     var pp = player.platform as NativePlayer;
+    if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) {
+      try {
+        if (_videoPlayerController == null) desktopVolume.load();
+      } catch (_) {
+        SmartDialog.showToast('保存的音量不可用，使用当前音量');
+      }
+      await player.setVolume(desktopVolume.volume);
+    }
     // 解除倍速限制
     await pp.setProperty("af", "scaletempo2=max-speed=8");
     //  音量不一致
