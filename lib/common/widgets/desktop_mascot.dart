@@ -10,10 +10,12 @@ class DesktopMascot extends StatefulWidget {
       this.playing = false,
       this.paused = false,
       this.loading = false,
+      this.disconnected = false,
       this.playbackIdentity});
   final bool playing;
   final bool paused;
   final bool loading;
+  final bool disconnected;
   final Object? playbackIdentity;
   @override
   State<DesktopMascot> createState() => _DesktopMascotState();
@@ -53,10 +55,13 @@ class _DesktopMascotState extends State<DesktopMascot>
     if (oldWidget.playing == widget.playing &&
         oldWidget.paused == widget.paused &&
         oldWidget.loading == widget.loading &&
+        oldWidget.disconnected == widget.disconnected &&
         oldWidget.playbackIdentity == widget.playbackIdentity) {
       return;
     }
     final pauseTransition = oldWidget.playing &&
+        !oldWidget.disconnected &&
+        !widget.disconnected &&
         !oldWidget.loading &&
         !widget.loading &&
         widget.paused &&
@@ -70,9 +75,10 @@ class _DesktopMascotState extends State<DesktopMascot>
     _pausing = pauseTransition;
     _idle.reset();
     _idle.duration = Duration(milliseconds: _pausing ? 640 : 2000);
-    if (widget.loading && _motion) {
+    if (widget.loading && !widget.disconnected && _motion) {
       _idle.repeat();
-    } else if ((_pausing || widget.playing) && _motion) {
+    } else if ((_pausing || (widget.playing && !widget.disconnected)) &&
+        _motion) {
       _idle.forward();
     } else {
       _scheduleIdle();
@@ -88,7 +94,7 @@ class _DesktopMascotState extends State<DesktopMascot>
     _motion = enabled;
     _rest?.cancel();
     if (enabled) {
-      if (widget.loading) {
+      if (widget.loading && !widget.disconnected) {
         _idle.repeat();
       } else {
         _scheduleIdle();
@@ -102,8 +108,11 @@ class _DesktopMascotState extends State<DesktopMascot>
 
   void _scheduleIdle() {
     _rest?.cancel();
-    if (!_motion || widget.paused || widget.loading) return;
-    _rest = Timer(Duration(seconds: widget.playing ? 2 : 4), () {
+    if (!_motion || (!widget.disconnected && (widget.paused || widget.loading))) {
+      return;
+    }
+    _rest = Timer(
+        Duration(seconds: widget.playing && !widget.disconnected ? 2 : 4), () {
       if (mounted && _motion) _idle.forward(from: 0);
     });
   }
@@ -157,13 +166,15 @@ class _DesktopMascotState extends State<DesktopMascot>
     final colors = Theme.of(context).colorScheme;
     return Semantics(
       label: 'PiliPala 应用图标',
-      value: widget.loading
-          ? '正在加载'
-          : widget.playing
-              ? '正在播放'
-              : widget.paused
-                  ? '已暂停'
-                  : '待机',
+      value: widget.disconnected
+          ? '网络已断开'
+          : widget.loading
+              ? '正在加载'
+              : widget.playing
+                  ? '正在播放'
+                  : widget.paused
+                      ? '已暂停'
+                      : '待机',
       image: true,
       child: MouseRegion(
         onEnter: (event) => _greet(true, event.localPosition),
@@ -174,7 +185,14 @@ class _DesktopMascotState extends State<DesktopMascot>
           width: 64,
           height: 64,
           child: TweenAnimationBuilder<double>(
-            tween: Tween(end: _hovered && _motion && !widget.loading ? 1 : 0),
+            tween: Tween(
+                end: !_motion
+                    ? 0
+                    : widget.disconnected
+                        ? .6
+                        : _hovered && !widget.loading
+                            ? 1
+                            : 0),
             duration:
                 _motion ? const Duration(milliseconds: 180) : Duration.zero,
             builder: (context, greeting, _) => AnimatedBuilder(
@@ -186,7 +204,7 @@ class _DesktopMascotState extends State<DesktopMascot>
                   key: const ValueKey('mascot-settle'),
                   offset: Offset(
                       0,
-                      widget.loading
+                      widget.loading && !widget.disconnected
                           ? 0
                           : _pausing
                               ? _settleFrom *
@@ -202,8 +220,11 @@ class _DesktopMascotState extends State<DesktopMascot>
                           phase: _idle.value,
                           look: _motion ? _look : Offset.zero,
                           greeting: greeting,
-                          playing: widget.playing && !widget.loading,
-                          loading: widget.loading,
+                          playing: widget.playing &&
+                              !widget.loading &&
+                              !widget.disconnected,
+                          loading: widget.loading && !widget.disconnected,
+                          disconnected: widget.disconnected,
                           pausing: _pausing,
                           antennaFrom: _antennaFrom,
                           screen: colors.surfaceContainerLow,
@@ -225,12 +246,13 @@ class _MascotPainter extends CustomPainter {
       required this.greeting,
       required this.playing,
       required this.loading,
+      required this.disconnected,
       required this.pausing,
       required this.antennaFrom,
       required this.screen,
       required this.ink});
   final double phase, greeting;
-  final bool playing, pausing, loading;
+  final bool playing, pausing, loading, disconnected;
   final double antennaFrom;
   final Offset look;
   final Color screen, ink;
@@ -288,6 +310,20 @@ class _MascotPainter extends CustomPainter {
     final smile = Path()
       ..moveTo(31, 33)
       ..quadraticBezierTo(35, (playing ? 39 : 36) + greeting, 39, 33);
+    if (disconnected) {
+      smile.reset();
+      smile.moveTo(31, 34);
+      smile.lineTo(34, 32.5);
+      smile.lineTo(37, 34);
+      smile.lineTo(39, 33);
+      canvas.drawLine(
+          const Offset(24, 22),
+          const Offset(29, 23),
+          Paint()
+            ..color = ink
+            ..strokeWidth = 1.2
+            ..strokeCap = StrokeCap.round);
+    }
     if (playing) smile.close();
     canvas.drawPath(
         smile,
@@ -309,12 +345,26 @@ class _MascotPainter extends CustomPainter {
             ..strokeWidth = 1);
       canvas.drawCircle(dot, 1.8, Paint()..color = ink);
     }
+    if (disconnected) {
+      final mark = Paint()
+        ..color = ink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..strokeCap = StrokeCap.round;
+      canvas.drawArc(const Rect.fromLTWH(29, 44, 18, 14), math.pi * 1.2,
+          math.pi * .6, false, mark);
+      canvas.drawArc(const Rect.fromLTWH(33, 48, 10, 8), math.pi * 1.2,
+          math.pi * .6, false, mark);
+      canvas.drawCircle(const Offset(38, 55), 1, Paint()..color = ink);
+      canvas.drawLine(const Offset(30, 44), const Offset(46, 58), mark);
+    }
   }
 
   @override
   bool shouldRepaint(covariant _MascotPainter oldDelegate) =>
       playing != oldDelegate.playing ||
       loading != oldDelegate.loading ||
+      disconnected != oldDelegate.disconnected ||
       pausing != oldDelegate.pausing ||
       antennaFrom != oldDelegate.antennaFrom ||
       phase != oldDelegate.phase ||

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'desktop_shortcuts.dart';
 import 'desktop_mascot.dart';
+import 'desktop_network_monitor.dart';
 import 'package:pilipala/plugin/pl_player/controller.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/models/common/dynamic_badge_mode.dart';
@@ -55,29 +56,34 @@ class DesktopShell extends StatelessWidget {
                         labelType: NavigationRailLabelType.all,
                         leading: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 12),
-                            child: Obx(() {
-                              final player = PlPlayerController.activePlayer;
-                              return DesktopMascot(
-                                  loading: player != null &&
-                                      (player.dataStatus.loading ||
-                                          (player.dataStatus.loaded &&
-                                              player.isBuffering.value &&
-                                              !player.playerStatus.completed)),
-                                  playbackIdentity: player == null
-                                      ? null
-                                      : (
-                                          player,
-                                          player.previewBvid,
-                                          player.previewCid
-                                        ),
-                                  paused: player != null &&
-                                      player.dataStatus.loaded &&
-                                      player.playerStatus.paused,
-                                  playing: player != null &&
-                                      player.playerStatus.playing &&
-                                      player.dataStatus.loaded &&
-                                      !player.isBuffering.value);
-                            })),
+                            child: DesktopNetworkMonitor(
+                                builder: (context, disconnected) => Obx(() {
+                                      final player =
+                                          PlPlayerController.activePlayer;
+                                      return DesktopMascot(
+                                          disconnected: disconnected,
+                                          loading: player != null &&
+                                              (player.dataStatus.loading ||
+                                                  (player.dataStatus.loaded &&
+                                                      player
+                                                          .isBuffering.value &&
+                                                      !player.playerStatus
+                                                          .completed)),
+                                          playbackIdentity: player == null
+                                              ? null
+                                              : (
+                                                  player,
+                                                  player.previewBvid,
+                                                  player.previewCid
+                                                ),
+                                          paused: player != null &&
+                                              player.dataStatus.loaded &&
+                                              player.playerStatus.paused,
+                                          playing: player != null &&
+                                              player.playerStatus.playing &&
+                                              player.dataStatus.loaded &&
+                                              !player.isBuffering.value);
+                                    }))),
                         onDestinationSelected: _selectTab,
                         destinations: Get.find<MainController>()
                             .navigationBars
