@@ -3,6 +3,7 @@ import 'dart:ui' show ViewFocusEvent, ViewFocusState;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'desktop_shortcuts.dart';
+import 'desktop_mascot.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/models/common/dynamic_badge_mode.dart';
 import 'package:pilipala/pages/main/controller.dart';
@@ -52,9 +53,8 @@ class DesktopShell extends StatelessWidget {
                         selectedIndex: selectedIndex.value,
                         labelType: NavigationRailLabelType.all,
                         leading: const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 24),
-                            child: Text('PiliPala',
-                                style: TextStyle(fontWeight: FontWeight.w700))),
+                            padding: EdgeInsets.symmetric(vertical: 12),
+                            child: DesktopMascot()),
                         onDestinationSelected: _selectTab,
                         destinations: Get.find<MainController>()
                             .navigationBars
