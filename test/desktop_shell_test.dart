@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show ViewFocusEvent, ViewFocusState, ViewFocusDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,6 +40,63 @@ void main() {
   test('every default sidebar destination has a shortcut slot', () {
     expect(desktopSidebarCommands.length,
         greaterThanOrEqualTo(defaultNavigationBars.length));
+  });
+
+  testWidgets(
+      'modifier reveals live sidebar bindings without moving navigation',
+      (tester) async {
+    var selected = -1;
+    DesktopShell.onSelectTab = (index) => selected = index;
+    await tester.pumpWidget(GetMaterialApp(
+      builder: (_, child) => DesktopShell(child: child!),
+      home: const Scaffold(body: SizedBox.expand()),
+    ));
+    await tester.pumpAndSettle();
+    final navigator = Get.key.currentState;
+    final rail = tester.getRect(find.byType(NavigationRail));
+    final hint = find.byKey(const ValueKey('sidebar-shortcut-hint-0'));
+    expect(hint, findsNothing);
+    final modifier = Platform.isMacOS
+        ? LogicalKeyboardKey.metaLeft
+        : LogicalKeyboardKey.controlLeft;
+    await tester.sendKeyDownEvent(modifier);
+    await tester.pump();
+    expect(hint, findsOneWidget);
+    expect(find.text(DesktopShortcutBindings.hint(DesktopCommand.sidebar1)),
+        findsOneWidget);
+    expect(tester.getRect(find.byType(NavigationRail)), rail);
+    expect(Get.key.currentState, same(navigator));
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+    await tester.pump();
+    expect(selected, 1);
+    await tester.runAsync(() => DesktopShortcutBindings.save(
+        DesktopCommand.sidebar1,
+        const SingleActivator(LogicalKeyboardKey.keyA,
+            control: true, shift: true)));
+    await tester.pump();
+    expect(find.text('Ctrl+Shift+A'), findsOneWidget);
+    await tester.sendKeyUpEvent(modifier);
+    await tester.pump();
+    expect(hint, findsNothing);
+    await tester.sendKeyDownEvent(modifier);
+    await tester.pump();
+    expect(hint, findsOneWidget);
+    tester.binding.handleViewFocusChanged(ViewFocusEvent(
+        viewId: tester.view.viewId,
+        state: ViewFocusState.unfocused,
+        direction: ViewFocusDirection.undefined));
+    await tester.pump();
+    expect(hint, findsNothing);
+    tester.binding.handleViewFocusChanged(ViewFocusEvent(
+        viewId: tester.view.viewId,
+        state: ViewFocusState.focused,
+        direction: ViewFocusDirection.undefined));
+    await tester.sendKeyUpEvent(modifier);
+    await tester.pumpWidget(const SizedBox());
+    await tester.sendKeyDownEvent(modifier);
+    await tester.sendKeyUpEvent(modifier);
+    expect(tester.takeException(), isNull);
+    await tester.runAsync(() => DesktopShortcutBindings.reset());
   });
 
   testWidgets('sidebar keys follow current order and respect input and dialogs',

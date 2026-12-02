@@ -1,5 +1,7 @@
 import 'dart:io';
+import 'dart:ui' show ViewFocusEvent, ViewFocusState;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'desktop_shortcuts.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/models/common/dynamic_badge_mode.dart';
@@ -36,51 +38,166 @@ class DesktopShell extends StatelessWidget {
     return DesktopShortcutHost(
         sidebarLabels: _shortcutLabels,
         onSidebarSelect: _selectTab,
-        child: Material(child: Obx(() {
-          final visible = ready.value &&
-              !_immersive.value &&
-              Get.find<MainController>().navigationBars.length > 1;
-          return Row(children: [
-            if (visible)
-              NavigationRail(
-                minWidth: 96,
-                selectedIndex: selectedIndex.value,
-                labelType: NavigationRailLabelType.all,
-                leading: const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Text('PiliPala',
-                        style: TextStyle(fontWeight: FontWeight.w700))),
-                onDestinationSelected: _selectTab,
-                destinations: Get.find<MainController>()
-                    .navigationBars
-                    .map<NavigationRailDestination>((item) {
-                  final controller = Get.find<MainController>();
-                  return NavigationRailDestination(
-                      icon: Badge(
-                          isLabelVisible: controller.dynamicBadgeType.value !=
-                                  DynamicBadgeMode.hidden &&
-                              item['count'] > 0,
-                          label: controller.dynamicBadgeType.value ==
-                                  DynamicBadgeMode.number
-                              ? Text('${item['count']}')
-                              : null,
-                          child: item['icon']),
-                      selectedIcon: item['selectIcon'],
-                      label: Text(item['label']));
-                }).toList(),
-              ),
-            if (visible) const VerticalDivider(width: 1),
-            Expanded(
-                key: const ValueKey('desktop-route-content'),
-                child: LayoutBuilder(builder: (context, constraints) {
-                  return MediaQuery(
-                      data: MediaQuery.of(context)
-                          .copyWith(size: constraints.biggest),
-                      child: child);
-                })),
-          ]);
-        })));
+        child: _SidebarShortcutHints(
+            builder: (context, held) => Material(child: Obx(() {
+                  final visible = ready.value &&
+                      !_immersive.value &&
+                      Get.find<MainController>().navigationBars.length > 1;
+                  final bindings =
+                      held && visible ? DesktopShortcutBindings.current : null;
+                  return Row(children: [
+                    if (visible)
+                      NavigationRail(
+                        minWidth: 96,
+                        selectedIndex: selectedIndex.value,
+                        labelType: NavigationRailLabelType.all,
+                        leading: const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 24),
+                            child: Text('PiliPala',
+                                style: TextStyle(fontWeight: FontWeight.w700))),
+                        onDestinationSelected: _selectTab,
+                        destinations: Get.find<MainController>()
+                            .navigationBars
+                            .asMap()
+                            .entries
+                            .map<NavigationRailDestination>((entry) {
+                          final item = entry.value;
+                          final index = entry.key;
+                          final hint = bindings != null &&
+                                  index < desktopSidebarCommands.length
+                              ? bindings[desktopSidebarCommands[index]]!
+                                  .map(DesktopShortcutBindings.describe)
+                                  .join(' / ')
+                              : '';
+                          final controller = Get.find<MainController>();
+                          return NavigationRailDestination(
+                              icon: Badge(
+                                  isLabelVisible:
+                                      controller.dynamicBadgeType.value !=
+                                              DynamicBadgeMode.hidden &&
+                                          item['count'] > 0,
+                                  label: controller.dynamicBadgeType.value ==
+                                          DynamicBadgeMode.number
+                                      ? Text('${item['count']}')
+                                      : null,
+                                  child: item['icon']),
+                              selectedIcon: item['selectIcon'],
+                              label: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(item['label']),
+                                    SizedBox(
+                                        height: 20,
+                                        width: 76,
+                                        child: held
+                                            ? IgnorePointer(
+                                                child: Center(
+                                                    child: Container(
+                                                key: ValueKey(
+                                                    'sidebar-shortcut-hint-$index'),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 5,
+                                                        vertical: 1),
+                                                decoration: BoxDecoration(
+                                                    color: Theme.of(context)
+                                                        .colorScheme
+                                                        .inverseSurface,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            4)),
+                                                child: FittedBox(
+                                                    fit: BoxFit.scaleDown,
+                                                    child: Text(
+                                                        hint.isEmpty
+                                                            ? '未绑定'
+                                                            : hint,
+                                                        style: TextStyle(
+                                                            fontSize: 11,
+                                                            color: Theme.of(
+                                                                    context)
+                                                                .colorScheme
+                                                                .onInverseSurface))),
+                                              )))
+                                            : const SizedBox.shrink()),
+                                  ]));
+                        }).toList(),
+                      ),
+                    if (visible) const VerticalDivider(width: 1),
+                    Expanded(
+                        key: const ValueKey('desktop-route-content'),
+                        child: LayoutBuilder(builder: (context, constraints) {
+                          return MediaQuery(
+                              data: MediaQuery.of(context)
+                                  .copyWith(size: constraints.biggest),
+                              child: child);
+                        })),
+                  ]);
+                }))));
   }
+}
+
+/// Observes in-app modifier state without consuming navigation shortcuts.
+class _SidebarShortcutHints extends StatefulWidget {
+  const _SidebarShortcutHints({required this.builder});
+  final Widget Function(BuildContext, bool) builder;
+  @override
+  State<_SidebarShortcutHints> createState() => _SidebarShortcutHintsState();
+}
+
+class _SidebarShortcutHintsState extends State<_SidebarShortcutHints>
+    with WidgetsBindingObserver {
+  bool _held = false;
+  bool _focused = true;
+  bool _active = true;
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+    WidgetsBinding.instance.addObserver(this);
+    DesktopShortcutBindings.revision.addListener(_bindingsChanged);
+  }
+
+  bool _onKey(KeyEvent event) {
+    final keyboard = HardwareKeyboard.instance;
+    final held = _focused &&
+        _active &&
+        (Platform.isMacOS ? keyboard.isMetaPressed : keyboard.isControlPressed);
+    _setHeld(held);
+    return false;
+  }
+
+  void _setHeld(bool held) {
+    if (mounted && _held != held) setState(() => _held = held);
+  }
+
+  void _bindingsChanged() {
+    if (mounted && _held) setState(() {});
+  }
+
+  @override
+  void didChangeViewFocus(ViewFocusEvent event) {
+    _focused = event.state == ViewFocusState.focused;
+    if (!_focused) _setHeld(false);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _active = state == AppLifecycleState.resumed;
+    if (!_active) _setHeld(false);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    WidgetsBinding.instance.removeObserver(this);
+    DesktopShortcutBindings.revision.removeListener(_bindingsChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _held);
 }
 
 /// Token-based ownership prevents a closing player restoring another's rail.
