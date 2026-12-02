@@ -21,6 +21,82 @@ class DesktopCommandIntent extends Intent {
   final DesktopCommand command;
 }
 
+/// A non-interactive, window-centered HUD; the latest action replaces the last.
+class DesktopShortcutFeedback extends StatefulWidget {
+  const DesktopShortcutFeedback({super.key, required this.child});
+  final Widget child;
+  static final _events = ValueNotifier<(IconData, String)?>(null);
+  static void show(IconData icon, String label) {
+    // Reset allows repeated identical actions to restart the display interval.
+    _events.value = null;
+    _events.value = (icon, label);
+  }
+
+  @override
+  State<DesktopShortcutFeedback> createState() =>
+      _DesktopShortcutFeedbackState();
+}
+
+class _DesktopShortcutFeedbackState extends State<DesktopShortcutFeedback> {
+  Timer? _timer;
+  (IconData, String)? _message;
+  @override
+  void initState() {
+    super.initState();
+    DesktopShortcutFeedback._events.addListener(_showLatest);
+  }
+
+  void _showLatest() {
+    _timer?.cancel();
+    setState(() => _message = DesktopShortcutFeedback._events.value);
+    if (_message != null) {
+      _timer = Timer(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _message = null);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    DesktopShortcutFeedback._events.removeListener(_showLatest);
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
+        widget.child,
+        if (_message != null)
+          Positioned.fill(
+              child: IgnorePointer(
+                  child: Center(
+            child: Semantics(
+                liveRegion: true,
+                child: Container(
+                  key: const ValueKey('desktop-shortcut-feedback'),
+                  constraints:
+                      const BoxConstraints(minWidth: 120, maxWidth: 320),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                  decoration: BoxDecoration(
+                      color: const Color(0xCC161616),
+                      borderRadius: BorderRadius.circular(12)),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(_message!.$1, size: 44, color: Colors.white),
+                    const SizedBox(height: 8),
+                    Text(_message!.$2,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            decoration: TextDecoration.none)),
+                  ]),
+                )),
+          ))),
+      ]);
+}
+
 /// Device-local overrides. Writes finish before listeners are notified.
 class DesktopShortcutBindings {
   static const storageKey = 'desktopShortcutsV1';
@@ -231,7 +307,9 @@ class DesktopShortcutHost extends StatelessWidget {
               },
               child: Actions(
                   actions: {DesktopCommandIntent: _DesktopCommandAction()},
-                  child: Focus(autofocus: true, child: child))));
+                  child: Focus(
+                      autofocus: true,
+                      child: DesktopShortcutFeedback(child: child)))));
 }
 
 class _DesktopCommandAction extends Action<DesktopCommandIntent> {
@@ -248,6 +326,7 @@ class _DesktopCommandAction extends Action<DesktopCommandIntent> {
       unawaited(target.run(intent.command));
     } else if (intent.command == DesktopCommand.back) {
       Get.key.currentState?.maybePop();
+      DesktopShortcutFeedback.show(Icons.arrow_back, '返回上一页');
     }
     return null;
   }
@@ -259,10 +338,12 @@ class DesktopCommandTarget extends StatefulWidget {
       {super.key,
       required this.commands,
       required this.child,
+      this.feedback = const {},
       this.requiresFocus = false});
   final Map<DesktopCommand, FutureOr<void> Function()> commands;
   final Widget child;
   final bool requiresFocus;
+  final Map<DesktopCommand, (IconData, String) Function()> feedback;
   @override
   State<DesktopCommandTarget> createState() => _DesktopCommandTargetState();
 }
@@ -301,6 +382,19 @@ class _DesktopCommandTargetState extends State<DesktopCommandTarget> {
     if (!_running.add(command)) return;
     try {
       await widget.commands[command]?.call();
+      if (!mounted && command != DesktopCommand.back) return;
+      final feedback = widget.feedback[command]?.call();
+      final icon = switch (command) {
+        DesktopCommand.refresh => Icons.refresh,
+        DesktopCommand.back => Icons.arrow_back,
+        DesktopCommand.playPause => Icons.play_arrow,
+        DesktopCommand.seekBackward => Icons.replay_5,
+        DesktopCommand.seekForward => Icons.forward_5,
+        DesktopCommand.fullscreen => Icons.fullscreen,
+        DesktopCommand.exitFullscreen => Icons.fullscreen_exit,
+      };
+      DesktopShortcutFeedback.show(feedback?.$1 ?? icon,
+          feedback?.$2 ?? DesktopShortcutBindings.labels[command]!);
     } catch (_) {
       SmartDialog.showToast('快捷键操作失败，请重试');
     } finally {

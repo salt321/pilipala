@@ -980,7 +980,14 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
         ));
     if (!desktop) return player;
     return DesktopCommandTarget(
-      requiresFocus: true,
+      feedback: {
+        DesktopCommand.playPause: () => _.playerStatus.playing
+            ? (Icons.play_arrow, '正在播放')
+            : (Icons.pause, '已暂停'),
+        DesktopCommand.fullscreen: () => _.isFullScreen.value
+            ? (Icons.fullscreen, '已进入全屏')
+            : (Icons.fullscreen_exit, '已退出全屏'),
+      },
       commands: {
         DesktopCommand.playPause: () async {
           if (_.playerStatus.playing) {

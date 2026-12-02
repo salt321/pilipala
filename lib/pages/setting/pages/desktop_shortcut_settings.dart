@@ -44,49 +44,57 @@ class DesktopShortcutSettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('桌面快捷键')),
-        body: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 800),
-              child: ValueListenableBuilder<int>(
-                valueListenable: DesktopShortcutBindings.revision,
-                builder: (context, _, __) {
-                  final bindings = DesktopShortcutBindings.current;
-                  return ListView(padding: const EdgeInsets.all(24), children: [
-                    Text('自定义键盘操作',
-                        style: Theme.of(context).textTheme.headlineSmall),
-                    const SizedBox(height: 12),
-                    const Text('点击一项后按下新的按键组合。保存后立即生效，并保存在本机。\n'
-                        '输入框编辑时不触发快捷键；播放操作需要先点击播放器。部分系统快捷键可能无法被应用捕获。'),
-                    if (DesktopShortcutBindings.loadError != null)
-                      Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Text(DesktopShortcutBindings.loadError!,
-                              style: TextStyle(
-                                  color: Theme.of(context).colorScheme.error))),
-                    const SizedBox(height: 20),
-                    for (final command in DesktopCommand.values)
-                      Card(
-                          child: ListTile(
-                        title: Text(DesktopShortcutBindings.labels[command]!),
-                        subtitle: Text(bindings[command]!
-                            .map(DesktopShortcutBindings.describe)
-                            .join(' / ')),
-                        trailing: const Icon(Icons.edit_outlined),
-                        onTap: () => _editBinding(context, command),
-                      )),
-                    const SizedBox(height: 20),
-                    Align(
-                        alignment: Alignment.centerRight,
-                        child: OutlinedButton.icon(
-                            onPressed: () => _resetBindings(context),
-                            icon: const Icon(Icons.restore),
-                            label: const Text('恢复默认'))),
-                  ]);
-                },
-              ),
-            )),
+        appBar: AppBar(
+            centerTitle: false,
+            titleSpacing: 0,
+            title:
+                Text('桌面快捷键', style: Theme.of(context).textTheme.titleMedium)),
+        body: ValueListenableBuilder<int>(
+          valueListenable: DesktopShortcutBindings.revision,
+          builder: (context, _, __) {
+            final bindings = DesktopShortcutBindings.current;
+            final titleStyle = Theme.of(context).textTheme.titleMedium;
+            final subtitleStyle = Theme.of(context)
+                .textTheme
+                .labelMedium!
+                .copyWith(color: Theme.of(context).colorScheme.outline);
+            return ListView(children: [
+              ListTile(
+                  dense: false,
+                  title: Text('使用说明', style: titleStyle),
+                  subtitle: Text(
+                      '点击操作录入按键，保存后立即生效并保存在本机。'
+                      '当前视频页无需先点击播放器；输入框编辑时不触发。部分系统按键无法被应用捕获。',
+                      style: subtitleStyle)),
+              if (DesktopShortcutBindings.loadError != null)
+                Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(DesktopShortcutBindings.loadError!,
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error))),
+              for (final command in DesktopCommand.values)
+                ListTile(
+                  dense: false,
+                  title: Text(DesktopShortcutBindings.labels[command]!,
+                      style: titleStyle),
+                  subtitle: Text(
+                      bindings[command]!
+                          .map(DesktopShortcutBindings.describe)
+                          .join(' / '),
+                      style: subtitleStyle),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _editBinding(context, command),
+                ),
+              const Divider(height: 1),
+              ListTile(
+                  dense: false,
+                  title: Text('恢复默认', style: titleStyle),
+                  subtitle: Text('清除自定义绑定，恢复所有默认按键', style: subtitleStyle),
+                  trailing: const Icon(Icons.restore),
+                  onTap: () => _resetBindings(context)),
+            ]);
+          },
+        ),
       );
 }
 
