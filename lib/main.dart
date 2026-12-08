@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:pilipala/common/widgets/floating_playback_host.dart';
 
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/services.dart';
@@ -262,7 +263,7 @@ class BuildMainApp extends StatelessWidget {
           child: MediaQuery(
             data: MediaQuery.of(context)
                 .copyWith(textScaler: TextScaler.linear(textScale)),
-            child: DesktopShell(child: child!),
+            child: FloatingPlaybackHost(child: DesktopShell(child: child!)),
           ),
         );
       },

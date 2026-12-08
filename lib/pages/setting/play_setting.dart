@@ -14,6 +14,7 @@ import 'package:pilipala/utils/storage.dart';
 
 import '../../models/live/quality.dart';
 import 'widgets/switch_item.dart';
+import 'package:pilipala/common/widgets/playback_exit_setting.dart';
 
 class PlaySetting extends StatefulWidget {
   const PlaySetting({super.key});
@@ -77,6 +78,7 @@ class _PlaySettingState extends State<PlaySetting> {
       ),
       body: ListView(
         children: [
+          const PlaybackExitSetting(),
           ListTile(
             dense: false,
             onTap: () => Get.toNamed('/playSpeedSet'),
