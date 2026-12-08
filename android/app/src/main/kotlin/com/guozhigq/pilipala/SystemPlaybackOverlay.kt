@@ -40,6 +40,7 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
         // Texture-backed Flutter rendering requires an accelerated overlay window.
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
         PixelFormat.TRANSLUCENT
     ).apply { gravity = Gravity.TOP or Gravity.LEFT; x = 16; y = 180 }
@@ -145,6 +146,7 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
                 var downX = 0f; var downY = 0f
                 var startX = 0; var startY = 0
                 var dragging = false; var canDrag = false
+                var collapsedDuringDrag = false
                 val slop = ViewConfiguration.get(activity).scaledTouchSlop
 
                 override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -153,6 +155,7 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
                             downX = event.rawX; downY = event.rawY
                             startX = params.x; startY = params.y
                             dragging = false
+                            collapsedDuringDrag = false
                             // The progress slider retains its horizontal gesture.
                             canDrag = audioCollapsed || event.y < dp(52)
                         }
@@ -166,21 +169,27 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
                                 cancel.recycle()
                             }
                             if (dragging) {
-                                moveWindow(startX + dx.toInt(), startY + dy.toInt())
+                                if (collapsedDuringDrag) return true
+                                val nextX = startX + dx.toInt()
+                                val nextY = startY + dy.toInt()
+                                val metrics = activity.resources.displayMetrics
+                                val outside = nextX < 0 || nextY < 0 ||
+                                    nextX + params.width > metrics.widthPixels ||
+                                    nextY + params.height > metrics.heightPixels
+                                moveWindow(nextX, nextY, keepInside = false)
+                                if (outside) {
+                                    dockRight = nextX + params.width / 2 > metrics.widthPixels / 2
+                                    setAudioCollapsed(true)
+                                    // Consume the rest of this drag after resizing the touch surface.
+                                    collapsedDuringDrag = true
+                                }
                                 return true
                             }
                         }
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                             if (dragging) {
                                 dragging = false
-                                if (event.actionMasked == MotionEvent.ACTION_UP) {
-                                    val remaining = activity.resources.displayMetrics.widthPixels - params.width - params.x
-                                    // Only a completed drag may dock; taps and state updates never do.
-                                    if (params.x <= dp(20) || remaining <= dp(20)) {
-                                        dockRight = remaining < params.x
-                                        setAudioCollapsed(true)
-                                    }
-                                }
+                                moveWindow(params.x, params.y)
                                 return true
                             }
                         }
@@ -216,11 +225,11 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
         if (ready) viewChannel?.invokeMethod("state", state)
     }
 
-    private fun moveWindow(x: Int, y: Int) {
+    private fun moveWindow(x: Int, y: Int, keepInside: Boolean = true) {
         val view = root ?: return
         val metrics = activity.resources.displayMetrics
-        params.x = x.coerceIn(0, (metrics.widthPixels - params.width).coerceAtLeast(0))
-        params.y = y.coerceIn(0, (metrics.heightPixels - params.height - dp(32)).coerceAtLeast(0))
+        params.x = if (keepInside) x.coerceIn(0, (metrics.widthPixels - params.width).coerceAtLeast(0)) else x
+        params.y = if (keepInside) y.coerceIn(0, (metrics.heightPixels - params.height).coerceAtLeast(0)) else y
         if (view.isAttachedToWindow) manager.updateViewLayout(view, params)
     }
 

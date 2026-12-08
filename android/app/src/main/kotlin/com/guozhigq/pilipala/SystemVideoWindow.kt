@@ -38,7 +38,8 @@ class SystemVideoWindow(private val activity: Activity,
     private val params = WindowManager.LayoutParams(0, 0,
         if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
         PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.LEFT; x = 16; y = 180 }
 
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
@@ -80,14 +81,16 @@ class SystemVideoWindow(private val activity: Activity,
         view?.alpha = 1f
     }
 
-    private fun constrain() {
+    private fun constrain(keepInside: Boolean = true) {
         val metrics = activity.resources.displayMetrics
         val maxWidth = minOf(metrics.widthPixels - dp(16),
             ((metrics.heightPixels - dp(32)) * 16 / 9)).coerceAtLeast(1)
         params.width = params.width.coerceIn(minOf(dp(200), maxWidth), maxWidth)
         params.height = params.width * 9 / 16
-        params.x = params.x.coerceIn(0, (metrics.widthPixels - params.width).coerceAtLeast(0))
-        params.y = params.y.coerceIn(0, (metrics.heightPixels - params.height - dp(24)).coerceAtLeast(0))
+        if (keepInside) {
+            params.x = params.x.coerceIn(0, (metrics.widthPixels - params.width).coerceAtLeast(0))
+            params.y = params.y.coerceIn(0, (metrics.heightPixels - params.height - dp(24)).coerceAtLeast(0))
+        }
     }
 
     private fun installGestures(flutter: FlutterView) {
@@ -123,7 +126,8 @@ class SystemVideoWindow(private val activity: Activity,
                         } else {
                             params.x = originX + dx.toInt(); params.y = originY + dy.toInt()
                         }
-                        constrain()
+                        // Keep size protection, but let the window follow the finger beyond edges.
+                        constrain(keepInside = false)
                         manager.updateViewLayout(flutter, params)
                         return@setOnTouchListener true
                     }
@@ -135,7 +139,12 @@ class SystemVideoWindow(private val activity: Activity,
                     originX = params.x; originY = params.y; pinch = 0.0
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (dragging) { dragging = false; return@setOnTouchListener true }
+                    if (dragging) {
+                        dragging = false
+                        constrain()
+                        manager.updateViewLayout(flutter, params)
+                        return@setOnTouchListener true
+                    }
                 }
             }
             dragging
