@@ -5,6 +5,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:pilipala/services/playback_session.dart';
 import 'package:pilipala/utils/storage.dart';
 import 'playback_exit_setting.dart';
+import 'overflow_scrolling_title.dart';
 
 /// App-owned presentation of the existing player; never initializes a source.
 class FloatingPlaybackHost extends StatefulWidget {
@@ -301,11 +302,9 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
                                                       size: 20,
                                                     )),
                                                 Expanded(
-                                                    child: Obx(() => Text(
-                                                        lease.title(),
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow
-                                                            .ellipsis))),
+                                                    child: Obx(() =>
+                                                        OverflowScrollingTitle(
+                                                            lease.title()))),
                                                 const SizedBox(width: 8),
                                               ]),
                                             ),
