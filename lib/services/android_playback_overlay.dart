@@ -20,6 +20,7 @@ class AndroidPlaybackOverlay {
   bool _background = false;
   bool _sending = false;
   bool _started = false;
+  String? _dismissedSession;
   final saving = false.obs;
   Map<String, Object?> appearance = {};
   Future<void> Function()? showSettings;
@@ -58,6 +59,7 @@ class AndroidPlaybackOverlay {
   void setBackground(bool value) {
     if (!supported) return;
     _background = value;
+    if (!value) _dismissedSession = null;
     _timer?.cancel();
     _timer = null;
     if (value && keepsAudio) {
@@ -74,8 +76,11 @@ class AndroidPlaybackOverlay {
     try {
       final session = PlaybackSession.instance;
       final lease = session.active.value;
-      final visible =
-          _background && keepsAudio && session.detached.value && lease != null;
+      // Background presentation does not require disposing the playback route.
+      final visible = _background &&
+          keepsAudio &&
+          lease != null &&
+          _dismissedSession != lease.id;
       await _channel.invokeMethod<void>('update', {
         'visible': visible,
         if (visible) ...{
@@ -121,7 +126,13 @@ class AndroidPlaybackOverlay {
             await lease.player.play();
           }
         case 'close':
-          await session.close();
+          if (session.detached.value) {
+            await session.close();
+          } else {
+            // The still-mounted page owns this player; do not dispose it.
+            _dismissedSession = lease.id;
+            await lease.player.pause();
+          }
         case 'restore':
           session.restore();
         case 'settings':
@@ -152,6 +163,7 @@ class AndroidPlaybackOverlay {
     _timer?.cancel();
     _timer = null;
     _background = false;
+    _dismissedSession = null;
     _started = false;
     showSettings = null;
     _channel.setMethodCallHandler(null);

@@ -21,6 +21,7 @@ import 'package:pilipala/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:pilipala/plugin/pl_player/utils.dart';
 import 'package:pilipala/utils/feed_back.dart';
 import 'package:pilipala/utils/storage.dart';
+import 'package:pilipala/services/android_playback_overlay.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 
 import '../../utils/global_data_cache.dart';
@@ -440,7 +441,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                 controller: videoController,
                 controls: NoVideoControls,
                 alignment: widget.alignment!,
-                pauseUponEnteringBackgroundMode: !enableBackgroundPlay,
+                pauseUponEnteringBackgroundMode: !enableBackgroundPlay &&
+                    !AndroidPlaybackOverlay.instance.keepsAudio,
                 resumeUponEnteringForegroundMode: true,
                 subtitleViewConfiguration: const SubtitleViewConfiguration(
                   style: subTitleStyle,

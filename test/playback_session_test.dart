@@ -104,10 +104,10 @@ void main() {
     await session.close();
   });
 
-  testWidgets('系统播放条仅在音频模式后台显示并同步真实状态', (tester) async {
+  testWidgets('直接从播放页切后台显示音频条，关闭不销毁页面播放器', (tester) async {
     final player = _Player(withTexture: false);
     session.attach(lease(player, canSkip: (offset) => offset == 1));
-    session.detached.value = true;
+    expect(session.detached.value, false);
     final overlay = AndroidPlaybackOverlay.instance;
     overlay.start();
     await tester.runAsync(() => overlay.setEnabled(true));
@@ -125,6 +125,20 @@ void main() {
     expect(state['position'], 30);
     expect(state['duration'], 120);
     expect(state['live'], false);
+    const codec = StandardMethodCodec();
+    final response = Completer<void>();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage(
+            'pilipala/system_playback',
+            codec.encodeMethodCall(const MethodCall('close', {'id': 'video'})),
+            (_) => response.complete());
+    await tester.pump();
+    await response.future;
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(player.disposals, 0);
+    expect(player.playerStatus.playing, false);
+    expect(session.active.value?.player, same(player));
+    expect((systemCalls.last.arguments as Map)['visible'], false);
     overlay.setBackground(false);
     await tester.pump();
     expect((systemCalls.last.arguments as Map)['visible'], false);
