@@ -12,12 +12,15 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity: AudioServiceActivity() {
+    private var systemPlaybackOverlay: SystemPlaybackOverlay? = null
     private var playlistResult: MethodChannel.Result? = null
     private val playlistReader = Executors.newSingleThreadExecutor()
     private val playlistRequest = 5147
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        systemPlaybackOverlay = SystemPlaybackOverlay(this,
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pilipala/system_playback"))
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pilipala/playlist")
             .setMethodCallHandler { call, result ->
                 if (call.method != "pickPilist") {
@@ -98,9 +101,21 @@ class MainActivity: AudioServiceActivity() {
     }
 
     override fun onDestroy() {
+        systemPlaybackOverlay?.dispose()
+        systemPlaybackOverlay = null
         playlistResult?.error("activity_closed", "文件选择已结束", null)
         playlistResult = null
         playlistReader.shutdownNow()
         super.onDestroy()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        systemPlaybackOverlay?.setForeground(true)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        systemPlaybackOverlay?.setForeground(false)
     }
 }
