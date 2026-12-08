@@ -38,9 +38,13 @@ Future<void> sharePilist(BuildContext context, OfflinePlaylist playlist,
         [XFile(file.path, mimeType: 'application/octet-stream')],
         subject: playlist.name, sharePositionOrigin: origin);
   } on FormatException catch (error) {
-    _showTransferMessage(context, error.message);
+    if (context.mounted) {
+      _showTransferMessage(context, error.message);
+    }
   } catch (_) {
-    _showTransferMessage(context, '分享失败，请检查存储空间后重试');
+    if (context.mounted) {
+      _showTransferMessage(context, '分享失败，请检查存储空间后重试');
+    }
   }
 }
 
@@ -67,14 +71,24 @@ Future<void> importPilist(BuildContext context) async {
             ));
     if (confirmed != true || !context.mounted) return;
     await OfflinePlaylistService.instance.importPilist(document);
-    _showTransferMessage(context, '已导入为新播放列表');
+    if (context.mounted) {
+      _showTransferMessage(context, '已导入为新播放列表');
+    }
   } on FormatException catch (error) {
-    _showTransferMessage(context, error.message);
+    if (context.mounted) {
+      _showTransferMessage(context, error.message);
+    }
   } on MissingPluginException {
-    _showTransferMessage(context, '当前平台暂不支持文件导入');
+    if (context.mounted) {
+      _showTransferMessage(context, '当前平台暂不支持文件导入');
+    }
   } on PlatformException catch (error) {
-    _showTransferMessage(context, error.message ?? '文件读取失败，请重试');
+    if (context.mounted) {
+      _showTransferMessage(context, error.message ?? '文件读取失败，请重试');
+    }
   } catch (_) {
-    _showTransferMessage(context, '导入失败，原列表未改变，请重试');
+    if (context.mounted) {
+      _showTransferMessage(context, '导入失败，原列表未改变，请重试');
+    }
   }
 }

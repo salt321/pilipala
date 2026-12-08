@@ -114,6 +114,14 @@ class _OfflinePlaylistEditorSheetState
 
   Future<void> _sharePlaylist() async {
     if (_saving || _choosing) return;
+    // The editor may omit legacy entries that cannot be resolved. Do not
+    // silently turn that incomplete view into a supposedly complete export.
+    final resolved = widget.items.map((item) => item.cacheKey).toSet();
+    if (widget.playlist.cacheKeys.any((key) => !resolved.contains(key))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('列表中有缺少视频信息的旧项目，暂时无法完整分享')));
+      return;
+    }
     setState(() => _choosing = true);
     try {
       await sharePilist(
