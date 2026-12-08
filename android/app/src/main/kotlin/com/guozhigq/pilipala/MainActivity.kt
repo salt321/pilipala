@@ -4,6 +4,7 @@ package com.guozhigq.pilipala
 import com.ryanheise.audioservice.AudioServiceActivity;
 import android.os.StatFs
 import android.app.Activity
+import android.view.View
 import android.content.Intent
 import android.provider.OpenableColumns
 import java.io.ByteArrayOutputStream
@@ -16,6 +17,16 @@ class MainActivity: AudioServiceActivity() {
     private var playlistResult: MethodChannel.Result? = null
     private val playlistReader = Executors.newSingleThreadExecutor()
     private val playlistRequest = 5147
+
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : View?> findViewById(id: Int): T? {
+        // media_kit_video uses Activity lookup to notify Flutter of new frames.
+        // A transferred view keeps its original ID and engine; other IDs retain
+        // the normal Activity lookup behavior.
+        val transferred = systemPlaybackOverlay?.findTransferredVideoView(id)
+        if (transferred != null) return transferred as T
+        return super.findViewById(id)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

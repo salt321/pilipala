@@ -92,6 +92,8 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
 
     private fun hasPermission() = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(activity)
 
+    fun findTransferredVideoView(id: Int) = videoWindow.findTransferredView(id)
+
     fun setForeground(value: Boolean) {
         foreground = value
         if (value) hide()

@@ -43,6 +43,10 @@ class SystemVideoWindow(private val activity: Activity,
 
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
 
+    // The media plugin resolves this ID for every decoded frame. Keep the same
+    // engine/texture reachable while the view is temporarily outside Activity.
+    fun findTransferredView(id: Int): FlutterView? = view?.takeIf { it.id == id }
+
     private fun findFlutterView(node: View): FlutterView? {
         if (node is FlutterView) return node
         if (node is ViewGroup) for (i in 0 until node.childCount) {
