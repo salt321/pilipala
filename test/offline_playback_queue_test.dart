@@ -5,6 +5,50 @@ import 'package:pilipala/models/offline_playback_queue.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 
 void main() {
+  test(
+      'reroll after clicking the last item prepares a new round without changing history',
+      () {
+    final queue = OfflinePlaybackQueue(
+        length: 6,
+        startIndex: 0,
+        mode: OfflinePlayMode.shuffle,
+        random: Random(8));
+    final last = queue.playOrder.indices.last;
+    queue.select(last);
+    final previous = queue.peekPrevious();
+    expect(queue.reshuffleUpcoming(), true);
+    expect(queue.current, last);
+    expect(queue.peekPrevious(), previous);
+    expect(queue.playOrder.currentPosition, 0);
+    expect(queue.playOrder.indices.length, 6);
+    expect(queue.playOrder.indices.toSet().length, 6);
+    expect(queue.peekNext(), queue.playOrder.indices[1]);
+    expect(queue.peekNext(), isNot(last));
+  });
+
+  test(
+      'reroll after moving current to the tail and when one item remains works',
+      () {
+    final queue = OfflinePlaybackQueue(
+        length: 5,
+        startIndex: 0,
+        mode: OfflinePlayMode.shuffle,
+        random: Random(2));
+    final order = queue.playOrder.indices.toList();
+    order.add(order.removeAt(0));
+    queue.setPlayOrder(order, 4);
+    expect(queue.reshuffleUpcoming(), true);
+    expect(queue.current, 0);
+    expect(queue.playOrder.indices.toSet(), {0, 1, 2, 3, 4});
+    queue.select(queue.playOrder.indices[3]);
+    expect(queue.reshuffleUpcoming(), true);
+    expect(queue.playOrder.indices.length, 5);
+    final before = queue.playOrder.indices.toList();
+    expect(queue.reshuffleUpcoming(), true);
+    expect(queue.playOrder.indices, isNot(before));
+    expect(queue.peekNext(), queue.playOrder.indices[1]);
+  });
+
   test('shuffle clicks keep rows stable and current-item clicks are no-ops',
       () {
     final queue = OfflinePlaybackQueue(

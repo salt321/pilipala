@@ -47,7 +47,8 @@ class OfflinePlaybackQueue {
     }
   }
 
-  /// Reroll only pending items; an explicitly pinned next item stays pinned.
+  /// Reroll pending items, or prepare a fresh round when the tail is exhausted.
+  /// An explicitly pinned next item stays pinned; real history never changes.
   bool reshuffleUpcoming() {
     if (mode != OfflinePlayMode.shuffle) return false;
     final manual = _manualOrder;
@@ -56,7 +57,22 @@ class OfflinePlaybackQueue {
         : (<int>{..._history.skip(_cursor + 1), ..._remaining.reversed}
               ..remove(_priorityNext))
             .toList();
-    if (pending.length < 2) return false;
+    if (pending.length < 2) {
+      // Clicking/dragging to the tail must not make reroll permanently unavailable.
+      final fresh = List.generate(length, (index) => index)
+        ..removeWhere((index) => index == current || index == _priorityNext);
+      if (fresh.length < 2) return false;
+      fresh.shuffle(_random);
+      _manualOrder = [
+        current,
+        if (_priorityNext != null) _priorityNext!,
+        ...fresh
+      ];
+      _manualPosition = 0;
+      _remaining.clear();
+      _priorityNext = null;
+      return true;
+    }
     final before = pending.toList().reversed.toList();
     final shuffled = [...before]..shuffle(_random);
     if (shuffled.last == current) {
