@@ -48,16 +48,26 @@ class OfflinePlaybackQueue {
   bool reshuffleUpcoming() {
     if (mode != OfflinePlayMode.shuffle) return false;
     final pending = <int>{..._history.skip(_cursor + 1), ..._remaining.reversed}
-      ..remove(current)
       ..remove(_priorityNext);
     if (pending.length < 2) return false;
     final before = pending.toList().reversed.toList();
     final shuffled = [...before]..shuffle(_random);
+    if (shuffled.last == current) {
+      final first = shuffled.first;
+      shuffled[0] = current;
+      shuffled[shuffled.length - 1] = first;
+    }
     // A deliberate reroll should visibly change an order when possible.
     if (List.generate(before.length, (i) => before[i] == shuffled[i])
         .every((same) => same)) {
-      final first = shuffled.removeAt(0);
-      shuffled.add(first);
+      final movable = <int>[];
+      for (var i = 0; i < shuffled.length && movable.length < 2; i++) {
+        if (shuffled[i] != current) movable.add(i);
+      }
+      if (movable.length < 2) return false;
+      final first = shuffled[movable[0]];
+      shuffled[movable[0]] = shuffled[movable[1]];
+      shuffled[movable[1]] = first;
     }
     _history.removeRange(_cursor + 1, _history.length);
     _remaining

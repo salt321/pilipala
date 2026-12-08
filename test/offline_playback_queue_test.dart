@@ -5,6 +5,23 @@ import 'package:pilipala/models/offline_playback_queue.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 
 void main() {
+  test('新一轮重新随机不遗漏上一轮末项且不立即重复', () {
+    final queue = OfflinePlaybackQueue(
+        length: 6,
+        startIndex: 0,
+        mode: OfflinePlayMode.shuffle,
+        random: Random(9));
+    for (var i = 0; i < 5; i++) {
+      queue.commitNext();
+    }
+    final before = queue.playOrder;
+    expect(queue.reshuffleUpcoming(), true);
+    final after = queue.playOrder;
+    expect(after.indices.skip(after.currentPosition + 1).toSet(),
+        before.indices.skip(before.currentPosition + 1).toSet());
+    expect(after.indices.skip(after.currentPosition + 1).length, 6);
+    expect(queue.peekNext(), isNot(queue.current));
+  });
   test('切换模式保留当前视频与上一首历史', () {
     final queue = OfflinePlaybackQueue(
         length: 6,
