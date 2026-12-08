@@ -158,6 +158,9 @@ void main() {
     expect(controller.savedOrder, true);
     await tester.longPress(find.text('视频 1'));
     await tester.pumpAndSettle();
+    expect(find.text('重命名（昵称）'), findsOneWidget);
+    await tester.tap(find.text('移除'));
+    await tester.pumpAndSettle();
     expect(find.text('仅移除'), findsOneWidget);
     await tester.tap(find.text('仅移除'));
     await tester.pumpAndSettle();

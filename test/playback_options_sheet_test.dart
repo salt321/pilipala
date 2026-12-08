@@ -88,6 +88,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
     var completed = false;
     String? result = 'pending';
     await tester.pumpWidget(MaterialApp(
@@ -107,6 +108,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(tester.getRect(find.text('取消')).bottom, lessThanOrEqualTo(400));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 160);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.text('取消')).bottom, lessThanOrEqualTo(240));
+    expect(tester.takeException(), isNull);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(completed, true);

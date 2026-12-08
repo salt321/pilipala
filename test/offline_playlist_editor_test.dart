@@ -128,13 +128,19 @@ void main() {
     expect(find.text('删除'), findsNothing);
     expect(find.text('移除并删除缓存'), findsNothing);
     expect(find.byType(SwitchListTile), findsNothing);
-    await tester.tap(find.byTooltip('从列表移除'));
+    expect(find.byTooltip('从列表移除'), findsNothing);
+    await tester.longPress(find.text('A'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('移除'));
     await tester.pumpAndSettle();
     expect(find.text('删除缓存'), findsNothing);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(saves, 0);
-    await tester.tap(find.byTooltip('从列表移除'));
+    expect(find.byTooltip('从列表移除'), findsNothing);
+    await tester.longPress(find.text('A'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('移除'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('仅移除'));
     await tester.pumpAndSettle();
@@ -150,7 +156,10 @@ void main() {
         delete: (_) async {
           deletes++;
         });
-    await tester.tap(find.byTooltip('从列表移除'));
+    expect(find.byTooltip('从列表移除'), findsNothing);
+    await tester.longPress(find.text('A'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('移除'));
     await tester.pumpAndSettle();
     expect(find.textContaining('影响其他引用列表'), findsOneWidget);
     expect(tester.getCenter(find.text('仅移除')).dy,
@@ -263,7 +272,11 @@ void main() {
         .onReorder(0, 2);
     await tester.pumpAndSettle();
     expect(snapshots.last, ['B', 'A']);
-    await tester.tap(find.byTooltip('从列表移除').first);
+    await tester.longPress(find.text('B'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('移除'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('仅移除'));
     await tester.pumpAndSettle();
     expect(snapshots.last, ['A']);
     expect(snapshots.length, 2);
