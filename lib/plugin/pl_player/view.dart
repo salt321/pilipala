@@ -41,6 +41,7 @@ class PLVideoPlayer extends StatefulWidget {
     this.headerControl,
     this.bottomControl,
     this.danmuWidget,
+    this.mediaPlaceholder,
     this.bottomList,
     this.customWidget,
     this.customWidgets,
@@ -56,6 +57,9 @@ class PLVideoPlayer extends StatefulWidget {
   final PreferredSizeWidget? headerControl;
   final PreferredSizeWidget? bottomControl;
   final Widget? danmuWidget;
+
+  /// Optional artwork below controls for media without a video track.
+  final Widget? mediaPlaceholder;
   final List<BottomControlType>? bottomList;
   // List<Widget> or Widget
 
@@ -445,6 +449,11 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                 fit: _.videoFit.value,
               ),
             ),
+
+            if (widget.mediaPlaceholder != null)
+              Positioned.fill(
+                child: IgnorePointer(child: widget.mediaPlaceholder!),
+              ),
 
             /// 长按倍速 toast
             Obx(

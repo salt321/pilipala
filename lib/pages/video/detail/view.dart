@@ -557,6 +557,28 @@ class _VideoDetailPageState extends State<VideoDetailPage>
               PLVideoPlayer(
                 controller: plPlayerController!,
                 headerControl: vdCtr.headerControl,
+                mediaPlaceholder: vdCtr.playingLocalFile.value &&
+                        vdCtr.offlineCurrentItem.value?.audioOnly == true
+                    ? ColoredBox(
+                        color: Colors.black,
+                        child: Center(
+                            child: SizedBox.square(
+                          dimension: 120,
+                          child:
+                              vdCtr.offlineCurrentItem.value!.coverPath.isEmpty
+                                  ? const Icon(Icons.headphones,
+                                      color: Colors.white70, size: 64)
+                                  : Image.file(
+                                      File(vdCtr
+                                          .offlineCurrentItem.value!.coverPath),
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (_, __, ___) => const Icon(
+                                          Icons.headphones,
+                                          color: Colors.white70,
+                                          size: 64)),
+                        )),
+                      )
+                    : null,
                 danmuWidget: vdCtr.isOffline
                     ? null
                     : PlDanmaku(

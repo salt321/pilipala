@@ -5,6 +5,7 @@ import 'package:pilipala/common/widgets/desktop_refresh_button.dart';
 import 'package:pilipala/common/widgets/desktop_shell.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/common/widgets/add_to_playlist.dart';
+import 'package:pilipala/common/widgets/offline_download_options.dart';
 import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 import 'package:pilipala/pages/offline_media/controller.dart';
@@ -361,10 +362,19 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
                     onPressed: () => addCachedVideoToPlaylist(context, item),
                     icon: const Icon(Icons.playlist_add_rounded),
                   ),
-                  IconButton(
-                    tooltip: '删除',
-                    onPressed: () => _confirmDelete(item),
-                    icon: const Icon(Icons.delete_outline_rounded),
+                  PopupMenuButton<String>(
+                    tooltip: '缓存操作',
+                    onSelected: (value) {
+                      if (value == 'replace') {
+                        showOfflineDownloadOptions(context, item);
+                      } else {
+                        _confirmDelete(item);
+                      }
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'replace', child: Text('更换下载版本')),
+                      PopupMenuItem(value: 'delete', child: Text('删除缓存')),
+                    ],
                   ),
                 ],
               ),
