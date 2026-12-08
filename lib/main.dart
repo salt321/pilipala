@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:pilipala/common/widgets/floating_playback_host.dart';
+import 'package:pilipala/common/widgets/system_playback_view.dart';
 
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/services.dart';
@@ -28,6 +29,10 @@ import 'package:media_kit/media_kit.dart';
 import 'package:pilipala/utils/recommend_filter.dart';
 import 'package:catcher_2/catcher_2.dart';
 import './services/loggeer.dart';
+
+/// UI-only overlay entrypoint; deliberately skips application service startup.
+@pragma('vm:entry-point')
+void systemPlaybackMain() => runSystemPlaybackView();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
