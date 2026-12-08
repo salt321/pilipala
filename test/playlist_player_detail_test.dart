@@ -187,6 +187,8 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('重新随机'));
     expect(controller.rerolls, 1);
+    await tester.pump();
+    expect(find.text('正在切换或更新队列，请稍后重试'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets('真实顺序映射和折叠保持可用，队列不显示三点菜单', (tester) async {

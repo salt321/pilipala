@@ -216,7 +216,16 @@ class OfflineVideoDetailPanel extends StatelessWidget {
                   if (controller.offlineQueue.mode == OfflinePlayMode.shuffle)
                     IconButton(
                       tooltip: '重新随机',
-                      onPressed: busy ? null : controller.reshufflePlaylist,
+                      onPressed: () {
+                        if (busy) {
+                          ScaffoldMessenger.of(context)
+                              .showSnackBar(const SnackBar(
+                            content: Text('正在切换或更新队列，请稍后重试'),
+                          ));
+                        } else {
+                          controller.reshufflePlaylist();
+                        }
+                      },
                       icon: Icon(Icons.shuffle,
                           color: Theme.of(context).colorScheme.primary),
                     ),

@@ -238,7 +238,18 @@ class VideoDetailController extends GetxController
   }
 
   void reshufflePlaylist() {
-    if (!isOffline || queueBusy.value || _offlineSwitching) return;
+    if (!isOffline || isClosed) {
+      SmartDialog.showToast('当前播放队列不可用，请重新打开播放列表');
+      return;
+    }
+    if (queueBusy.value || _offlineSwitching) {
+      SmartDialog.showToast('正在切换或更新队列，请稍后重试');
+      return;
+    }
+    if (offlineQueue.mode != OfflinePlayMode.shuffle) {
+      SmartDialog.showToast('请先切换到随机播放模式');
+      return;
+    }
     if (offlineQueue.reshuffleUpcoming()) {
       queueRevision.value++;
       SmartDialog.showToast('已重新随机排列待播视频');
