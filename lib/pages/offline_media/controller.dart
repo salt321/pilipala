@@ -63,7 +63,9 @@ class OfflineMediaController extends GetxController {
     }
     // Keep the editor route and its state beneath the player for back navigation.
     _openOfflineVideo(items, startIndex, playlist.name,
-        playMode: playMode, resumeProgress: resumeProgress);
+        playMode: playMode,
+        resumeProgress: resumeProgress,
+        playlistId: playlist.id);
   }
 
   void _openOfflineVideo(
@@ -72,6 +74,7 @@ class OfflineMediaController extends GetxController {
     String playlistTitle, {
     OfflinePlayMode playMode = OfflinePlayMode.sequential,
     bool? resumeProgress,
+    String? playlistId,
   }) {
     if (items.isEmpty) return;
     final int safeIndex = startIndex.clamp(0, items.length - 1);
@@ -85,6 +88,7 @@ class OfflineMediaController extends GetxController {
         'offlineItems': List<OfflineMediaItem>.of(items),
         'startIndex': safeIndex,
         'playlistTitle': playlistTitle,
+        if (playlistId != null) 'playlistId': playlistId,
         'offlinePlayMode': playMode.name,
         if (resumeProgress != null) 'playlistResumeProgress': resumeProgress,
       },

@@ -25,6 +25,7 @@ import 'package:pilipala/utils/storage.dart';
 import 'package:pilipala/services/playlist_progress.dart';
 import 'package:pilipala/common/widgets/offline_download_options.dart';
 import 'package:pilipala/services/offline_cache_service.dart';
+import 'package:pilipala/services/offline_playlist_service.dart';
 import 'package:pilipala/utils/utils.dart';
 import 'package:pilipala/utils/video_utils.dart';
 import 'package:screen_brightness/screen_brightness.dart';
@@ -55,6 +56,8 @@ class VideoDetailController extends GetxController
   final Rxn<OfflineMediaItem> offlineCurrentItem = Rxn<OfflineMediaItem>();
   final List<OfflineMediaItem> offlineItems = [];
   int offlineCurrentIndex = 0;
+  String? offlinePlaylistId;
+  final queueExpanded = true.obs;
   late OfflinePlaybackQueue offlineQueue;
   bool _offlineSwitching = false;
   final RxInt queueRevision = 0.obs;
@@ -189,6 +192,62 @@ class VideoDetailController extends GetxController
   }
 
   bool get isOffline => sourceType.value == 'offline';
+
+  Future<void> removeOfflineQueueItem(int index,
+      {required bool deleteCache}) async {
+    if (!isOffline ||
+        queueBusy.value ||
+        _offlineSwitching ||
+        index < 0 ||
+        index >= offlineItems.length) {
+      return;
+    }
+    final item = offlineItems[index];
+    var saved = false;
+    queueBusy.value = true;
+    try {
+      if (index == offlineCurrentIndex) {
+        if (offlineItems.length > 1) {
+          final candidate = offlineQueue.peekNext() ??
+              offlineQueue.peekPrevious() ??
+              (index == 0 ? 1 : 0);
+          final next = candidate == index ? (index == 0 ? 1 : 0) : candidate;
+          if (!await _switchOfflineItem(next, () => offlineQueue.select(next))) {
+            return;
+          }
+          queueBusy.value = true;
+        } else {
+          await plPlayerController.videoPlayerController?.stop();
+        }
+      }
+      if (isClosed) return;
+      if (offlinePlaylistId != null) {
+        await OfflinePlaylistService.instance
+            .removeItem(offlinePlaylistId!, item.cacheKey);
+      }
+      saved = true;
+      if (offlineItems.length == 1) {
+        offlineCurrentItem.value = null;
+        offlineItems.clear();
+        Get.back();
+      } else {
+        final indexes = List.generate(offlineItems.length, (i) => i)
+          ..remove(index);
+        offlineQueue.remap(indexes);
+        offlineItems.removeAt(index);
+        offlineCurrentIndex = offlineQueue.current;
+        activePlaylistIndex.value = offlineCurrentIndex;
+        queueRevision.value++;
+      }
+      if (deleteCache) await OfflineCacheService.instance.delete(item.cacheKey);
+    } catch (_) {
+      SmartDialog.showToast(
+          saved ? '项目已移除，但缓存删除失败，请在离线缓存中重试' : '移除未保存，项目仍保留，请重试');
+    } finally {
+      if (!isClosed) queueBusy.value = false;
+    }
+  }
+
   // Queue origin and actual media source are independent: mixed queues stream
   // items whose cache files are missing.
   final RxBool playingLocalFile = false.obs;
@@ -346,6 +405,7 @@ class VideoDetailController extends GetxController
 
     sourceType.value = argMap['sourceType'] ?? 'normal';
     if (isOffline) {
+      offlinePlaylistId = argMap['playlistId'] as String?;
       final dynamic suppliedItems = argMap['offlineItems'];
       if (suppliedItems is List) {
         offlineItems.assignAll(suppliedItems.whereType<OfflineMediaItem>());
@@ -759,7 +819,11 @@ class VideoDetailController extends GetxController
   }
 
   Future<bool> playOfflineAdjacent(int offset, {bool automatic = false}) async {
-    if (!isOffline || offlineItems.isEmpty || _offlineSwitching || isClosed) {
+    if (!isOffline ||
+        offlineItems.isEmpty ||
+        _offlineSwitching ||
+        queueBusy.value ||
+        isClosed) {
       return false;
     }
     final target = offset < 0

@@ -4,6 +4,7 @@ import 'package:pilipala/common/widgets/add_to_playlist.dart';
 import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/pages/video/detail/controller.dart';
 import 'package:pilipala/services/offline_cache_service.dart';
+import 'package:pilipala/common/widgets/playlist_item_actions.dart';
 
 class OfflineVideoDetailPanel extends StatelessWidget {
   const OfflineVideoDetailPanel({
@@ -12,6 +13,27 @@ class OfflineVideoDetailPanel extends StatelessWidget {
   });
 
   final VideoDetailController controller;
+
+  Future<void> _removeItem(BuildContext context, OfflineMediaItem item) async {
+    try {
+      final choice = await showPlaylistRemovalChoice(context,
+          cacheKey: item.cacheKey,
+          hasCache: item.videoPath.isNotEmpty ||
+              OfflineCacheService.instance.isDownloaded(item.cacheKey));
+      if (!context.mounted || choice == null) return;
+      final index = controller.offlineItems
+          .indexWhere((entry) => entry.cacheKey == item.cacheKey);
+      if (index >= 0) {
+        await controller.removeOfflineQueueItem(index,
+            deleteCache: choice == 'delete');
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('无法读取缓存影响，未进行移除，请重试')));
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,6 +52,9 @@ class OfflineVideoDetailPanel extends StatelessWidget {
           final saved = cache.isDownloaded(item.cacheKey);
           // Queue revision also covers reordering without a current-item change.
           final revision = controller.queueRevision.value;
+          final order = controller.queueDisplayOrder;
+          final expanded = controller.queueExpanded.value;
+          final busy = controller.queueBusy.value;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -74,48 +99,60 @@ class OfflineVideoDetailPanel extends StatelessWidget {
                           ? null
                           : controller.cacheCurrentQueueVideo,
                 ),
-              Material(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(12),
-                clipBehavior: Clip.antiAlias,
-                child: ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.playlist_add_rounded),
-                  title: const Text('加入播放列表'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => addCachedVideoToPlaylist(context, item),
-                ),
-              ),
               const SizedBox(height: 12),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.playlist_play),
                 title: Text(controller.watchLaterTitle.value),
-                trailing: Text(
-                    '${controller.offlineCurrentIndex + 1}/${controller.queueLength}'),
+                subtitle: Text('${controller.queueLength} 个视频 · 实际播放顺序'),
+                trailing:
+                    Icon(expanded ? Icons.expand_less : Icons.expand_more),
+                onTap: () => controller.queueExpanded.toggle(),
               ),
-              SizedBox(
-                height: 320,
-                child: ListView.builder(
-                  key: const PageStorageKey('playing-playlist'),
-                  itemCount: controller.queueLength,
-                  itemBuilder: (context, index) {
-                    final entry = controller.offlineItems[index];
-                    final current = index == controller.offlineCurrentIndex;
-                    return ListTile(
-                      key: ValueKey('${entry.cacheKey}-$revision'),
-                      selected: current,
-                      leading: current
-                          ? const Icon(Icons.equalizer)
-                          : Text('${index + 1}'),
-                      title: Text(entry.title,
-                          maxLines: 2, overflow: TextOverflow.ellipsis),
-                      enabled: ready,
-                      onTap: () => controller.playQueueItem(index),
-                    );
-                  },
+              if (expanded)
+                SizedBox(
+                  height: 320,
+                  child: ListView.builder(
+                    key: const PageStorageKey('playing-playlist'),
+                    itemCount: order.indices.length,
+                    itemBuilder: (context, index) {
+                      final sourceIndex = order.indices[index];
+                      final entry = controller.offlineItems[sourceIndex];
+                      final current = index == order.currentPosition;
+                      return ListTile(
+                        key: ValueKey('$index-${entry.cacheKey}-$revision'),
+                        selected: current,
+                        leading: current
+                            ? const Icon(Icons.equalizer)
+                            : Text('${index + 1}'),
+                        title: Text(entry.title,
+                            maxLines: 2, overflow: TextOverflow.ellipsis),
+                        subtitle: current
+                            ? const Text('正在播放')
+                            : index < order.currentPosition
+                                ? const Text('已播放')
+                                : null,
+                        enabled: ready && !busy,
+                        onTap: () => controller.playQueueItem(sourceIndex),
+                        trailing: PopupMenuButton<String>(
+                          tooltip: '视频操作',
+                          enabled: ready && !busy,
+                          onSelected: (value) {
+                            if (value == 'add') {
+                              addCachedVideoToPlaylist(context, entry);
+                            } else {
+                              _removeItem(context, entry);
+                            }
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: 'add', child: Text('加入播放列表')),
+                            PopupMenuItem(value: 'remove', child: Text('移除')),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                 ),
-              ),
             ],
           );
         }),
