@@ -55,13 +55,15 @@ class OfflineMediaController extends GetxController {
     List<OfflineMediaItem> items, {
     int startIndex = 0,
     OfflinePlayMode playMode = OfflinePlayMode.sequential,
+    bool? resumeProgress,
   }) {
     if (items.isEmpty) {
       SmartDialog.showToast('播放列表中没有可用的视频');
       return;
     }
     Get.back();
-    _openOfflineVideo(items, startIndex, playlist.name, playMode: playMode);
+    _openOfflineVideo(items, startIndex, playlist.name,
+        playMode: playMode, resumeProgress: resumeProgress);
   }
 
   void _openOfflineVideo(
@@ -69,6 +71,7 @@ class OfflineMediaController extends GetxController {
     int startIndex,
     String playlistTitle, {
     OfflinePlayMode playMode = OfflinePlayMode.sequential,
+    bool? resumeProgress,
   }) {
     if (items.isEmpty) return;
     final int safeIndex = startIndex.clamp(0, items.length - 1);
@@ -83,6 +86,7 @@ class OfflineMediaController extends GetxController {
         'startIndex': safeIndex,
         'playlistTitle': playlistTitle,
         'offlinePlayMode': playMode.name,
+        if (resumeProgress != null) 'playlistResumeProgress': resumeProgress,
       },
     );
   }

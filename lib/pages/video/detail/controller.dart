@@ -257,7 +257,8 @@ class VideoDetailController extends GetxController
   RxList<MediaVideoItemModel> mediaList = <MediaVideoItemModel>[].obs;
   RxBool isWatchLaterVisible = false.obs;
   RxBool lockMediaPlaylist = false.obs;
-  final RxBool resumePlaylistProgress = PlaylistProgress.enabled;
+  late final RxBool resumePlaylistProgress;
+  bool _sessionProgress = false;
   RxString activePlaylistBvid = ''.obs;
   RxInt activePlaylistIndex = 0.obs;
   RxString watchLaterTitle = ''.obs;
@@ -272,6 +273,10 @@ class VideoDetailController extends GetxController
     super.onInit();
     PlaylistProgress.initialize();
     final Map argMap = Get.arguments;
+    _sessionProgress = argMap['playlistResumeProgress'] is bool;
+    resumePlaylistProgress = _sessionProgress
+        ? (argMap['playlistResumeProgress'] as bool).obs
+        : PlaylistProgress.enabled;
     userInfo = userInfoCache.get('userInfoCache');
     if (argMap.containsKey('videoItem')) {
       var args = argMap['videoItem'];
@@ -958,7 +963,11 @@ class VideoDetailController extends GetxController
 
   Future<void> togglePlaylistProgressResume() async {
     try {
-      await PlaylistProgress.setEnabled(!resumePlaylistProgress.value);
+      if (_sessionProgress) {
+        resumePlaylistProgress.toggle();
+      } else {
+        await PlaylistProgress.setEnabled(!resumePlaylistProgress.value);
+      }
       SmartDialog.showToast(
           resumePlaylistProgress.value ? '下次播放将继承历史进度' : '下次播放将从头开始');
     } catch (_) {
