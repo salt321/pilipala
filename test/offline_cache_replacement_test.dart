@@ -28,7 +28,10 @@ void main() {
     cache = OfflineCacheService.forTesting(root);
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
-      request.response.write(request.uri.path == '/audio' ? 'audio' : 'video');
+      if (request.uri.path != '/empty') {
+        request.response
+            .write(request.uri.path == '/audio' ? 'audio' : 'video');
+      }
       await request.response.close();
     });
   });
@@ -36,7 +39,8 @@ void main() {
     await server.close(force: true);
     await root.delete(recursive: true);
   });
-  Future<bool> download({bool audio = false, bool cancel = false}) {
+  Future<bool> download(
+      {bool audio = false, bool cancel = false, bool empty = false}) {
     final base = 'http://127.0.0.1:${server.port}';
     return cache.download(
       bvid: 'BV1xx411c7mD',
@@ -44,7 +48,7 @@ void main() {
       title: '视频',
       ownerName: '',
       coverUrl: '',
-      videoUrl: '$base/video',
+      videoUrl: empty ? '$base/empty' : '$base/video',
       audioUrl: '$base/audio',
       qualityLabel: audio ? '仅音频' : '1080P',
       durationSeconds: 60,
@@ -77,6 +81,14 @@ void main() {
     final recovered = OfflineCacheService.forTesting(root);
     final item = (await recovered.listMedia()).single;
     expect(await File(item.videoPath).readAsString(), 'video');
+  });
+  test('下载得到空文件时保留旧缓存且不提交新清单', () async {
+    await download();
+    final before = (await cache.listMedia()).single;
+    await expectLater(download(empty: true), throwsStateError);
+    final after = (await cache.listMedia()).single;
+    expect(after.createdAt, before.createdAt);
+    expect(await File(after.videoPath).readAsString(), 'video');
   });
   test('旧清单兼容视频类型，新类型可往返序列化', () {
     final old = OfflineMediaItem.fromJson({'cacheKey': 'old'});
