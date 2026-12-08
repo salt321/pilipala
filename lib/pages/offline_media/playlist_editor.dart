@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/common/widgets/playlist_item_actions.dart';
 import 'package:pilipala/common/widgets/pilist_transfer.dart';
+import 'package:pilipala/common/widgets/settled_bottom_sheet.dart';
 import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 import 'package:pilipala/pages/offline_media/media_selector.dart';
@@ -338,7 +339,7 @@ class _OfflinePlaylistEditorSheetState
     required T secondValue,
     String? warning,
   }) {
-    return showModalBottomSheet<T>(
+    return showSettledBottomSheet<T>(
       context: context,
       isScrollControlled: true,
       builder: (context) => SafeArea(

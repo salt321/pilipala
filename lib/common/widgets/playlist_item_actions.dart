@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'settled_bottom_sheet.dart';
 import 'package:pilipala/services/offline_playlist_service.dart';
 
 /// Shared removal choice; persistence and file deletion remain caller-owned.
@@ -11,7 +12,7 @@ Future<String?> showPlaylistRemovalChoice(BuildContext context,
           OfflinePlaylistService.instance.cacheRemovalImpact)([cacheKey])
       : '';
   if (!context.mounted) return null;
-  return showModalBottomSheet<String>(
+  return showSettledBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       builder: (context) => SafeArea(
