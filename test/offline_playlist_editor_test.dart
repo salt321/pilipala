@@ -18,6 +18,7 @@ Future<void> openEditor(
   Future<void> Function(OfflinePlayMode)? onModeChanged,
 }) async {
   await tester.pumpWidget(MaterialApp(
+    theme: ThemeData(platform: TargetPlatform.macOS),
     home: Scaffold(
       body: OfflinePlaylistEditorSheet(
         playlist: OfflinePlaylist.fromJson({'id': 'test', 'name': '测试列表'})
@@ -42,6 +43,93 @@ Future<void> selectAll(WidgetTester tester, String action) async {
 }
 
 void main() {
+  Future<void> openMobile(WidgetTester tester,
+      {required Future<void> Function(List<OfflineMediaItem>) save,
+      bool cached = false,
+      Future<void> Function(OfflineMediaItem)? delete,
+      void Function(bool)? play}) async {
+    await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.android),
+        home: Scaffold(
+            body: OfflinePlaylistEditorSheet(
+          playlist: OfflinePlaylist.fromJson({'id': 'mobile', 'name': '手机列表'}),
+          items: [
+            OfflineMediaItem.fromJson({
+              'cacheKey': 'A',
+              'title': 'A',
+              'videoPath': cached ? '/tmp/cache.mp4' : ''
+            })
+          ],
+          onSave: save,
+          onDeleteCache: delete,
+          readCacheRemovalImpact: (_) async => '其他列表也引用此缓存。',
+          onModeChanged: (_) async {},
+          onPlay: (_, __, ___) {},
+          onPlayWithProgress: (_, __, ___, inherit) => play?.call(inherit),
+        ))));
+  }
+
+  testWidgets('手机使用加号且移除可取消，不暴露缓存删除给在线项目', (tester) async {
+    var saves = 0;
+    await openMobile(tester, save: (_) async {
+      saves++;
+    });
+    expect(find.byTooltip('添加视频'), findsOneWidget);
+    expect(find.text('添加'), findsNothing);
+    expect(find.text('删除'), findsNothing);
+    expect(find.text('移除并删除缓存'), findsNothing);
+    expect(find.byType(SwitchListTile), findsNothing);
+    await tester.tap(find.byTooltip('从列表移除'));
+    await tester.pumpAndSettle();
+    expect(find.text('同时删除缓存文件'), findsNothing);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(saves, 0);
+    await tester.tap(find.byTooltip('从列表移除'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('仅从列表移除'));
+    await tester.pumpAndSettle();
+    expect(saves, 1);
+    expect(find.text('播放列表为空'), findsOneWidget);
+  });
+
+  testWidgets('手机删除缓存先保存列表，保存失败取消不删除文件', (tester) async {
+    var deletes = 0;
+    await openMobile(tester,
+        cached: true,
+        save: (_) async => throw StateError('disk'),
+        delete: (_) async {
+          deletes++;
+        });
+    await tester.tap(find.byTooltip('从列表移除'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('其他列表也引用'), findsOneWidget);
+    await tester.tap(find.text('同时删除缓存文件'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(deletes, 0);
+    expect(find.text('A'), findsOneWidget);
+  });
+
+  testWidgets('手机每次开始播放询问历史进度，取消不播放', (tester) async {
+    final choices = <bool>[];
+    await openMobile(tester, save: (_) async {}, play: choices.add);
+    await tester.tap(find.text('播放第 1 项'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(choices, isEmpty);
+    await tester.tap(find.text('播放第 1 项'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('全部从头播放'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('播放第 1 项'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('继承历史进度'));
+    await tester.pumpAndSettle();
+    expect(choices, [false, true]);
+  });
   testWidgets('播放模式自动保存并在重新打开时显示', (tester) async {
     var saved = OfflinePlayMode.sequential;
     await openEditor(tester, (_) async {}, onModeChanged: (mode) async {

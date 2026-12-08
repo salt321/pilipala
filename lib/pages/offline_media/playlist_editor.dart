@@ -19,10 +19,15 @@ class OfflinePlaylistEditorSheet extends StatefulWidget {
     this.onDeleteCache,
     this.resumeProgress,
     this.onResumeProgressChanged,
+    this.onPlayWithProgress,
+    this.readCacheRemovalImpact,
     super.key,
   });
 
   final OfflinePlaylist playlist;
+  final Future<String> Function(Iterable<String>)? readCacheRemovalImpact;
+  final void Function(int, List<OfflineMediaItem>, OfflinePlayMode, bool)?
+      onPlayWithProgress;
   final RxBool? resumeProgress;
   final Future<void> Function(bool)? onResumeProgressChanged;
   final List<OfflineMediaItem> availableItems;
@@ -44,6 +49,10 @@ class _OfflinePlaylistEditorSheetState
   late final List<OfflineMediaItem> _items = List.of(widget.items);
   int _startIndex = 0;
   bool _saving = false;
+  bool _choosing = false;
+  bool get _mobile =>
+      Theme.of(context).platform == TargetPlatform.android ||
+      Theme.of(context).platform == TargetPlatform.iOS;
   bool _awaitingRetry = false;
   late OfflinePlayMode _playMode = widget.playlist.playMode;
 
@@ -184,9 +193,111 @@ class _OfflinePlaylistEditorSheetState
     _persistItems(next);
   }
 
-  void _remove(int index) {
+  Future<void> _remove(int index) async {
     if (_saving) return;
+    if (_mobile) {
+      await _confirmRemove(index);
+      return;
+    }
     _persistItems(List<OfflineMediaItem>.of(_items)..removeAt(index));
+  }
+
+  Future<void> _confirmRemove(int index) async {
+    if (_choosing) return;
+    final item = _items[index];
+    final hasCache = widget.onDeleteCache != null && item.videoPath.isNotEmpty;
+    setState(() => _choosing = true);
+    String? choice;
+    try {
+      final impact = hasCache
+          ? await (widget.readCacheRemovalImpact ??
+              OfflinePlaylistService
+                  .instance.cacheRemovalImpact)([item.cacheKey])
+          : '';
+      if (!mounted) return;
+      choice = await showDialog<String>(
+          context: context,
+          builder: (context) => AlertDialog(
+                title: const Text('移除视频'),
+                content: Text('“${item.title}”\n仅移除不会删除文件。'
+                    '${hasCache ? '\n同时删除缓存将停止当前播放。\n$impact' : '\n此项目没有本地缓存。'}'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('取消')),
+                  if (hasCache)
+                    TextButton(
+                        onPressed: () => Navigator.pop(context, 'delete'),
+                        child: const Text('同时删除缓存文件')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(context, 'remove'),
+                      child: const Text('仅从列表移除')),
+                ],
+              ));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('无法读取缓存影响范围，未进行移除，请重试')));
+      }
+    } finally {
+      if (mounted) setState(() => _choosing = false);
+    }
+    if (!mounted || choice == null) return;
+    await _persistItems(
+        _items.where((entry) => entry.cacheKey != item.cacheKey).toList());
+    // A failed/cancelled save must never cause cache deletion.
+    if (!mounted ||
+        _items.any((entry) => entry.cacheKey == item.cacheKey) ||
+        choice != 'delete') {
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await PlPlayerController.activePlayer?.videoPlayerController?.stop();
+      await widget.onDeleteCache!(item);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('列表项目已移除，但缓存删除失败，可在离线缓存中重试')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _startPlayback() async {
+    if (_saving || _choosing || _items.isEmpty) return;
+    if (!_mobile || widget.onPlayWithProgress == null) {
+      widget.onPlay(_startIndex, List.of(_items), _playMode);
+      return;
+    }
+    setState(() => _choosing = true);
+    try {
+      final inherit = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+                title: const Text('从哪里开始播放？'),
+                content: const Text('是否继承各视频的历史进度？仅对本次播放队列生效。'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('取消')),
+                  TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('全部从头播放')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text('继承历史进度')),
+                ],
+              ));
+      if (mounted && inherit != null) {
+        setState(() => _choosing = false);
+        widget.onPlayWithProgress!(
+            _startIndex, List.of(_items), _playMode, inherit);
+      }
+    } finally {
+      if (mounted) setState(() => _choosing = false);
+    }
   }
 
   /// Commit before replacing the visible list; a failed write is not success.
@@ -237,9 +348,9 @@ class _OfflinePlaylistEditorSheetState
   @override
   Widget build(BuildContext context) {
     return PopScope(
-        canPop: !_saving,
+        canPop: !_saving && !_choosing,
         child: AbsorbPointer(
-            absorbing: _saving,
+            absorbing: _saving || _choosing,
             child: SafeArea(
               child: SizedBox(
                 height: MediaQuery.sizeOf(context).height * 0.82,
@@ -248,14 +359,21 @@ class _OfflinePlaylistEditorSheetState
                     ListTile(
                       title: Text(widget.playlist.name),
                       subtitle: Text('${_items.length} 个视频 · 拖动调整顺序'),
-                      trailing: IconButton(
-                        tooltip: '关闭',
-                        onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.close),
-                      ),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        if (_mobile)
+                          IconButton(
+                              tooltip: '添加视频',
+                              onPressed: () => _manageItems('add'),
+                              icon: const Icon(Icons.add)),
+                        IconButton(
+                          tooltip: '关闭',
+                          onPressed: () => Navigator.pop(context),
+                          icon: const Icon(Icons.close),
+                        )
+                      ]),
                     ),
                     const Divider(height: 1),
-                    if (widget.resumeProgress != null)
+                    if (!_mobile && widget.resumeProgress != null)
                       Obx(() => SwitchListTile(
                             secondary: const Icon(Icons.history),
                             title: const Text('继承历史进度'),
@@ -265,21 +383,23 @@ class _OfflinePlaylistEditorSheetState
                           )),
                     if (_saving && !_awaitingRetry)
                       const LinearProgressIndicator(),
-                    Wrap(children: [
-                      TextButton(
-                          onPressed: () => _manageItems('add'),
-                          child: const Text('添加')),
-                      TextButton(
-                          onPressed: () => _manageItems('remove'),
-                          child: const Text('删除')),
-                      if (widget.onDeleteCache != null)
+                    if (!_mobile)
+                      Wrap(children: [
                         TextButton(
-                            onPressed: () => _manageItems('delete'),
-                            child: const Text('移除并删除缓存')),
-                    ]),
+                            onPressed: () => _manageItems('add'),
+                            child: const Text('添加')),
+                        TextButton(
+                            onPressed: () => _manageItems('remove'),
+                            child: const Text('删除')),
+                        if (widget.onDeleteCache != null)
+                          TextButton(
+                              onPressed: () => _manageItems('delete'),
+                              child: const Text('移除并删除缓存')),
+                      ]),
                     ListTile(
                       title: const Text('播放模式'),
-                      subtitle: const Text('为此列表自动保存；随机模式一轮内不重复'),
+                      subtitle:
+                          _mobile ? null : const Text('为此列表自动保存；随机模式一轮内不重复'),
                       trailing: DropdownButton<OfflinePlayMode>(
                         value: _playMode,
                         onChanged: _changePlayMode,
@@ -341,14 +461,7 @@ class _OfflinePlaylistEditorSheetState
                         children: [
                           Expanded(
                             child: FilledButton.icon(
-                              onPressed: _items.isEmpty
-                                  ? null
-                                  : () {
-                                      final queue =
-                                          List<OfflineMediaItem>.of(_items);
-                                      widget.onPlay(
-                                          _startIndex, queue, _playMode);
-                                    },
+                              onPressed: _items.isEmpty ? null : _startPlayback,
                               icon: const Icon(Icons.play_arrow),
                               label: Text('播放第 ${_startIndex + 1} 项'),
                             ),

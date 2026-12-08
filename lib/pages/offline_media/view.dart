@@ -139,6 +139,11 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
         onDeleteCache: _controller.delete,
         onSave: (items) => _controller.updatePlaylist(playlist, items),
         onModeChanged: (mode) => _controller.updatePlaylistMode(playlist, mode),
+        onPlayWithProgress: (startIndex, items, mode, inherit) =>
+            _controller.playPlaylist(playlist, items,
+                startIndex: startIndex,
+                playMode: mode,
+                resumeProgress: inherit),
         onPlay: (startIndex, items, mode) => _controller.playPlaylist(
           playlist,
           items,
