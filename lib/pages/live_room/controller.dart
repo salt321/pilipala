@@ -333,6 +333,10 @@ class LiveRoomController extends GetxController {
         joinRoom();
       },
       onMessageCb: (message) {
+        // Detached playback has no chat surface; do not accumulate unseen data.
+        if (isClosed ||
+            !pageAttached ||
+            !PlaybackSession.instance.owns(sessionId)) return;
         final List<LiveMessageModel>? liveMsg =
             LiveUtils.decodeMessage(message);
         if (liveMsg != null && liveMsg.isNotEmpty) {
@@ -344,6 +348,10 @@ class LiveRoomController extends GetxController {
 
             int index = 0;
             Timer.periodic(const Duration(seconds: 2), (timer) {
+              if (isClosed || !pageAttached) {
+                timer.cancel();
+                return;
+              }
               if (index < liveMsg.length) {
                 if (liveMsg[index].type == LiveMessageType.join ||
                     liveMsg[index].type == LiveMessageType.follow) {
