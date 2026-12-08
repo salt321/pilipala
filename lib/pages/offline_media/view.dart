@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:pilipala/common/widgets/video_nickname.dart';
 import 'package:pilipala/common/widgets/desktop_refresh_button.dart';
 import 'package:pilipala/common/widgets/desktop_shell.dart';
 import 'package:get/get.dart';
@@ -380,6 +381,11 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
           final OfflineMediaItem item = _controller.mediaList[index];
           return InkWell(
             onTap: () => _controller.play(item),
+            onLongPress: () => showVideoItemActions(context,
+                bvid: item.bvid,
+                cid: item.cid,
+                originalTitle: item.title,
+                onRemove: () => _confirmDelete(item)),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
@@ -390,10 +396,10 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          item.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                        VideoNicknameTitle(
+                          bvid: item.bvid,
+                          cid: item.cid,
+                          originalTitle: item.title,
                           style: const TextStyle(fontWeight: FontWeight.w500),
                         ),
                         const SizedBox(height: 5),

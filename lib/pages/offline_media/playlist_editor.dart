@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/common/widgets/playlist_item_actions.dart';
 import 'package:pilipala/common/widgets/playlist_reorderable_list.dart';
+import 'package:pilipala/common/widgets/video_nickname.dart';
 import 'package:pilipala/common/widgets/pilist_transfer.dart';
 import 'package:pilipala/common/widgets/settled_bottom_sheet.dart';
 import 'package:pilipala/models/offline_media.dart';
@@ -257,11 +258,7 @@ class _OfflinePlaylistEditorSheetState
 
   Future<void> _remove(int index) async {
     if (_saving) return;
-    if (_mobile) {
-      await _confirmRemove(index);
-      return;
-    }
-    _persistItems(List<OfflineMediaItem>.of(_items)..removeAt(index));
+    await _confirmRemove(index);
   }
 
   Future<void> _confirmRemove(int index) async {
@@ -511,26 +508,29 @@ class _OfflinePlaylistEditorSheetState
                                   selected: selected,
                                   onTap: () =>
                                       setState(() => _startIndex = index),
+                                  onLongPress: _saving || _choosing
+                                      ? null
+                                      : () => showVideoItemActions(context,
+                                              bvid: item.bvid,
+                                              cid: item.cid,
+                                              originalTitle: item.title,
+                                              onRemove: () async {
+                                            final current = _items.indexWhere(
+                                                (entry) =>
+                                                    entry.cacheKey ==
+                                                    item.cacheKey);
+                                            if (mounted && current >= 0) {
+                                              await _remove(current);
+                                            }
+                                          }),
                                   leading: _cover(item),
-                                  title: Text(
-                                    item.title,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                                  title: VideoNicknameTitle(
+                                      bvid: item.bvid,
+                                      cid: item.cid,
+                                      originalTitle: item.title),
                                   subtitle:
                                       selected ? const Text('从这里开始') : null,
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      IconButton(
-                                        tooltip: '从列表移除',
-                                        onPressed: () => _remove(index),
-                                        icon: const Icon(
-                                            Icons.remove_circle_outline),
-                                      ),
-                                      dragHandle,
-                                    ],
-                                  ),
+                                  trailing: dragHandle,
                                 );
                               },
                             ),

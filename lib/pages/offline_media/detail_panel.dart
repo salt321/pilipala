@@ -9,6 +9,7 @@ import 'package:pilipala/common/widgets/playback_options_sheet.dart';
 import 'package:pilipala/common/widgets/add_to_playlist.dart';
 import 'package:pilipala/common/widgets/playlist_item_actions.dart';
 import 'package:pilipala/common/widgets/playlist_reorderable_list.dart';
+import 'package:pilipala/common/widgets/video_nickname.dart';
 
 class OfflineVideoDetailPanel extends StatelessWidget {
   const OfflineVideoDetailPanel({
@@ -167,8 +168,10 @@ class OfflineVideoDetailPanel extends StatelessWidget {
                         : '在线播放'),
               ]),
               const SizedBox(height: 12),
-              Text(
-                item.title,
+              VideoNicknameTitle(
+                bvid: item.bvid,
+                cid: item.cid,
+                originalTitle: item.title,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -245,13 +248,20 @@ class OfflineVideoDetailPanel extends StatelessWidget {
                         leading: current
                             ? const Icon(Icons.equalizer)
                             : Text('${index + 1}'),
-                        title: Text(entry.title,
-                            maxLines: 2, overflow: TextOverflow.ellipsis),
+                        title: VideoNicknameTitle(
+                            bvid: entry.bvid,
+                            cid: entry.cid,
+                            originalTitle: entry.title),
                         subtitle: current ? const Text('正在播放') : null,
                         enabled: ready && !busy,
                         trailing: dragHandle,
                         onTap: () => controller.playQueueItem(sourceIndex),
-                        onLongPress: () => _removePlaylistItem(context, entry),
+                        onLongPress: () => showVideoItemActions(context,
+                            bvid: entry.bvid,
+                            cid: entry.cid,
+                            originalTitle: entry.title,
+                            onRemove: () =>
+                                _removePlaylistItem(context, entry)),
                       );
                     },
                   ),
