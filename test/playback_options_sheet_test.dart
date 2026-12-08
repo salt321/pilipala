@@ -5,6 +5,39 @@ import 'package:pilipala/common/widgets/shutdown_timer_setting.dart';
 import 'package:pilipala/services/shutdown_timer_service.dart';
 
 void main() {
+  testWidgets('timer subpanel closes back to a menu without cancel',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+      builder: (context) => TextButton(
+        child: const Text('打开菜单'),
+        onPressed: () => showPlaybackOptionsSheet<void>(
+          context: context,
+          showCancel: false,
+          builder: (context) => ListTile(
+            title: const Text('定时入口'),
+            onTap: () => showShutdownTimerSettings(context),
+          ),
+        ),
+      ),
+    ))));
+    await tester.tap(find.text('打开菜单'));
+    await tester.pumpAndSettle();
+    expect(find.text('取消'), findsNothing);
+    await tester.tap(find.text('定时入口'));
+    await tester.pumpAndSettle();
+    expect(find.text('关闭时间'), findsOneWidget);
+    expect(find.text('取消'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.text('定时入口'), findsOneWidget);
+    expect(find.text('取消'), findsNothing);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+  });
+
   testWidgets('timer settings shrink to content and use cancellable choices',
       (tester) async {
     final timer = shutdownTimerService;

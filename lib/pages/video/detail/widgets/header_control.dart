@@ -107,6 +107,7 @@ class _HeaderControlState extends State<HeaderControl> {
     VoidCallback? action;
     try {
       action = await showPlaybackOptionsSheet<VoidCallback>(
+        showCancel: false,
         elevation: 0,
         context: context,
         backgroundColor: Colors.transparent,
@@ -157,7 +158,7 @@ class _HeaderControlState extends State<HeaderControl> {
                           title: const Text('添加至「稍后再看」', style: titleStyle),
                         ),
                       ListTile(
-                        onTap: () => Navigator.pop(sheetContext, scheduleExit),
+                        onTap: scheduleExit,
                         dense: true,
                         leading:
                             const Icon(Icons.hourglass_top_outlined, size: 20),
