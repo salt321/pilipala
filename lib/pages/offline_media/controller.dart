@@ -61,7 +61,7 @@ class OfflineMediaController extends GetxController {
       SmartDialog.showToast('播放列表中没有可用的视频');
       return;
     }
-    Get.back();
+    // Keep the editor route and its state beneath the player for back navigation.
     _openOfflineVideo(items, startIndex, playlist.name,
         playMode: playMode, resumeProgress: resumeProgress);
   }
