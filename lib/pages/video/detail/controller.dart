@@ -54,6 +54,16 @@ class VideoDetailController extends GetxController
 
   void attachPlaybackSession() {
     pageAttached = true;
+    if (!identical(PlPlayerController.activePlayer, plPlayerController)) {
+      plPlayerController = PlPlayerController();
+      headerControl = HeaderControl(
+        controller: plPlayerController,
+        videoDetailCtr: this,
+        floating: floating,
+        bvid: bvid,
+        videoType: videoType,
+      );
+    }
     PlaybackSession.instance.attach(PlaybackLease(
       id: heroTag,
       player: plPlayerController,
@@ -64,13 +74,22 @@ class VideoDetailController extends GetxController
                   .value
                   .title ??
               '视频播放',
-      resume: () => Get.toNamed('/video',
-          parameters: {
-            ...routeParameters,
-            'bvid': bvid,
-            'cid': cid.value.toString(),
-          },
-          arguments: routeArguments),
+      resume: () {
+        if (pageAttached) {
+          // Reuse the route underneath a creator/profile page, not a duplicate.
+          Get.until((route) =>
+              route.settings.arguments is Map &&
+              (route.settings.arguments as Map)['heroTag'] == heroTag);
+        } else {
+          Get.toNamed('/video',
+              parameters: {
+                ...routeParameters,
+                'bvid': bvid,
+                'cid': cid.value.toString(),
+              },
+              arguments: routeArguments);
+        }
+      },
       release: releasePlaybackSession,
       completed: handlePlaybackCompleted,
     ));

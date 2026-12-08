@@ -255,6 +255,16 @@ class _VideoDetailPageState extends State<VideoDetailPage>
       return;
     }
 
+    if (PlaybackSession.instance.mode.value != PlaybackExitMode.stop &&
+        PlaybackSession.instance.owns(heroTag)) {
+      vdCtr.defaultST = plPlayerController?.position.value ?? Duration.zero;
+      plPlayerController?.removeStatusLister(playerListener);
+      isShowing.value = false;
+      PlaybackSession.instance.leave(heroTag);
+      super.didPushNext();
+      return;
+    }
+
     /// 开启
     if (setting.get(SettingBoxKey.enableAutoBrightness, defaultValue: false)
         as bool) {
@@ -278,7 +288,27 @@ class _VideoDetailPageState extends State<VideoDetailPage>
     if (mainController.imgPreviewStatus) {
       return;
     }
+    final continuing = PlaybackSession.instance.owns(heroTag) &&
+        PlaybackSession.instance.mode.value != PlaybackExitMode.stop;
     vdCtr.attachPlaybackSession();
+    if (!identical(plPlayerController, vdCtr.plPlayerController)) {
+      // The floating player may have been closed while this route was covered.
+      plPlayerController = vdCtr.plPlayerController;
+      fullScreenStatusListener();
+      _futureBuilderFuture = vdCtr.queryVideoUrl();
+      plPlayerController?.addStatusLister(playerListener);
+      isShowing.value = true;
+      setState(() {});
+      super.didPopNext();
+      return;
+    }
+    if (continuing) {
+      isShowing.value = true;
+      plPlayerController?.addStatusLister(playerListener);
+      appbarStream.add(0);
+      super.didPopNext();
+      return;
+    }
 
     if (plPlayerController != null &&
         plPlayerController!.videoPlayerController != null) {
