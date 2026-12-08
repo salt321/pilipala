@@ -67,6 +67,8 @@ void main() {
           VoidCallback? release,
           VoidCallback? resume,
           bool live = false,
+          Future<void> Function(int)? skip,
+          bool Function(int)? canSkip,
           Future<void> Function()? completed}) =>
       PlaybackLease(
           id: id,
@@ -75,6 +77,8 @@ void main() {
           release: release ?? () {},
           resume: resume ?? () {},
           completed: completed,
+          skip: skip,
+          canSkip: canSkip,
           isLive: live);
 
   setUpAll(() async {
@@ -126,6 +130,28 @@ void main() {
     expect(current.disposals, 0);
     expect(old.pauses, 1);
     expect(old.listeners, isEmpty);
+  });
+
+  test('会话切歌复用回调且拒绝并发和不可用方向', () async {
+    final gate = Completer<void>();
+    final calls = <int>[];
+    session.attach(lease(_Player(),
+        canSkip: (offset) => offset == 1,
+        skip: (offset) async {
+          calls.add(offset);
+          await gate.future;
+        }));
+    final pending = session.skip(1);
+    await session.skip(1);
+    await session.skip(-1);
+    expect(calls, [1]);
+    expect(session.skipping.value, true);
+    gate.complete();
+    await pending;
+    expect(session.skipping.value, false);
+    session.attach(lease(_Player(), id: 'live', live: true));
+    await session.skip(1);
+    expect(calls, [1]);
   });
 
   test('退出方式持久保存，停止模式退出释放播放器', () async {

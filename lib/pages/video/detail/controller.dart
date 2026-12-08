@@ -92,6 +92,8 @@ class VideoDetailController extends GetxController
       },
       release: releasePlaybackSession,
       completed: handlePlaybackCompleted,
+      skip: skipPlayback,
+      canSkip: canSkipPlayback,
     ));
   }
 
@@ -102,6 +104,62 @@ class VideoDetailController extends GetxController
       Get.delete<BangumiIntroController>(tag: heroTag, force: true);
     }
     Get.delete<VideoDetailController>(tag: heroTag, force: true);
+  }
+
+  bool canSkipPlayback(int offset) {
+    if (isClosed || queueBusy.value) return false;
+    if (isOffline) {
+      queueRevision.value;
+      if (_offlineSwitching || offlineItems.length < 2) return false;
+      return (offset < 0
+              ? offlineQueue.peekPrevious()
+              : offlineQueue.peekNext()) !=
+          null;
+    }
+    int count;
+    int current;
+    if (lockMediaPlaylist.value) {
+      count = mediaList.length;
+      current = activePlaylistIndex.value;
+    } else if (videoType == SearchType.media_bangumi) {
+      final episodes = Get.find<BangumiIntroController>(tag: heroTag)
+              .bangumiDetail
+              .value
+              .episodes ??
+          [];
+      count = episodes.length;
+      current = episodes.indexWhere((item) => item.cid == cid.value);
+    } else {
+      final detail =
+          Get.find<VideoIntroController>(tag: heroTag).videoDetail.value;
+      if (detail.ugcSeason != null) {
+        final episodes = detail.ugcSeason!.sections
+                ?.expand((section) => section.episodes ?? [])
+                .toList() ??
+            [];
+        count = episodes.length;
+        current = episodes.indexWhere((item) => item.cid == cid.value);
+      } else {
+        final pages = detail.pages ?? [];
+        count = pages.length;
+        current = pages.indexWhere((item) => item.cid == cid.value);
+      }
+    }
+    if (count < 2) return false;
+    final target = current < 0 ? 0 : current + offset;
+    return (target >= 0 && target < count) ||
+        plPlayerController.playRepeat == PlayRepeat.listCycle;
+  }
+
+  Future<void> skipPlayback(int offset) async {
+    if (!canSkipPlayback(offset)) return;
+    if (isOffline) {
+      await playOfflineAdjacent(offset);
+    } else if (lockMediaPlaylist.value || videoType == SearchType.video) {
+      await Get.find<VideoIntroController>(tag: heroTag).playAdjacent(offset);
+    } else if (videoType == SearchType.media_bangumi) {
+      await Get.find<BangumiIntroController>(tag: heroTag).playAdjacent(offset);
+    }
   }
 
   Future<void> handlePlaybackCompleted() async {
@@ -115,7 +173,7 @@ class VideoDetailController extends GetxController
       if (lockMediaPlaylist.value || videoType == SearchType.video) {
         await Get.find<VideoIntroController>(tag: heroTag).nextPlay();
       } else if (videoType == SearchType.media_bangumi) {
-        Get.find<BangumiIntroController>(tag: heroTag).nextPlay();
+        await Get.find<BangumiIntroController>(tag: heroTag).nextPlay();
       }
     }
     if (!isOffline && plPlayerController.playRepeat == PlayRepeat.singleCycle) {

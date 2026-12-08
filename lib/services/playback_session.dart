@@ -25,6 +25,8 @@ class PlaybackLease {
       required this.resume,
       required this.release,
       this.completed,
+      this.skip,
+      this.canSkip,
       this.isLive = false});
   final String id;
   final PlPlayerController player;
@@ -32,6 +34,8 @@ class PlaybackLease {
   final VoidCallback resume;
   final VoidCallback release;
   final Future<void> Function()? completed;
+  final Future<void> Function(int offset)? skip;
+  final bool Function(int offset)? canSkip;
   final bool isLive;
 }
 
@@ -45,6 +49,30 @@ class PlaybackSession {
   final saving = false.obs;
   late final mode = PlaybackExitMode.parse(GStrorage.setting.get(modeKey)).obs;
   PlaybackLease? _advancing;
+  final skipping = false.obs;
+  PlaybackLease? _skippingLease;
+
+  Future<void> skip(int offset) async {
+    final lease = active.value;
+    if (lease == null ||
+        skipping.value ||
+        lease.skip == null ||
+        lease.canSkip?.call(offset) != true) return;
+    _skippingLease = lease;
+    skipping.value = true;
+    try {
+      await lease.skip!(offset);
+    } catch (_) {
+      if (identical(active.value, lease)) {
+        SmartDialog.showToast('切换视频失败，请重试');
+      }
+    } finally {
+      if (identical(_skippingLease, lease)) {
+        _skippingLease = null;
+        skipping.value = false;
+      }
+    }
+  }
 
   bool owns(String id) => active.value?.id == id;
 
@@ -72,6 +100,8 @@ class PlaybackSession {
     // A new page with autoplay disabled must not keep the old source audible.
     if (previous != null) unawaited(previous.player.pause());
     previous?.release();
+    _skippingLease = null;
+    skipping.value = false;
     active.value = lease;
     detached.value = false;
     lease.player.addStatusLister(_statusChanged);
