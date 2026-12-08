@@ -5,6 +5,38 @@ import 'package:pilipala/models/offline_playback_queue.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 
 void main() {
+  test(
+      'moving current and played items preserves current source and real history',
+      () {
+    final queue = OfflinePlaybackQueue(
+        length: 4, startIndex: 0, mode: OfflinePlayMode.sequential);
+    queue.commitNext();
+    queue.setPlayOrder([2, 1, 3, 0], 1);
+    expect(queue.current, 1);
+    expect(queue.playOrder.currentPosition, 1);
+    expect(queue.peekPrevious(), 0);
+    expect(queue.peekNext(), 3);
+    queue.setPlayOrder([2, 3, 0, 1], 3);
+    expect(queue.current, 1);
+    expect(queue.peekNext(), isNull);
+    queue.commitPrevious();
+    expect(queue.current, 0);
+    expect(queue.playOrder.currentPosition, 2);
+    expect(queue.peekNext(), 1);
+  });
+
+  test('manual list loop follows edited order and removal remaps it', () {
+    final queue = OfflinePlaybackQueue(
+        length: 3, startIndex: 0, mode: OfflinePlayMode.listRepeat);
+    queue.setPlayOrder([1, 2, 0, 0], 2);
+    queue.commitNext();
+    expect(queue.current, 0);
+    expect(queue.peekNext(), 1);
+    queue.remap([0, 2]);
+    expect(queue.playOrder.indices, [1, 0, 0]);
+    expect(queue.peekNext(), 1);
+  });
+
   test('manual upcoming order preserves playing item and previous history', () {
     final queue = OfflinePlaybackQueue(
         length: 4,
@@ -12,7 +44,7 @@ void main() {
         mode: OfflinePlayMode.shuffle,
         random: Random(4));
     final pending = queue.playOrder.indices.skip(1).toList().reversed.toList();
-    queue.setUpcomingOrder(pending);
+    queue.setPlayOrder([0, ...pending], 0);
     expect(queue.current, 0);
     expect(queue.playOrder.indices, [0, ...pending]);
     expect(queue.peekNext(), pending.first);
@@ -21,14 +53,14 @@ void main() {
     expect(queue.peekNext(), pending[1]);
     queue.commitPrevious();
     expect(queue.peekNext(), pending.first);
-    expect(() => queue.setUpcomingOrder([0]), throwsArgumentError);
+    expect(() => queue.setPlayOrder([0], 0), throwsArgumentError);
   });
 
   test('manually reordered sequential queue stops after its last pending item',
       () {
     final queue = OfflinePlaybackQueue(
         length: 4, startIndex: 0, mode: OfflinePlayMode.sequential);
-    queue.setUpcomingOrder([3, 2, 1]);
+    queue.setPlayOrder([0, 3, 2, 1], 0);
     for (final index in [3, 2, 1]) {
       expect(queue.peekNext(), index);
       queue.commitNext();

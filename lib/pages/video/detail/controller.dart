@@ -342,8 +342,8 @@ class VideoDetailController extends GetxController
     queueRevision.value++;
   }
 
-  Future<void> reorderUpcomingQueue(List<int> order, int revision,
-      {required bool save}) async {
+  Future<void> reorderPlaybackQueue(List<int> order, int revision,
+      {required int currentPosition, required bool save}) async {
     if (!isOffline ||
         _offlineSwitching ||
         queueBusy.value ||
@@ -361,20 +361,20 @@ class VideoDetailController extends GetxController
     }
     if (order.length != before.indices.length ||
         occurrences.values.any((count) => count != 0) ||
-        order
-            .take(before.currentPosition + 1)
-            .toList()
-            .asMap()
-            .entries
-            .any((entry) => entry.value != before.indices[entry.key]) ||
+        currentPosition < 0 ||
+        currentPosition >= order.length ||
+        order[currentPosition] != offlineQueue.current ||
         order.any((i) => i < 0 || i >= offlineItems.length)) {
-      SmartDialog.showToast('不能调整已播放或正在播放的项目');
+      SmartDialog.showToast('队列变更无效，请重新调整');
       return;
     }
     queueBusy.value = true;
     final wasPlaying = plPlayerController.playerStatus.playing;
     try {
-      if (save && offlinePlaylistId != null) {
+      // Shuffle order is always session-only, even if another caller requests saving.
+      if (save &&
+          offlineQueue.mode != OfflinePlayMode.shuffle &&
+          offlinePlaylistId != null) {
         final service = OfflinePlaylistService.instance;
         final lists = await service.listPlaylists();
         if (isClosed) return;
@@ -389,8 +389,7 @@ class VideoDetailController extends GetxController
         await service.update(id: list.id, cacheKeys: keys);
         if (isClosed) return;
       }
-      offlineQueue
-          .setUpcomingOrder(order.skip(before.currentPosition + 1).toList());
+      offlineQueue.setPlayOrder(order, currentPosition);
       queueRevision.value++;
     } catch (_) {
       SmartDialog.showToast('顺序更新失败，请重试');
