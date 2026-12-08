@@ -24,6 +24,7 @@ import 'package:pilipala/common/widgets/playlist_item_actions.dart';
 import 'package:pilipala/services/offline_cache_service.dart';
 import 'package:pilipala/common/widgets/settled_bottom_sheet.dart';
 import 'package:pilipala/models/offline_media.dart';
+import 'package:pilipala/models/offline_playlist.dart';
 import 'package:pilipala/common/widgets/playback_exit_setting.dart';
 import '../../../../http/danmaku.dart';
 import '../../../../models/common/search_type.dart';
@@ -281,18 +282,26 @@ class _HeaderControlState extends State<HeaderControl> {
                               style: subTitleStyle),
                         ),
                       ListTile(
-                        onTap: widget.videoDetailCtr!.isOffline
-                            ? null
-                            : () => Navigator.pop(sheetContext, showSetRepeat),
+                        onTap: () => Navigator.pop(sheetContext, showSetRepeat),
                         dense: true,
                         leading: const Icon(Icons.repeat, size: 20),
                         title: const Text('播放顺序', style: titleStyle),
                         subtitle: Text(
                             widget.videoDetailCtr!.isOffline
-                                ? '${widget.videoDetailCtr!.offlineQueue.mode.label}（返回本地列表修改）'
+                                ? widget.videoDetailCtr!.offlineQueue.mode.label
                                 : widget.controller!.playRepeat.description,
                             style: subTitleStyle),
                       ),
+                      if (widget.videoDetailCtr!.isOffline &&
+                          widget.videoDetailCtr!.offlineQueue.mode ==
+                              OfflinePlayMode.shuffle)
+                        ListTile(
+                          dense: true,
+                          leading: const Icon(Icons.shuffle, size: 20),
+                          title: const Text('重新随机', style: titleStyle),
+                          onTap: () => Navigator.pop(sheetContext,
+                              widget.videoDetailCtr!.reshufflePlaylist),
+                        ),
                       if (widget.videoDetailCtr!.isOffline)
                         Obx(() => SwitchListTile(
                               dense: true,
@@ -1208,6 +1217,32 @@ class _HeaderControlState extends State<HeaderControl> {
 
   /// 播放顺序
   void showSetRepeat() async {
+    final controller = widget.videoDetailCtr!;
+    if (controller.isOffline) {
+      final selected = await showSettledBottomSheet<OfflinePlayMode>(
+        context: context,
+        builder: (context) => SafeArea(
+            child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(padding: EdgeInsets.all(16), child: Text('播放顺序')),
+            for (final mode in OfflinePlayMode.values)
+              ListTile(
+                title: Text(mode.label),
+                enabled: !controller.queueBusy.value,
+                trailing: controller.offlineQueue.mode == mode
+                    ? const Icon(Icons.check)
+                    : null,
+                onTap: () => Navigator.pop(context, mode),
+              ),
+          ],
+        )),
+      );
+      if (mounted && !controller.isClosed && selected != null) {
+        await controller.setPlaylistMode(selected);
+      }
+      return;
+    }
     showModalBottomSheet(
       context: context,
       elevation: 0,

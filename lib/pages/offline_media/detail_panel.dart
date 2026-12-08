@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/models/offline_media.dart';
+import 'package:pilipala/models/offline_playlist.dart';
 import 'package:pilipala/pages/video/detail/controller.dart';
 import 'package:pilipala/services/offline_cache_service.dart';
 
@@ -81,9 +82,17 @@ class OfflineVideoDetailPanel extends StatelessWidget {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.playlist_play),
                 title: Text(controller.watchLaterTitle.value),
-                subtitle: Text('${controller.queueLength} 个视频 · 实际播放顺序'),
-                trailing:
-                    Icon(expanded ? Icons.expand_less : Icons.expand_more),
+                subtitle: Text('${controller.queueLength} 个视频'),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (controller.offlineQueue.mode == OfflinePlayMode.shuffle)
+                    IconButton(
+                      tooltip: '重新随机',
+                      onPressed: busy ? null : controller.reshufflePlaylist,
+                      icon: Icon(Icons.shuffle,
+                          color: Theme.of(context).colorScheme.primary),
+                    ),
+                  Icon(expanded ? Icons.expand_less : Icons.expand_more),
+                ]),
                 onTap: () => controller.queueExpanded.toggle(),
               ),
               if (expanded)

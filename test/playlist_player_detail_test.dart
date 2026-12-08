@@ -2,11 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/models/offline_media.dart';
+import 'package:pilipala/models/offline_playback_queue.dart';
+import 'package:pilipala/models/offline_playlist.dart';
 import 'package:pilipala/pages/offline_media/detail_panel.dart';
 import 'package:pilipala/pages/video/detail/controller.dart';
 
 // Presentation seam: no real player, file access, or network requests.
 class _PanelController extends Fake implements VideoDetailController {
+  @override
+  final offlineQueue = OfflinePlaybackQueue(
+      length: 1000, startIndex: 0, mode: OfflinePlayMode.sequential);
+  int rerolls = 0;
+  @override
+  void reshufflePlaylist() {
+    rerolls++;
+  }
+
   @override
   final offlineItems = List.generate(
       1000,
@@ -66,6 +77,26 @@ class _PanelController extends Fake implements VideoDetailController {
 }
 
 void main() {
+  testWidgets('随机按钮只在随机模式出现，标题不含多余顺序说明', (tester) async {
+    final controller = _PanelController();
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: CustomScrollView(
+      slivers: [OfflineVideoDetailPanel(controller: controller)],
+    ))));
+    expect(find.textContaining('实际播放顺序'), findsNothing);
+    expect(find.byTooltip('重新随机'), findsNothing);
+    controller.offlineQueue.changeMode(OfflinePlayMode.shuffle);
+    controller.queueRevision.value++;
+    await tester.pump();
+    await tester.tap(find.byTooltip('重新随机'));
+    expect(controller.rerolls, 1);
+    controller.queueBusy.value = true;
+    await tester.pump();
+    await tester.tap(find.byTooltip('重新随机'));
+    expect(controller.rerolls, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets('真实顺序映射和折叠保持可用，队列不显示三点菜单', (tester) async {
     final controller = _PanelController()..displayOrder = [2, 0, 1];
     await tester.pumpWidget(MaterialApp(
