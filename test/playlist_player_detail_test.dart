@@ -10,6 +10,19 @@ import 'package:pilipala/pages/video/detail/controller.dart';
 // Presentation seam: no real player, file access, or network requests.
 class _PanelController extends Fake implements VideoDetailController {
   @override
+  bool get isClosed => false;
+  @override
+  String? get offlinePlaylistId => 'saved-list';
+  bool? savedOrder;
+  @override
+  Future<void> reorderUpcomingQueue(List<int> order, int revision,
+      {required bool save}) async {
+    savedOrder = save;
+    displayOrder = order;
+    queueRevision.value++;
+  }
+
+  @override
   final offlineQueue = OfflinePlaybackQueue(
       length: 1000, startIndex: 0, mode: OfflinePlayMode.sequential);
   int rerolls = 0;
@@ -77,6 +90,50 @@ class _PanelController extends Fake implements VideoDetailController {
 }
 
 void main() {
+  testWidgets(
+      'pending drag asks before saving and long press reuses removal choice',
+      (tester) async {
+    final controller = _PanelController()..displayOrder = [0, 1, 2, 3];
+    controller.offlineQueue.changeMode(OfflinePlayMode.shuffle);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: CustomScrollView(
+      slivers: [OfflineVideoDetailPanel(controller: controller)],
+    ))));
+    expect(find.text('保存调整后的顺序？'), findsNothing);
+    tester
+        .widget<ReorderableListView>(find.byType(ReorderableListView))
+        .onReorder(1, 3);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(controller.savedOrder, isNull);
+    expect(controller.displayOrder, [0, 1, 2, 3]);
+    tester
+        .widget<ReorderableListView>(find.byType(ReorderableListView))
+        .onReorder(1, 3);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('仅本次播放'));
+    await tester.pumpAndSettle();
+    expect(controller.savedOrder, false);
+    expect(controller.displayOrder, [0, 2, 1, 3]);
+    tester
+        .widget<ReorderableListView>(find.byType(ReorderableListView))
+        .onReorder(1, 3);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存到播放列表'));
+    await tester.pumpAndSettle();
+    expect(controller.savedOrder, true);
+    await tester.longPress(find.text('视频 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('仅移除'), findsOneWidget);
+    await tester.tap(find.text('仅移除'));
+    await tester.pumpAndSettle();
+    expect(controller.removed, 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('随机按钮只在随机模式出现，标题不含多余顺序说明', (tester) async {
     final controller = _PanelController();
     await tester.pumpWidget(MaterialApp(
