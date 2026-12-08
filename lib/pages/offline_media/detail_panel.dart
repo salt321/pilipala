@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:pilipala/common/widgets/add_to_playlist.dart';
 import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/pages/video/detail/controller.dart';
 import 'package:pilipala/services/offline_cache_service.dart';
-import 'package:pilipala/common/widgets/playlist_item_actions.dart';
 
 class OfflineVideoDetailPanel extends StatelessWidget {
   const OfflineVideoDetailPanel({
@@ -13,27 +11,6 @@ class OfflineVideoDetailPanel extends StatelessWidget {
   });
 
   final VideoDetailController controller;
-
-  Future<void> _removeItem(BuildContext context, OfflineMediaItem item) async {
-    try {
-      final choice = await showPlaylistRemovalChoice(context,
-          cacheKey: item.cacheKey,
-          hasCache: item.videoPath.isNotEmpty ||
-              OfflineCacheService.instance.isDownloaded(item.cacheKey));
-      if (!context.mounted || choice == null) return;
-      final index = controller.offlineItems
-          .indexWhere((entry) => entry.cacheKey == item.cacheKey);
-      if (index >= 0) {
-        await controller.removeOfflineQueueItem(index,
-            deleteCache: choice == 'delete');
-      }
-    } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('无法读取缓存影响，未进行移除，请重试')));
-      }
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -134,21 +111,6 @@ class OfflineVideoDetailPanel extends StatelessWidget {
                                 : null,
                         enabled: ready && !busy,
                         onTap: () => controller.playQueueItem(sourceIndex),
-                        trailing: PopupMenuButton<String>(
-                          tooltip: '视频操作',
-                          enabled: ready && !busy,
-                          onSelected: (value) {
-                            if (value == 'add') {
-                              addCachedVideoToPlaylist(context, entry);
-                            } else {
-                              _removeItem(context, entry);
-                            }
-                          },
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(value: 'add', child: Text('加入播放列表')),
-                            PopupMenuItem(value: 'remove', child: Text('移除')),
-                          ],
-                        ),
                       );
                     },
                   ),

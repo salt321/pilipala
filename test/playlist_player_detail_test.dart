@@ -66,7 +66,7 @@ class _PanelController extends Fake implements VideoDetailController {
 }
 
 void main() {
-  testWidgets('真实顺序映射、折叠和三点移除入口', (tester) async {
+  testWidgets('真实顺序映射和折叠保持可用，队列不显示三点菜单', (tester) async {
     final controller = _PanelController()..displayOrder = [2, 0, 1];
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(
@@ -84,14 +84,9 @@ void main() {
     expect(find.byType(ListView), findsNothing);
     await tester.tap(find.text('测试队列'));
     await tester.pump();
-    await tester.tap(find.byTooltip('视频操作').first);
-    await tester.pumpAndSettle();
-    expect(find.text('加入播放列表'), findsOneWidget);
-    await tester.tap(find.text('移除'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('仅移除'));
-    await tester.pumpAndSettle();
-    expect(controller.removed, 2);
+    expect(find.byType(PopupMenuButton<String>), findsNothing);
+    expect(find.byTooltip('视频操作'), findsNothing);
+    expect(find.text('加入播放列表'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

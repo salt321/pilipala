@@ -19,6 +19,9 @@ import 'package:pilipala/plugin/pl_player/index.dart';
 import 'package:pilipala/plugin/pl_player/models/play_repeat.dart';
 import 'package:pilipala/utils/storage.dart';
 import 'package:pilipala/services/shutdown_timer_service.dart';
+import 'package:pilipala/common/widgets/add_to_playlist.dart';
+import 'package:pilipala/common/widgets/playlist_item_actions.dart';
+import 'package:pilipala/services/offline_cache_service.dart';
 import '../../../../http/danmaku.dart';
 import '../../../../models/common/search_type.dart';
 import '../../../../models/video_detail_res.dart';
@@ -96,13 +99,40 @@ class _HeaderControlState extends State<HeaderControl> {
     super.dispose();
   }
 
-  /// 设置面板
+  Future<void> _addCurrentVideoToPlaylist() async {
+    final item = widget.videoDetailCtr!.offlineCurrentItem.value;
+    if (item == null) return;
+    await addCachedVideoToPlaylist(context, item);
+  }
+
+  Future<void> _removeCurrentPlaylistVideo() async {
+    final controller = widget.videoDetailCtr!;
+    final item = controller.offlineCurrentItem.value;
+    if (item == null || controller.queueBusy.value) return;
+    try {
+      final choice = await showPlaylistRemovalChoice(context,
+          cacheKey: item.cacheKey,
+          hasCache: item.videoPath.isNotEmpty ||
+              OfflineCacheService.instance.isDownloaded(item.cacheKey));
+      if (!mounted || choice == null || controller.isClosed) return;
+      final index = controller.offlineItems
+          .indexWhere((entry) => entry.cacheKey == item.cacheKey);
+      if (index >= 0) {
+        await controller.removeOfflineQueueItem(index,
+            deleteCache: choice == 'delete');
+      }
+    } catch (_) {
+      if (mounted) SmartDialog.showToast('无法读取缓存影响，未进行移除，请重试');
+    }
+  }
+
+  /// Player settings and actions for the currently playing video.
   void showSettingSheet() {
     showModalBottomSheet(
       elevation: 0,
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (_) {
+      builder: (sheetContext) {
         return Container(
           width: double.infinity,
           height: 460,
@@ -134,6 +164,29 @@ class _HeaderControlState extends State<HeaderControl> {
                   child: Material(
                 child: ListView(
                   children: [
+                    if (widget.videoDetailCtr!.isOffline) ...[
+                      ListTile(
+                        dense: true,
+                        leading:
+                            const Icon(Icons.playlist_add_rounded, size: 20),
+                        title: const Text('加入播放列表', style: titleStyle),
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          _addCurrentVideoToPlaylist();
+                        },
+                      ),
+                      Obx(() => ListTile(
+                            dense: true,
+                            enabled: !widget.videoDetailCtr!.queueBusy.value,
+                            leading: const Icon(Icons.playlist_remove_rounded,
+                                size: 20),
+                            title: const Text('从当前列表移除', style: titleStyle),
+                            onTap: () {
+                              Navigator.pop(sheetContext);
+                              _removeCurrentPlaylistVideo();
+                            },
+                          )),
+                    ],
                     // ListTile(
                     //   onTap: () {},
                     //   dense: true,
