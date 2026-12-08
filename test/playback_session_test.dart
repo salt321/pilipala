@@ -310,7 +310,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('小窗画面与标题不打开，双指缩放限制尺寸，按钮仍可返回', (tester) async {
+  testWidgets('小窗点击只显示控件，双指缩放不误触且按钮可返回', (tester) async {
     await tester.runAsync(() => session.setMode(PlaybackExitMode.video));
     final player = _Player(withTexture: false);
     var restores = 0;
@@ -330,9 +330,14 @@ void main() {
     final surface = find.byKey(const ValueKey('floating-playback-drag'));
     var rect = tester.getRect(surface);
     await tester.tapAt(rect.topLeft + const Offset(100, 30));
-    await tester.tap(find.text('测试视频'));
     await tester.pumpAndSettle();
     expect(restores, 0);
+    expect(
+        tester
+            .widget<AnimatedOpacity>(
+                find.byKey(const ValueKey('mini-video-controls')))
+            .opacity,
+        1);
     final center = rect.topLeft + Offset(rect.width / 2, 50);
     final first =
         await tester.startGesture(center - const Offset(90, 0), pointer: 1);
@@ -367,6 +372,14 @@ void main() {
     await second.up();
     await tester.pumpAndSettle();
     expect(restores, 0);
+    expect(
+        tester
+            .widget<AnimatedOpacity>(
+                find.byKey(const ValueKey('mini-video-controls')))
+            .opacity,
+        0);
+    await tester.tap(find.byKey(const ValueKey('mini-video-tap-surface')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('下一首'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('上一首'));

@@ -30,6 +30,7 @@ class PlaybackTransport extends StatelessWidget {
               icon: const Icon(Icons.skip_previous)),
           IconButton(
               tooltip: playing ? '暂停' : '继续播放',
+              iconSize: overVideo ? 32 : 24,
               color: overVideo ? Colors.white : null,
               onPressed: onToggle,
               icon: Icon(playing ? Icons.pause : Icons.play_arrow)),
