@@ -5,6 +5,38 @@ import 'package:pilipala/models/offline_playback_queue.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 
 void main() {
+  test('shuffle clicks keep rows stable and current-item clicks are no-ops',
+      () {
+    final queue = OfflinePlaybackQueue(
+        length: 4,
+        startIndex: 0,
+        mode: OfflinePlayMode.shuffle,
+        random: Random(7));
+    final initial = queue.playOrder.indices.toList();
+    queue.select(0);
+    expect(queue.peekPrevious(), isNull);
+    expect(queue.playOrder.indices, initial);
+    queue.commitNext();
+    final played = queue.current;
+    queue.select(0);
+    expect(queue.playOrder.indices, initial);
+    expect(queue.playOrder.currentPosition, 0);
+    expect(queue.peekPrevious(), played);
+    queue.select(0);
+    expect(queue.playOrder.indices, initial);
+    expect(queue.peekPrevious(), played);
+    queue.select(initial.last);
+    expect(queue.playOrder.indices, initial);
+    queue.commitNext();
+    expect(queue.playOrder.indices.length, 4);
+    expect(queue.playOrder.indices.toSet().length, 4);
+    expect(queue.playOrder.indices.first, queue.current);
+    queue.select(queue.playOrder.indices.last);
+    queue.commitNext();
+    expect(queue.playOrder.indices.length, 4);
+    expect(queue.playOrder.indices.toSet().length, 4);
+  });
+
   test(
       'moving current and played items preserves current source and real history',
       () {

@@ -428,6 +428,7 @@ class VideoDetailController extends GetxController
   }
 
   Future<void> playQueueItem(int index) async {
+    if (index == queueCurrentIndex) return;
     if (_offlineSwitching ||
         queueBusy.value ||
         index < 0 ||

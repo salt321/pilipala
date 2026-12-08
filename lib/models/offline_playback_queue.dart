@@ -166,6 +166,14 @@ class OfflinePlaybackQueue {
     if (index < 0 || index >= length) {
       throw RangeError.range(index, 0, length - 1);
     }
+    if (index == current) return;
+    // Clicks record real playback history, but must not add rows to the shuffle list.
+    if (mode == OfflinePlayMode.shuffle && _manualOrder == null) {
+      final displayed = playOrder;
+      _manualOrder = List.of(displayed.indices);
+      _manualPosition = displayed.currentPosition;
+      _remaining.clear();
+    }
     _history.removeRange(_cursor + 1, _history.length);
     final manual = _manualOrder;
     if (manual != null) {
@@ -254,8 +262,14 @@ class OfflinePlaybackQueue {
       } else if (mode == OfflinePlayMode.listRepeat) {
         _manualPosition = 0;
       } else {
-        _manualOrder = null;
-        if (mode == OfflinePlayMode.shuffle) _remaining.removeLast();
+        // A new shuffle round displays its own entries, not accumulated replay history.
+        if (mode == OfflinePlayMode.shuffle) {
+          _manualOrder = _remaining.reversed.toList();
+          _manualPosition = 0;
+          _remaining.clear();
+        } else {
+          _manualOrder = null;
+        }
       }
       _history.removeRange(_cursor + 1, _history.length);
       _history.add(target);
