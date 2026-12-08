@@ -12,6 +12,7 @@ class OfflineMediaItem {
     required this.durationSeconds,
     required this.sizeBytes,
     required this.createdAt,
+    this.audioOnly = false,
   });
 
   final String cacheKey;
@@ -26,6 +27,7 @@ class OfflineMediaItem {
   final int durationSeconds;
   final int sizeBytes;
   final DateTime createdAt;
+  final bool audioOnly;
 
   bool get hasAudio => audioPath.isNotEmpty;
 
@@ -48,6 +50,7 @@ class OfflineMediaItem {
       durationSeconds: durationSeconds ?? this.durationSeconds,
       sizeBytes: sizeBytes,
       createdAt: createdAt,
+      audioOnly: audioOnly,
     );
   }
 
@@ -66,11 +69,13 @@ class OfflineMediaItem {
       sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
       createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
+      audioOnly: json['audioOnly'] == true,
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
+      'audioOnly': audioOnly,
       'cacheKey': cacheKey,
       'bvid': bvid,
       'cid': cid,

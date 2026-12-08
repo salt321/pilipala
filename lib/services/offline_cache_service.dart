@@ -17,6 +17,9 @@ class OfflineStorageFullException implements Exception {
 class OfflineCacheService {
   OfflineCacheService._();
 
+  /// Isolated filesystem root for download/replacement regression tests.
+  OfflineCacheService.forTesting(Directory root) : _rootDirectory = root;
+
   static final OfflineCacheService instance = OfflineCacheService._();
 
   /// Null means unsupported/unavailable, never an assumed capacity.
@@ -81,6 +84,18 @@ class OfflineCacheService {
 
   Future<void> _loadCompletedKeys() async {
     final Directory root = await _getRootDirectory();
+    // Recover a crash between moving the old cache aside and installing the new.
+    await for (final entity in root.list()) {
+      if (entity is Directory && entity.path.endsWith('.previous')) {
+        final target =
+            Directory(entity.path.substring(0, entity.path.length - 9));
+        if (await target.exists()) {
+          await entity.delete(recursive: true);
+        } else {
+          await entity.rename(target.path);
+        }
+      }
+    }
     final Set<String> keys = {};
     await for (final FileSystemEntity entity in root.list()) {
       if (entity is! Directory) {
@@ -119,6 +134,8 @@ class OfflineCacheService {
     required String audioUrl,
     required String qualityLabel,
     required int durationSeconds,
+    bool audioOnly = false,
+    bool replaceExisting = false,
     bool Function()? shouldCancel,
     void Function()? onStarted,
   }) async {
@@ -145,6 +162,8 @@ class OfflineCacheService {
         audioUrl: audioUrl,
         qualityLabel: qualityLabel,
         durationSeconds: durationSeconds,
+        audioOnly: audioOnly,
+        replaceExisting: replaceExisting,
         shouldCancel: () =>
             invalidated ||
             GStrorage.userInfo.get('userInfoCache')?.mid != account ||
@@ -170,14 +189,21 @@ class OfflineCacheService {
     required String audioUrl,
     required String qualityLabel,
     required int durationSeconds,
+    bool audioOnly = false,
+    bool replaceExisting = false,
     bool Function()? shouldCancel,
     void Function()? onStarted,
   }) async {
     await ensureInitialized();
     if (shouldCancel?.call() == true) return false;
     final String cacheKey = OfflineMediaItem.makeCacheKey(bvid, cid);
-    if (isDownloaded(cacheKey)) return true;
-    if (isDownloading(cacheKey) || videoUrl.isEmpty) return false;
+    if (!RegExp(r'^BV[0-9A-Za-z]+$').hasMatch(bvid) || cid <= 0) {
+      throw ArgumentError('无效的视频标识');
+    }
+    if (isDownloaded(cacheKey) && !replaceExisting) return true;
+    if (isDownloading(cacheKey)) throw StateError('此视频正在下载');
+    final primaryUrl = audioOnly ? audioUrl : videoUrl;
+    if (primaryUrl.isEmpty) throw StateError('所选媒体没有可下载的地址');
 
     final Directory root = await _getRootDirectory();
     final Directory finalDirectory = Directory(
@@ -202,9 +228,9 @@ class OfflineCacheService {
       final File temporaryVideo = File(
         '${temporaryDirectory.path}${Platform.pathSeparator}video.cache',
       );
-      final bool hasAudio = audioUrl.isNotEmpty;
+      final bool hasAudio = !audioOnly && audioUrl.isNotEmpty;
       await _downloadFileWithRetry(
-        url: videoUrl,
+        url: primaryUrl,
         destination: temporaryVideo,
         cancelToken: cancelToken,
         onProgress: (received, total) {
@@ -251,6 +277,9 @@ class OfflineCacheService {
       final int videoBytes = await temporaryVideo.length();
       final int audioBytes =
           temporaryAudio == null ? 0 : await temporaryAudio.length();
+      if (videoBytes == 0 || (hasAudio && audioBytes == 0)) {
+        throw StateError('下载文件为空，已保留原缓存');
+      }
       final OfflineMediaItem item = OfflineMediaItem(
         cacheKey: cacheKey,
         bvid: bvid,
@@ -266,6 +295,7 @@ class OfflineCacheService {
         durationSeconds: durationSeconds,
         sizeBytes: videoBytes + audioBytes,
         createdAt: DateTime.now(),
+        audioOnly: audioOnly,
       );
       final File manifest = File(
         '${temporaryDirectory.path}${Platform.pathSeparator}$_manifestName',
@@ -274,10 +304,7 @@ class OfflineCacheService {
       if (shouldCancel?.call() == true) cancelToken.cancel('Batch cancelled');
       if (cancelToken.isCancelled) throw cancelToken.cancelError!;
 
-      if (await finalDirectory.exists()) {
-        await finalDirectory.delete(recursive: true);
-      }
-      await temporaryDirectory.rename(finalDirectory.path);
+      await _commitDownload(temporaryDirectory, finalDirectory);
       completedKeys.add(cacheKey);
       revision.value++;
       return true;
@@ -291,6 +318,22 @@ class OfflineCacheService {
       activeProgress.remove(cacheKey);
       _cancelTokens.remove(cacheKey);
     }
+  }
+
+  Future<void> _commitDownload(Directory temporary, Directory target) async {
+    final backup = Directory('${target.path}.previous');
+    if (await backup.exists()) {
+      throw StateError('缓存备份待恢复，请重启应用后重试');
+    }
+    final hadPrevious = await target.exists();
+    if (hadPrevious) await target.rename(backup.path);
+    try {
+      await temporary.rename(target.path);
+    } catch (_) {
+      if (hadPrevious) await backup.rename(target.path);
+      rethrow;
+    }
+    if (hadPrevious) await backup.delete(recursive: true);
   }
 
   Future<void> _downloadFileWithRetry({
@@ -364,6 +407,7 @@ class OfflineCacheService {
     required String title,
     required int durationSeconds,
   }) async {
+    if (isDownloading(cacheKey)) throw StateError('下载期间不能修改缓存');
     await ensureInitialized();
     final Directory root = await _getRootDirectory();
     final File manifest = File(
@@ -391,6 +435,7 @@ class OfflineCacheService {
   }
 
   Future<void> delete(String cacheKey) async {
+    if (isDownloading(cacheKey)) throw StateError('请先取消该视频的下载');
     final Directory root = await _getRootDirectory();
     final Directory directory = Directory(
       '${root.path}${Platform.pathSeparator}$cacheKey',
