@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
@@ -9,6 +10,7 @@ import 'package:pilipala/common/widgets/floating_playback_host.dart';
 import 'package:pilipala/common/widgets/playback_exit_setting.dart';
 import 'package:pilipala/plugin/pl_player/index.dart';
 import 'package:pilipala/services/playback_session.dart';
+import 'package:pilipala/services/android_playback_overlay.dart';
 import 'package:pilipala/utils/storage.dart';
 
 class _Video extends Fake implements VideoController {}
@@ -60,6 +62,8 @@ class _Player extends Fake implements PlPlayerController {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final session = PlaybackSession.instance;
+  const systemChannel = MethodChannel('pilipala/system_playback');
+  final systemCalls = <MethodCall>[];
   late Directory directory;
   final title = '测试视频'.obs;
   PlaybackLease lease(_Player player,
@@ -82,15 +86,47 @@ void main() {
           isLive: live);
 
   setUpAll(() async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(systemChannel, (call) async {
+      systemCalls.add(call);
+      return call.method == 'permission' ? true : null;
+    });
     directory = await Directory.systemTemp.createTemp('playback-session-');
     Hive.init(directory.path);
     GStrorage.setting = await Hive.openBox('playback-session-setting');
   });
   setUp(() async {
+    systemCalls.clear();
     await session.setMode(PlaybackExitMode.audio);
   });
   tearDown(() async {
+    AndroidPlaybackOverlay.instance.dispose();
     await session.close();
+  });
+
+  testWidgets('系统播放条仅在音频模式后台显示并同步真实状态', (tester) async {
+    final player = _Player(withTexture: false);
+    session.attach(lease(player, canSkip: (offset) => offset == 1));
+    session.detached.value = true;
+    final overlay = AndroidPlaybackOverlay.instance;
+    overlay.start();
+    await tester.runAsync(() => overlay.setEnabled(true));
+    await player.play();
+    overlay.setBackground(true);
+    await tester.pump(const Duration(milliseconds: 600));
+    final state = systemCalls
+        .lastWhere((call) => call.method == 'update')
+        .arguments as Map;
+    expect(state['visible'], true);
+    expect(state['playing'], true);
+    expect(state['previous'], false);
+    expect(state['next'], true);
+    overlay.setBackground(false);
+    await tester.pump();
+    expect((systemCalls.last.arguments as Map)['visible'], false);
+    await tester.runAsync(() => overlay.setEnabled(false));
+    overlay.dispose();
+    await tester.pump();
   });
   tearDownAll(() async {
     await GStrorage.setting.close();
@@ -188,7 +224,11 @@ void main() {
             body: Column(
       children: [PlaybackExitSetting(), PlaybackExitSetting(menuStyle: false)],
     ))));
-    final rows = tester.widgetList<ListTile>(find.byType(ListTile)).toList();
+    final rows = tester
+        .widgetList<ListTile>(find.byType(ListTile))
+        .where(
+            (row) => row.title is Text && (row.title! as Text).data == '离开播放页后')
+        .toList();
     expect((rows.first.leading! as Icon).icon,
         Icons.picture_in_picture_alt_outlined);
     expect((rows.first.leading! as Icon).size, 20);
