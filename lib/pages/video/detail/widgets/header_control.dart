@@ -24,6 +24,7 @@ import 'package:pilipala/common/widgets/playlist_item_actions.dart';
 import 'package:pilipala/services/offline_cache_service.dart';
 import 'package:pilipala/common/widgets/settled_bottom_sheet.dart';
 import 'package:pilipala/models/offline_media.dart';
+import 'package:pilipala/common/widgets/playback_exit_setting.dart';
 import '../../../../http/danmaku.dart';
 import '../../../../models/common/search_type.dart';
 import '../../../../models/video_detail_res.dart';
@@ -170,6 +171,7 @@ class _HeaderControlState extends State<HeaderControl> {
                     child: Material(
                   child: ListView(
                     children: [
+                      const PlaybackExitSetting(),
                       if (widget.videoDetailCtr!.isOffline) ...[
                         ListTile(
                           dense: true,

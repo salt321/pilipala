@@ -120,6 +120,9 @@ class _PlDanmakuState extends State<PlDanmaku> {
   @override
   void dispose() {
     playerController.removePositionListener(videoPositionListen);
+    if (identical(playerController.danmakuController, _controller)) {
+      playerController.danmakuController = null;
+    }
     super.dispose();
   }
 

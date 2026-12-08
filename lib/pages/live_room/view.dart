@@ -114,6 +114,7 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   @override
   void dispose() {
     _messageSubscription?.cancel();
+    _liveRoomController.danmakuController = null;
     _liveRoomController.pageAttached = false;
     if (PlaybackSession.instance.owns(_liveRoomController.sessionId)) {
       PlaybackSession.instance.leave(_liveRoomController.sessionId);
