@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/common/widgets/playlist_item_actions.dart';
+import 'package:pilipala/common/widgets/playlist_reorderable_list.dart';
 import 'package:pilipala/common/widgets/pilist_transfer.dart';
 import 'package:pilipala/common/widgets/settled_bottom_sheet.dart';
 import 'package:pilipala/models/offline_media.dart';
@@ -248,7 +249,6 @@ class _OfflinePlaylistEditorSheetState
 
   void _reorder(int oldIndex, int newIndex) {
     if (_saving) return;
-    if (newIndex > oldIndex) newIndex--;
     if (oldIndex == newIndex) return;
     final next = List<OfflineMediaItem>.of(_items);
     next.insert(newIndex, next.removeAt(oldIndex));
@@ -499,11 +499,11 @@ class _OfflinePlaylistEditorSheetState
                     Expanded(
                       child: _items.isEmpty
                           ? const Center(child: Text('播放列表为空'))
-                          : ReorderableListView.builder(
-                              buildDefaultDragHandles: false,
+                          : PlaylistReorderableList(
                               itemCount: _items.length,
                               onReorder: _reorder,
-                              itemBuilder: (context, index) {
+                              canDrag: (_) => !_saving,
+                              itemBuilder: (context, index, dragHandle) {
                                 final OfflineMediaItem item = _items[index];
                                 final bool selected = index == _startIndex;
                                 return ListTile(
@@ -528,13 +528,7 @@ class _OfflinePlaylistEditorSheetState
                                         icon: const Icon(
                                             Icons.remove_circle_outline),
                                       ),
-                                      ReorderableDragStartListener(
-                                        index: index,
-                                        child: const Padding(
-                                          padding: EdgeInsets.all(12),
-                                          child: Icon(Icons.drag_handle),
-                                        ),
-                                      ),
+                                      dragHandle,
                                     ],
                                   ),
                                 );

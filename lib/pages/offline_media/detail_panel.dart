@@ -8,6 +8,7 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:pilipala/common/widgets/playback_options_sheet.dart';
 import 'package:pilipala/common/widgets/add_to_playlist.dart';
 import 'package:pilipala/common/widgets/playlist_item_actions.dart';
+import 'package:pilipala/common/widgets/playlist_reorderable_list.dart';
 
 class OfflineVideoDetailPanel extends StatelessWidget {
   const OfflineVideoDetailPanel({
@@ -16,6 +17,30 @@ class OfflineVideoDetailPanel extends StatelessWidget {
   });
 
   final VideoDetailController controller;
+
+  Future<void> _reorderUpcoming(BuildContext context, List<int> indices,
+      int revision, int from, int to) async {
+    final order = [...indices];
+    order.insert(to, order.removeAt(from));
+    var save = false;
+    if (controller.offlinePlaylistId != null) {
+      final choice = await showPlaybackOptionsSheet<bool>(
+        context: context,
+        builder: (context) => Column(mainAxisSize: MainAxisSize.min, children: [
+          const ListTile(title: Text('保存调整后的顺序？')),
+          ListTile(
+              title: const Text('保存到播放列表'),
+              onTap: () => Navigator.pop(context, true)),
+          ListTile(
+              title: const Text('仅本次播放'),
+              onTap: () => Navigator.pop(context, false)),
+        ]),
+      );
+      if (!context.mounted || controller.isClosed || choice == null) return;
+      save = choice;
+    }
+    await controller.reorderUpcomingQueue(order, revision, save: save);
+  }
 
   Future<void> _showPlaylistControls(BuildContext context) async {
     final item = controller.offlineCurrentItem.value;
@@ -193,10 +218,17 @@ class OfflineVideoDetailPanel extends StatelessWidget {
               if (expanded)
                 SizedBox(
                   height: 320,
-                  child: ListView.builder(
+                  child: PlaylistReorderableList(
                     key: const PageStorageKey('playing-playlist'),
                     itemCount: order.indices.length,
-                    itemBuilder: (context, index) {
+                    canDrag: (index) =>
+                        ready && !busy && index > order.currentPosition,
+                    canReorder: (from, to) =>
+                        from > order.currentPosition &&
+                        to > order.currentPosition,
+                    onReorder: (from, to) => _reorderUpcoming(
+                        context, order.indices, revision, from, to),
+                    itemBuilder: (context, index, dragHandle) {
                       final sourceIndex = order.indices[index];
                       final entry = controller.offlineItems[sourceIndex];
                       final current = index == order.currentPosition;
@@ -214,6 +246,7 @@ class OfflineVideoDetailPanel extends StatelessWidget {
                                 ? const Text('已播放')
                                 : null,
                         enabled: ready && !busy,
+                        trailing: dragHandle,
                         onTap: () => controller.playQueueItem(sourceIndex),
                         onLongPress: () => _removePlaylistItem(context, entry),
                       );
