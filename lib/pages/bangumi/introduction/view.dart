@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -38,6 +39,7 @@ class _BangumiIntroPanelState extends State<BangumiIntroPanel>
   late Future _futureBuilderFuture;
   late int cid;
   late String heroTag;
+  StreamSubscription<int>? _cidSubscription;
 
 // 添加页面缓存
   @override
@@ -48,13 +50,19 @@ class _BangumiIntroPanelState extends State<BangumiIntroPanel>
     super.initState();
     heroTag = Get.arguments['heroTag'];
     cid = widget.cid!;
-    bangumiIntroController = Get.put(BangumiIntroController(), tag: heroTag);
+    bangumiIntroController = Get.find<BangumiIntroController>(tag: heroTag);
     videoDetailCtr = Get.find<VideoDetailController>(tag: heroTag);
     _futureBuilderFuture = bangumiIntroController.queryBangumiIntro();
-    videoDetailCtr.cid.listen((int p0) {
+    _cidSubscription = videoDetailCtr.cid.listen((int p0) {
       cid = p0;
-      setState(() {});
+      if (mounted) setState(() {});
     });
+  }
+
+  @override
+  void dispose() {
+    _cidSubscription?.cancel();
+    super.dispose();
   }
 
   @override
@@ -132,7 +140,7 @@ class _BangumiInfoState extends State<BangumiInfo> {
   @override
   void initState() {
     super.initState();
-    bangumiIntroController = Get.put(BangumiIntroController(), tag: heroTag);
+    bangumiIntroController = Get.find<BangumiIntroController>(tag: heroTag);
     videoDetailCtr = Get.find<VideoDetailController>(tag: heroTag);
     sheetHeight = localCache.get('sheetHeight');
     cid = widget.cid!;

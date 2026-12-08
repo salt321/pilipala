@@ -26,13 +26,12 @@ import 'package:pilipala/pages/video/detail/controller.dart';
 import 'package:pilipala/pages/video/detail/introduction/index.dart';
 import 'package:pilipala/pages/video/detail/related/index.dart';
 import 'package:pilipala/plugin/pl_player/index.dart';
-import 'package:pilipala/plugin/pl_player/models/play_repeat.dart';
+import 'package:pilipala/services/playback_session.dart';
 import 'package:pilipala/services/service_locator.dart';
 import 'package:pilipala/utils/storage.dart';
 import 'package:status_bar_control/status_bar_control.dart';
 
 import '../../../plugin/pl_player/models/bottom_control_type.dart';
-import '../../../services/shutdown_timer_service.dart';
 import 'widgets/app_bar.dart';
 import 'widgets/desktop_layout.dart';
 
@@ -55,6 +54,7 @@ class _VideoDetailPageState extends State<VideoDetailPage>
   late VideoIntroController videoIntroController;
   late BangumiIntroController bangumiIntroController;
   late String heroTag;
+  bool _resumingPlayback = false;
 
   Rx<PlayerStatus> playerStatus = PlayerStatus.playing.obs;
   double doubleOffset = 0;
@@ -79,16 +79,23 @@ class _VideoDetailPageState extends State<VideoDetailPage>
     super.initState();
     getStatusHeight();
     heroTag = Get.arguments['heroTag'];
-    vdCtr = Get.put(VideoDetailController(), tag: heroTag);
+    _resumingPlayback = PlaybackSession.instance.owns(heroTag) &&
+        Get.isRegistered<VideoDetailController>(tag: heroTag);
+    vdCtr = _resumingPlayback
+        ? Get.find<VideoDetailController>(tag: heroTag)
+        : Get.put(VideoDetailController(), tag: heroTag, permanent: true);
     vdCtr.sheetHeight.value = localCache.get('sheetHeight');
-    videoIntroController = Get.put(
-        VideoIntroController(bvid: Get.parameters['bvid']!),
-        tag: heroTag);
+    videoIntroController = _resumingPlayback
+        ? Get.find<VideoIntroController>(tag: heroTag)
+        : Get.put(VideoIntroController(bvid: Get.parameters['bvid']!),
+            tag: heroTag, permanent: true);
     _pageSubscriptions.add(videoIntroController.videoDetail.listen((value) {
       videoPlayerServiceHandler.onVideoDetailChange(value, vdCtr.cid.value);
     }));
     if (vdCtr.videoType == SearchType.media_bangumi) {
-      bangumiIntroController = Get.put(BangumiIntroController(), tag: heroTag);
+      bangumiIntroController = _resumingPlayback
+          ? Get.find<BangumiIntroController>(tag: heroTag)
+          : Get.put(BangumiIntroController(), tag: heroTag, permanent: true);
       _pageSubscriptions
           .add(bangumiIntroController.bangumiDetail.listen((value) {
         videoPlayerServiceHandler.onVideoDetailChange(value, vdCtr.cid.value);
@@ -105,6 +112,7 @@ class _VideoDetailPageState extends State<VideoDetailPage>
         setting.get(SettingBoxKey.autoPlayEnable, defaultValue: true);
     autoPiP = setting.get(SettingBoxKey.autoPiP, defaultValue: false);
 
+    vdCtr.attachPlaybackSession();
     videoSourceInit();
     appbarStreamListen();
     fullScreenStatusListener();
@@ -117,7 +125,9 @@ class _VideoDetailPageState extends State<VideoDetailPage>
 
   // 获取视频资源，初始化播放器
   Future<void> videoSourceInit() async {
-    _futureBuilderFuture = vdCtr.queryVideoUrl();
+    _futureBuilderFuture = _resumingPlayback
+        ? Future.value({'status': true})
+        : vdCtr.queryVideoUrl();
     if (vdCtr.autoPlay.value) {
       plPlayerController = vdCtr.plPlayerController;
       plPlayerController!.addStatusLister(playerListener);
@@ -142,30 +152,7 @@ class _VideoDetailPageState extends State<VideoDetailPage>
     playerStatus.value = status;
     autoEnterPip(status: status);
     if (status == PlayerStatus.completed) {
-      // 结束播放退出全屏
-      if (autoExitFullcreen) {
-        plPlayerController!.triggerFullScreen(status: false);
-      }
-      shutdownTimerService.handleWaitingFinished();
-
-      /// 顺序播放 列表循环
-      if (vdCtr.isOffline) {
-        await vdCtr.playOfflineAdjacent(1, automatic: true);
-      } else if (vdCtr.shouldAutoAdvance) {
-        if (vdCtr.lockMediaPlaylist.value ||
-            vdCtr.videoType == SearchType.video) {
-          videoIntroController.nextPlay();
-        } else if (vdCtr.videoType == SearchType.media_bangumi) {
-          bangumiIntroController.nextPlay();
-        }
-      }
-
-      /// 单个循环
-      if (!vdCtr.isOffline &&
-          plPlayerController!.playRepeat == PlayRepeat.singleCycle) {
-        plPlayerController!.seekTo(Duration.zero);
-        plPlayerController!.play();
-      }
+      // Queue continuation belongs to the session, including detached playback.
       // 播放完展示控制栏
       try {
         PiPStatus currentStatus = await vdCtr.floating!.pipStatus;
@@ -241,18 +228,18 @@ class _VideoDetailPageState extends State<VideoDetailPage>
     }
     _pageSubscriptions.clear();
     _extendNestCtr.dispose();
-    shutdownTimerService.handleWaitingFinished();
     if (plPlayerController != null) {
       plPlayerController!.removeStatusLister(playerListener);
-      plPlayerController!.dispose();
     }
-    if (vdCtr.floating != null) {
-      vdCtr.floating!.dispose();
-    }
-    videoPlayerServiceHandler.onVideoDetailDispose();
     if (Platform.isAndroid) {
       floating.toggleAutoPip(autoEnter: false);
-      floating.dispose();
+    }
+    vdCtr.pageAttached = false;
+    VideoDetailPage.routeObserver.unsubscribe(this);
+    if (PlaybackSession.instance.owns(heroTag)) {
+      PlaybackSession.instance.leave(heroTag);
+    } else {
+      vdCtr.releasePlaybackSession();
     }
     appbarStream.close();
     WidgetsBinding.instance.removeObserver(this);
@@ -291,6 +278,7 @@ class _VideoDetailPageState extends State<VideoDetailPage>
     if (mainController.imgPreviewStatus) {
       return;
     }
+    vdCtr.attachPlaybackSession();
 
     if (plPlayerController != null &&
         plPlayerController!.videoPlayerController != null) {
