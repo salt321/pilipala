@@ -215,25 +215,16 @@ class _OfflinePlaylistEditorSheetState
                   .instance.cacheRemovalImpact)([item.cacheKey])
           : '';
       if (!mounted) return;
-      choice = await showDialog<String>(
-          context: context,
-          builder: (context) => AlertDialog(
-                title: const Text('移除视频'),
-                content: Text('“${item.title}”\n仅移除不会删除文件。'
-                    '${hasCache ? '\n同时删除缓存将停止当前播放。\n$impact' : '\n此项目没有本地缓存。'}'),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('取消')),
-                  if (hasCache)
-                    TextButton(
-                        onPressed: () => Navigator.pop(context, 'delete'),
-                        child: const Text('同时删除缓存文件')),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(context, 'remove'),
-                      child: const Text('仅从列表移除')),
-                ],
-              ));
+      choice = await _showPlaylistChoice<String>(
+        title: '移除视频',
+        firstLabel: '仅移除',
+        firstValue: 'remove',
+        secondLabel: hasCache ? '删除缓存' : null,
+        secondValue: 'delete',
+        warning: hasCache
+            ? '删除缓存会同时移除项目、停止播放${impact.isNotEmpty ? '，并影响其他引用列表' : ''}。'
+            : null,
+      );
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -273,23 +264,13 @@ class _OfflinePlaylistEditorSheetState
     }
     setState(() => _choosing = true);
     try {
-      final inherit = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-                title: const Text('从哪里开始播放？'),
-                content: const Text('是否继承各视频的历史进度？仅对本次播放队列生效。'),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('取消')),
-                  TextButton(
-                      onPressed: () => Navigator.pop(context, false),
-                      child: const Text('全部从头播放')),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(context, true),
-                      child: const Text('继承历史进度')),
-                ],
-              ));
+      final inherit = await _showPlaylistChoice<bool>(
+        title: '播放进度',
+        firstLabel: '从头播放',
+        firstValue: false,
+        secondLabel: '继续播放',
+        secondValue: true,
+      );
       if (mounted && inherit != null) {
         setState(() => _choosing = false);
         widget.onPlayWithProgress!(
@@ -298,6 +279,55 @@ class _OfflinePlaylistEditorSheetState
     } finally {
       if (mounted) setState(() => _choosing = false);
     }
+  }
+
+  Future<T?> _showPlaylistChoice<T>({
+    required String title,
+    required String firstLabel,
+    required T firstValue,
+    required String? secondLabel,
+    required T secondValue,
+    String? warning,
+  }) {
+    return showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 20),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.pop(context, firstValue),
+                  child: Text(firstLabel, textAlign: TextAlign.center),
+                ),
+              ),
+              if (secondLabel != null) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton.tonal(
+                    onPressed: () => Navigator.pop(context, secondValue),
+                    child: Text(secondLabel, textAlign: TextAlign.center),
+                  ),
+                ),
+              ],
+            ]),
+            if (warning != null) ...[
+              const SizedBox(height: 12),
+              Text(warning, style: Theme.of(context).textTheme.bodySmall),
+            ],
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('取消'),
+            ),
+          ]),
+        ),
+      ),
+    );
   }
 
   /// Commit before replacing the visible list; a failed write is not success.

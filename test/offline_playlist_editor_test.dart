@@ -62,7 +62,7 @@ void main() {
           ],
           onSave: save,
           onDeleteCache: delete,
-          readCacheRemovalImpact: (_) async => '其他列表也引用此缓存。',
+          readCacheRemovalImpact: (_) async => '影响其他引用列表此缓存。',
           onModeChanged: (_) async {},
           onPlay: (_, __, ___) {},
           onPlayWithProgress: (_, __, ___, inherit) => play?.call(inherit),
@@ -81,13 +81,13 @@ void main() {
     expect(find.byType(SwitchListTile), findsNothing);
     await tester.tap(find.byTooltip('从列表移除'));
     await tester.pumpAndSettle();
-    expect(find.text('同时删除缓存文件'), findsNothing);
+    expect(find.text('删除缓存'), findsNothing);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(saves, 0);
     await tester.tap(find.byTooltip('从列表移除'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('仅从列表移除'));
+    await tester.tap(find.text('仅移除'));
     await tester.pumpAndSettle();
     expect(saves, 1);
     expect(find.text('播放列表为空'), findsOneWidget);
@@ -103,8 +103,10 @@ void main() {
         });
     await tester.tap(find.byTooltip('从列表移除'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('其他列表也引用'), findsOneWidget);
-    await tester.tap(find.text('同时删除缓存文件'));
+    expect(find.textContaining('影响其他引用列表'), findsOneWidget);
+    expect(tester.getCenter(find.text('仅移除')).dy,
+        tester.getCenter(find.text('删除缓存')).dy);
+    await tester.tap(find.text('删除缓存'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
@@ -117,16 +119,20 @@ void main() {
     await openMobile(tester, save: (_) async {}, play: choices.add);
     await tester.tap(find.text('播放第 1 项'));
     await tester.pumpAndSettle();
+    expect(find.text('播放进度'), findsOneWidget);
+    expect(tester.getCenter(find.text('从头播放')).dy,
+        tester.getCenter(find.text('继续播放')).dy);
+    expect(find.textContaining('仅对本次播放队列生效'), findsNothing);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(choices, isEmpty);
     await tester.tap(find.text('播放第 1 项'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('全部从头播放'));
+    await tester.tap(find.text('从头播放'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('播放第 1 项'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('继承历史进度'));
+    await tester.tap(find.text('继续播放'));
     await tester.pumpAndSettle();
     expect(choices, [false, true]);
   });
