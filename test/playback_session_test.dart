@@ -14,11 +14,13 @@ import 'package:pilipala/utils/storage.dart';
 class _Video extends Fake implements VideoController {}
 
 class _Player extends Fake implements PlPlayerController {
+  _Player({bool withTexture = true})
+      : videoController = withTexture ? _Video() : null;
   int disposals = 0;
   int pauses = 0;
   final listeners = <Function(PlayerStatus)>[];
   @override
-  final VideoController videoController = _Video();
+  final VideoController? videoController;
   @override
   final playerStatus = PlPlayerStatus();
   @override
@@ -152,6 +154,58 @@ void main() {
     expect(advances, 1);
     gate.complete();
     await Future<void>.delayed(Duration.zero);
+  });
+
+  testWidgets('小窗画面与标题不打开，双指缩放限制尺寸，按钮仍可返回', (tester) async {
+    await tester.runAsync(() => session.setMode(PlaybackExitMode.video));
+    final player = _Player(withTexture: false);
+    var restores = 0;
+    session.attach(lease(player, resume: () => restores++));
+    // Exercise layout/gestures without creating a native video texture.
+    session.detached.value = true;
+    await tester.pumpWidget(GetMaterialApp(
+        home: const Scaffold(),
+        builder: (_, child) => FloatingPlaybackHost(child: child!)));
+    await tester.pumpAndSettle();
+    final surface = find.byKey(const ValueKey('floating-playback-drag'));
+    var rect = tester.getRect(surface);
+    await tester.tapAt(rect.topLeft + const Offset(100, 30));
+    await tester.tap(find.text('测试视频'));
+    await tester.pumpAndSettle();
+    expect(restores, 0);
+    final center = rect.topLeft + Offset(rect.width / 2, 50);
+    final first =
+        await tester.startGesture(center - const Offset(90, 0), pointer: 1);
+    final second =
+        await tester.startGesture(center + const Offset(90, 0), pointer: 2);
+    await first.moveTo(center - const Offset(70, 0));
+    await second.moveTo(center + const Offset(70, 0));
+    await tester.pump();
+    await first.moveTo(center - const Offset(5, 0));
+    await second.moveTo(center + const Offset(5, 0));
+    await tester.pump();
+    rect = tester.getRect(surface);
+    expect(rect.width, closeTo(160, .1));
+    expect(find.text('测试视频'), findsNothing);
+    expect(find.byTooltip('关闭播放'), findsOneWidget);
+    await first.moveTo(center - const Offset(800, 0));
+    await second.moveTo(center + const Offset(800, 0));
+    await tester.pump();
+    rect = tester.getRect(surface);
+    expect(rect.left, greaterThanOrEqualTo(0));
+    expect(rect.top, greaterThanOrEqualTo(0));
+    expect(rect.right, lessThanOrEqualTo(800));
+    expect(rect.bottom, lessThanOrEqualTo(600));
+    expect(rect.width, greaterThan(300));
+    await first.up();
+    await second.up();
+    await tester.pumpAndSettle();
+    expect(restores, 0);
+    await tester.tap(find.byTooltip('返回播放页'));
+    await tester.pumpAndSettle();
+    expect(restores, 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('返回区域完整可点，控制按钮独立，拖动优先于关闭', (tester) async {

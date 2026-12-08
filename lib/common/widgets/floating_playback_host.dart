@@ -20,6 +20,10 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
   Offset? _position;
   Offset? _dragPointerStart;
   Offset? _dragWindowStart;
+  double _videoWidth = 300;
+  double _gestureWidth = 300;
+  int _gesturePointers = 0;
+  double _gestureScale = 1;
   OverlayEntry? _entry;
   late final Worker _changes;
   bool _scheduled = false;
@@ -96,10 +100,20 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
           final audio = session.mode.value == PlaybackExitMode.audio;
           return Positioned.fill(
               child: LayoutBuilder(builder: (context, bounds) {
-            final width = math.min(audio ? 440.0 : 300.0, bounds.maxWidth - 24);
-            final height =
-                audio ? (lease.isLive ? 60.0 : 96.0) : width * 9 / 16 + 52;
             final inset = MediaQuery.paddingOf(context);
+            final maxWidth = math.max(
+                1.0,
+                math.min(
+                    bounds.maxWidth - 24,
+                    (bounds.maxHeight - inset.top - inset.bottom - 16 - 48) *
+                        16 /
+                        9));
+            final minWidth = math.min(160.0, maxWidth);
+            final width = audio
+                ? math.min(440.0, bounds.maxWidth - 24)
+                : _videoWidth.clamp(minWidth, maxWidth).toDouble();
+            final height =
+                audio ? (lease.isLive ? 60.0 : 96.0) : width * 9 / 16 + 48;
             final minTop = inset.top + 8;
             final maxTop =
                 math.max(minTop, bounds.maxHeight - height - inset.bottom - 8);
@@ -113,27 +127,67 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
                 width: width,
                 child: GestureDetector(
                   key: const ValueKey('floating-playback-drag'),
-                  onPanStart: (details) {
-                    _dragPointerStart = details.globalPosition;
+                  onScaleStart: (details) {
+                    _dragPointerStart = details.focalPoint;
                     _dragWindowStart = Offset(left.toDouble(), top.toDouble());
+                    _gestureWidth = width;
+                    _gestureScale = 1;
+                    _gesturePointers = details.pointerCount;
                   },
-                  onPanUpdate: (details) {
+                  onScaleUpdate: (details) {
                     if (_dragPointerStart == null || _dragWindowStart == null) {
                       return;
                     }
-                    // Absolute displacement preserves all pointer events even
-                    // when several arrive before the next rendered frame.
-                    _position = _dragWindowStart! +
-                        (details.globalPosition - _dragPointerStart!);
+                    // Rebase when fingers join/leave so the focal point cannot
+                    // jump the window. Absolute movement retains intra-frame events.
+                    if (_gesturePointers != details.pointerCount) {
+                      _dragWindowStart =
+                          _position ?? Offset(left.toDouble(), top.toDouble());
+                      _dragPointerStart = details.focalPoint;
+                      _gestureWidth = audio
+                          ? width
+                          : _videoWidth.clamp(minWidth, maxWidth).toDouble();
+                      _gestureScale = details.scale;
+                      _gesturePointers = details.pointerCount;
+                    }
+                    final ratio =
+                        !audio && details.pointerCount >= 2 && _gestureScale > 0
+                            ? details.scale / _gestureScale
+                            : 1.0;
+                    final nextWidth = (_gestureWidth * ratio)
+                        .clamp(minWidth, maxWidth)
+                        .toDouble();
+                    final actualRatio = audio ? 1.0 : nextWidth / _gestureWidth;
+                    final anchor = _dragPointerStart! - _dragWindowStart!;
+                    final target = details.focalPoint - anchor * actualRatio;
+                    final actualWidth = audio ? width : nextWidth;
+                    final actualHeight =
+                        audio ? height : nextWidth * 9 / 16 + 48;
+                    _position = Offset(
+                      target.dx
+                          .clamp(
+                              12.0,
+                              math.max(
+                                  12.0, bounds.maxWidth - actualWidth - 12))
+                          .toDouble(),
+                      target.dy
+                          .clamp(
+                              minTop,
+                              math.max(
+                                  minTop,
+                                  bounds.maxHeight -
+                                      actualHeight -
+                                      inset.bottom -
+                                      8))
+                          .toDouble(),
+                    );
+                    if (!audio) _videoWidth = nextWidth;
                     _entry?.markNeedsBuild();
                   },
-                  onPanEnd: (_) {
+                  onScaleEnd: (_) {
                     _dragPointerStart = null;
                     _dragWindowStart = null;
-                  },
-                  onPanCancel: () {
-                    _dragPointerStart = null;
-                    _dragWindowStart = null;
+                    _gesturePointers = 0;
                   },
                   child: Material(
                     elevation: 3,
@@ -154,98 +208,125 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      if (!audio && lease.player.videoController != null)
+                      if (!audio)
                         AspectRatio(
                             aspectRatio: 16 / 9,
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: session.restore,
-                              child: Video(
-                                key: ObjectKey(lease.player),
-                                controller: lease.player.videoController!,
-                                controls: NoVideoControls,
-                                pauseUponEnteringBackgroundMode: false,
-                                fit: BoxFit.contain,
-                              ),
-                            )),
+                            child: lease.player.videoController == null
+                                ? const ColoredBox(color: Colors.black)
+                                : Video(
+                                    key: ObjectKey(lease.player),
+                                    controller: lease.player.videoController!,
+                                    controls: NoVideoControls,
+                                    pauseUponEnteringBackgroundMode: false,
+                                    fit: BoxFit.contain,
+                                  )),
                       // Keep return taps separate from controls. The ancestor
-                      // pan recognizer cancels these taps once dragging starts.
-                      Row(children: [
-                        Expanded(
-                          child: Tooltip(
-                            message: '返回播放页',
-                            child: InkWell(
-                              key: const ValueKey('floating-playback-open'),
-                              onTap: session.restore,
+                      // scale recognizer cancels taps once moving/resizing starts.
+                      SizedBox(
+                          height: 48,
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
                               child: SizedBox(
-                                height: 48,
-                                child: Row(children: [
-                                  SizedBox(
-                                      width: 48,
-                                      child: Icon(
-                                        audio
-                                            ? Icons.headphones
-                                            : Icons.open_in_full,
-                                        size: 20,
-                                      )),
-                                  Expanded(
-                                      child: Obx(() => Text(lease.title(),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis))),
-                                  const SizedBox(width: 8),
-                                ]),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Obx(() => IconButton(
-                              tooltip: lease.player.playerStatus.status.value ==
-                                      PlayerStatus.playing
-                                  ? '暂停'
-                                  : '继续播放',
-                              onPressed: () {
-                                if (lease.player.playerStatus.status.value ==
-                                    PlayerStatus.playing) {
-                                  lease.player.pause();
-                                } else {
-                                  lease.player.play();
-                                }
-                              },
-                              icon: Icon(
-                                  lease.player.playerStatus.status.value ==
-                                          PlayerStatus.playing
-                                      ? Icons.pause
-                                      : Icons.play_arrow),
-                            )),
-                        IconButton(
-                          tooltip: '播放设置',
-                          icon: const Icon(Icons.more_vert),
-                          onPressed: () async {
-                            _menuOpen = true;
-                            _entry?.markNeedsBuild();
-                            try {
-                              await showModalBottomSheet<void>(
-                                context: Get.overlayContext!,
-                                builder: (sheetContext) => SafeArea(
-                                    child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const PlaybackExitSetting(),
-                                  ],
-                                )),
-                              );
-                            } finally {
-                              _menuOpen = false;
-                              if (mounted) _scheduleOverlay();
-                            }
-                          },
-                        ),
-                        IconButton(
-                          tooltip: '关闭播放',
-                          onPressed: session.close,
-                          icon: const Icon(Icons.close),
-                        ),
-                      ]),
+                                  width: math.max(width, 144),
+                                  child: Row(children: [
+                                    if (audio)
+                                      Expanded(
+                                        child: Tooltip(
+                                          message: '返回播放页',
+                                          child: InkWell(
+                                            key: const ValueKey(
+                                                'floating-playback-open'),
+                                            onTap: session.restore,
+                                            child: SizedBox(
+                                              height: 48,
+                                              child: Row(children: [
+                                                SizedBox(
+                                                    width: 48,
+                                                    child: Icon(
+                                                      audio
+                                                          ? Icons.headphones
+                                                          : Icons.open_in_full,
+                                                      size: 20,
+                                                    )),
+                                                Expanded(
+                                                    child: Obx(() => Text(
+                                                        lease.title(),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis))),
+                                                const SizedBox(width: 8),
+                                              ]),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    if (!audio) ...[
+                                      IconButton(
+                                          tooltip: '返回播放页',
+                                          onPressed: session.restore,
+                                          icon: const Icon(Icons.open_in_full,
+                                              size: 20)),
+                                      if (width >= 260)
+                                        Expanded(
+                                            child: Obx(() => Text(lease.title(),
+                                                maxLines: 1,
+                                                overflow:
+                                                    TextOverflow.ellipsis)))
+                                      else
+                                        const Spacer(),
+                                    ],
+                                    Obx(() => IconButton(
+                                          tooltip: lease.player.playerStatus
+                                                      .status.value ==
+                                                  PlayerStatus.playing
+                                              ? '暂停'
+                                              : '继续播放',
+                                          onPressed: () {
+                                            if (lease.player.playerStatus.status
+                                                    .value ==
+                                                PlayerStatus.playing) {
+                                              lease.player.pause();
+                                            } else {
+                                              lease.player.play();
+                                            }
+                                          },
+                                          icon: Icon(lease.player.playerStatus
+                                                      .status.value ==
+                                                  PlayerStatus.playing
+                                              ? Icons.pause
+                                              : Icons.play_arrow),
+                                        )),
+                                    if (audio || width >= 240)
+                                      IconButton(
+                                        tooltip: '播放设置',
+                                        icon: const Icon(Icons.more_vert),
+                                        onPressed: () async {
+                                          _menuOpen = true;
+                                          _entry?.markNeedsBuild();
+                                          try {
+                                            await showModalBottomSheet<void>(
+                                              context: Get.overlayContext!,
+                                              builder: (sheetContext) =>
+                                                  SafeArea(
+                                                      child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  const PlaybackExitSetting(),
+                                                ],
+                                              )),
+                                            );
+                                          } finally {
+                                            _menuOpen = false;
+                                            if (mounted) _scheduleOverlay();
+                                          }
+                                        },
+                                      ),
+                                    IconButton(
+                                      tooltip: '关闭播放',
+                                      onPressed: session.close,
+                                      icon: const Icon(Icons.close),
+                                    ),
+                                  ])))),
                       if (audio && !lease.isLive)
                         Obx(() {
                           final duration = lease.player.durationSeconds.value;
