@@ -114,12 +114,24 @@ class VideoDetailController extends GetxController
   int get queueCurrentIndex =>
       isOffline ? offlineCurrentIndex : activePlaylistIndex.value;
 
-  ({List<int> indices, int currentPosition}) get queueDisplayOrder => isOffline
-      ? offlineQueue.playOrder
-      : (
-          indices: List.generate(queueLength, (i) => i),
-          currentPosition: queueCurrentIndex
-        );
+  int _displayOrderRevision = -1;
+  ({List<int> indices, int currentPosition})? _displayOrder;
+
+  ({List<int> indices, int currentPosition}) get queueDisplayOrder {
+    if (!isOffline) {
+      return (
+        indices: List.generate(queueLength, (i) => i),
+        currentPosition: queueCurrentIndex
+      );
+    }
+    final revision = queueRevision.value;
+    // Progress and source-status rebuilds must not copy a large queue again.
+    if (_displayOrder == null || _displayOrderRevision != revision) {
+      _displayOrder = offlineQueue.playOrder;
+      _displayOrderRevision = revision;
+    }
+    return _displayOrder!;
+  }
 
   void editQueue(List<int> oldIndexes) {
     if (_offlineSwitching || queueBusy.value) return;
@@ -212,7 +224,8 @@ class VideoDetailController extends GetxController
               offlineQueue.peekPrevious() ??
               (index == 0 ? 1 : 0);
           final next = candidate == index ? (index == 0 ? 1 : 0) : candidate;
-          if (!await _switchOfflineItem(next, () => offlineQueue.select(next))) {
+          if (!await _switchOfflineItem(
+              next, () => offlineQueue.select(next))) {
             return;
           }
           queueBusy.value = true;
