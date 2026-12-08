@@ -51,6 +51,7 @@ class _VideoDetailPageState extends State<VideoDetailPage>
   PlPlayerController? plPlayerController;
   final ScrollController _extendNestCtr = ScrollController();
   late StreamController<double> appbarStream;
+  final List<StreamSubscription<dynamic>> _pageSubscriptions = [];
   late VideoIntroController videoIntroController;
   late BangumiIntroController bangumiIntroController;
   late String heroTag;
@@ -83,18 +84,19 @@ class _VideoDetailPageState extends State<VideoDetailPage>
     videoIntroController = Get.put(
         VideoIntroController(bvid: Get.parameters['bvid']!),
         tag: heroTag);
-    videoIntroController.videoDetail.listen((value) {
+    _pageSubscriptions.add(videoIntroController.videoDetail.listen((value) {
       videoPlayerServiceHandler.onVideoDetailChange(value, vdCtr.cid.value);
-    });
+    }));
     if (vdCtr.videoType == SearchType.media_bangumi) {
       bangumiIntroController = Get.put(BangumiIntroController(), tag: heroTag);
-      bangumiIntroController.bangumiDetail.listen((value) {
+      _pageSubscriptions
+          .add(bangumiIntroController.bangumiDetail.listen((value) {
         videoPlayerServiceHandler.onVideoDetailChange(value, vdCtr.cid.value);
-      });
-      vdCtr.cid.listen((p0) {
+      }));
+      _pageSubscriptions.add(vdCtr.cid.listen((p0) {
         videoPlayerServiceHandler.onVideoDetailChange(
             bangumiIntroController.bangumiDetail.value, p0);
-      });
+      }));
     }
     statusBarHeight = localCache.get('statusBarHeight');
     autoExitFullcreen =
@@ -197,7 +199,8 @@ class _VideoDetailPageState extends State<VideoDetailPage>
   }
 
   void fullScreenStatusListener() {
-    plPlayerController?.isFullScreen.listen((bool isFullScreen) {
+    final subscription =
+        plPlayerController?.isFullScreen.listen((bool isFullScreen) {
       if (isFullScreen) {
         vdCtr.hiddenReplyReplyPanel();
         if (vdCtr.videoType == SearchType.video) {
@@ -222,6 +225,7 @@ class _VideoDetailPageState extends State<VideoDetailPage>
       }
       vdCtr.toggeleWatchLaterVisible(!isFullScreen);
     });
+    if (subscription != null) _pageSubscriptions.add(subscription);
   }
 
   getStatusHeight() async {
@@ -232,6 +236,11 @@ class _VideoDetailPageState extends State<VideoDetailPage>
 
   @override
   void dispose() {
+    for (final subscription in _pageSubscriptions) {
+      subscription.cancel();
+    }
+    _pageSubscriptions.clear();
+    _extendNestCtr.dispose();
     shutdownTimerService.handleWaitingFinished();
     if (plPlayerController != null) {
       plPlayerController!.removeStatusLister(playerListener);

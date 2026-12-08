@@ -467,9 +467,7 @@ class VideoDetailController extends GetxController
         queryFavVideoList();
       }
     }
-    tabCtr.addListener(() {
-      onTabChanged();
-    });
+    tabCtr.addListener(onTabChanged);
   }
 
   showReplyReplyPanel(oid, fRpid, firstFloor, currentReply, loadMore) {
@@ -1146,10 +1144,9 @@ class VideoDetailController extends GetxController
 
   @override
   void onClose() {
-    super.onClose();
+    tabCtr.removeListener(onTabChanged);
+    tabCtr.dispose();
     plPlayerController.dispose();
-    tabCtr.removeListener(() {
-      onTabChanged();
-    });
+    super.onClose();
   }
 }

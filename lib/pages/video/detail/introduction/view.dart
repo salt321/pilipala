@@ -48,7 +48,6 @@ class _VideoIntroPanelState extends State<VideoIntroPanel>
     with AutomaticKeepAliveClientMixin {
   late String heroTag;
   late VideoIntroController videoIntroController;
-  VideoDetailData? videoDetail;
   late Future? _futureBuilderFuture;
 
   // 添加页面缓存
@@ -61,18 +60,11 @@ class _VideoIntroPanelState extends State<VideoIntroPanel>
 
     /// fix 全屏时参数丢失
     heroTag = Get.arguments['heroTag'];
-    videoIntroController =
-        Get.put(VideoIntroController(bvid: widget.bvid), tag: heroTag);
+    videoIntroController = Get.isRegistered<VideoIntroController>(tag: heroTag)
+        ? Get.find<VideoIntroController>(tag: heroTag)
+        : Get.put(VideoIntroController(bvid: widget.bvid), tag: heroTag);
     _futureBuilderFuture = videoIntroController.queryVideoIntro();
-    videoIntroController.videoDetail.listen((value) {
-      videoDetail = value;
-    });
-  }
-
-  @override
-  void dispose() {
-    videoIntroController.onClose();
-    super.dispose();
+    // GetX's owning route disposes the shared controller; a tab must not close it.
   }
 
   @override
