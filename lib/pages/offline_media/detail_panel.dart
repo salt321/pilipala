@@ -18,12 +18,17 @@ class OfflineVideoDetailPanel extends StatelessWidget {
 
   final VideoDetailController controller;
 
-  Future<void> _reorderUpcoming(BuildContext context, List<int> indices,
-      int revision, int from, int to) async {
+  Future<void> _reorderPlayback(BuildContext context, List<int> indices,
+      int revision, int currentPosition, int from, int to) async {
+    // Reorder occurrences rather than values: repeat modes can show a video twice.
+    final positions = List.generate(indices.length, (index) => index);
+    positions.insert(to, positions.removeAt(from));
+    final newCurrentPosition = positions.indexOf(currentPosition);
     final order = [...indices];
     order.insert(to, order.removeAt(from));
     var save = false;
-    if (controller.offlinePlaylistId != null) {
+    if (controller.offlineQueue.mode != OfflinePlayMode.shuffle &&
+        controller.offlinePlaylistId != null) {
       final choice = await showPlaybackOptionsSheet<bool>(
         context: context,
         builder: (context) => Column(mainAxisSize: MainAxisSize.min, children: [
@@ -39,7 +44,8 @@ class OfflineVideoDetailPanel extends StatelessWidget {
       if (!context.mounted || controller.isClosed || choice == null) return;
       save = choice;
     }
-    await controller.reorderUpcomingQueue(order, revision, save: save);
+    await controller.reorderPlaybackQueue(order, revision,
+        currentPosition: newCurrentPosition, save: save);
   }
 
   Future<void> _showPlaylistControls(BuildContext context) async {
@@ -221,13 +227,14 @@ class OfflineVideoDetailPanel extends StatelessWidget {
                   child: PlaylistReorderableList(
                     key: const PageStorageKey('playing-playlist'),
                     itemCount: order.indices.length,
-                    canDrag: (index) =>
-                        ready && !busy && index > order.currentPosition,
-                    canReorder: (from, to) =>
-                        from > order.currentPosition &&
-                        to > order.currentPosition,
-                    onReorder: (from, to) => _reorderUpcoming(
-                        context, order.indices, revision, from, to),
+                    canDrag: (_) => ready && !busy,
+                    onReorder: (from, to) => _reorderPlayback(
+                        context,
+                        order.indices,
+                        revision,
+                        order.currentPosition,
+                        from,
+                        to),
                     itemBuilder: (context, index, dragHandle) {
                       final sourceIndex = order.indices[index];
                       final entry = controller.offlineItems[sourceIndex];
@@ -240,11 +247,7 @@ class OfflineVideoDetailPanel extends StatelessWidget {
                             : Text('${index + 1}'),
                         title: Text(entry.title,
                             maxLines: 2, overflow: TextOverflow.ellipsis),
-                        subtitle: current
-                            ? const Text('正在播放')
-                            : index < order.currentPosition
-                                ? const Text('已播放')
-                                : null,
+                        subtitle: current ? const Text('正在播放') : null,
                         enabled: ready && !busy,
                         trailing: dragHandle,
                         onTap: () => controller.playQueueItem(sourceIndex),

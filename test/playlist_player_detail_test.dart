@@ -15,8 +15,8 @@ class _PanelController extends Fake implements VideoDetailController {
   String? get offlinePlaylistId => 'saved-list';
   bool? savedOrder;
   @override
-  Future<void> reorderUpcomingQueue(List<int> order, int revision,
-      {required bool save}) async {
+  Future<void> reorderPlaybackQueue(List<int> order, int revision,
+      {required int currentPosition, required bool save}) async {
     savedOrder = save;
     displayOrder = order;
     queueRevision.value++;
@@ -91,10 +91,42 @@ class _PanelController extends Fake implements VideoDetailController {
 
 void main() {
   testWidgets(
-      'pending drag asks before saving and long press reuses removal choice',
+      'shuffle allows current and past rows to move without save prompt',
       (tester) async {
     final controller = _PanelController()..displayOrder = [0, 1, 2, 3];
     controller.offlineQueue.changeMode(OfflinePlayMode.shuffle);
+    controller.offlineCurrentIndex = 1;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: CustomScrollView(
+      slivers: [OfflineVideoDetailPanel(controller: controller)],
+    ))));
+    for (final handle in tester.widgetList<ReorderableDragStartListener>(
+        find.byType(ReorderableDragStartListener))) {
+      expect(handle.enabled, true);
+    }
+    tester
+        .widget<ReorderableListView>(find.byType(ReorderableListView))
+        .onReorder(0, 4);
+    await tester.pumpAndSettle();
+    expect(controller.displayOrder, [1, 2, 3, 0]);
+    expect(controller.savedOrder, false);
+    expect(find.text('保存调整后的顺序？'), findsNothing);
+    tester
+        .widget<ReorderableListView>(find.byType(ReorderableListView))
+        .onReorder(0, 3);
+    await tester.pumpAndSettle();
+    expect(controller.displayOrder, [2, 3, 1, 0]);
+    expect(controller.savedOrder, false);
+    expect(find.text('保存调整后的顺序？'), findsNothing);
+    expect(controller.selected, isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+      'pending drag asks before saving and long press reuses removal choice',
+      (tester) async {
+    final controller = _PanelController()..displayOrder = [0, 1, 2, 3];
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(
             body: CustomScrollView(

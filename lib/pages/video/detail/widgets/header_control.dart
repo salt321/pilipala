@@ -21,7 +21,6 @@ import 'package:pilipala/utils/storage.dart';
 import 'package:pilipala/common/widgets/shutdown_timer_setting.dart';
 import 'package:pilipala/common/widgets/playback_exit_setting.dart';
 import 'package:pilipala/common/widgets/playback_options_sheet.dart';
-import 'package:pilipala/common/widgets/add_to_playlist.dart';
 import '../../../../http/danmaku.dart';
 import '../../../../models/common/search_type.dart';
 import '../../../../models/video_detail_res.dart';
@@ -145,20 +144,6 @@ class _HeaderControlState extends State<HeaderControl> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const PlaybackExitSetting(),
-                      if (widget.videoDetailCtr!.isOffline)
-                        ListTile(
-                          dense: true,
-                          leading:
-                              const Icon(Icons.playlist_add_rounded, size: 20),
-                          title: const Text('加入播放列表', style: titleStyle),
-                          onTap: () {
-                            final item =
-                                widget.videoDetailCtr!.offlineCurrentItem.value;
-                            if (item != null) {
-                              addCachedVideoToPlaylist(sheetContext, item);
-                            }
-                          },
-                        ),
                       if (!widget.videoDetailCtr!.isOffline)
                         ListTile(
                           onTap: () async {
