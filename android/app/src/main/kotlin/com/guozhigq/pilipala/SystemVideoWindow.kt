@@ -79,9 +79,9 @@ class SystemVideoWindow(private val activity: Activity,
     private fun constrain() {
         val metrics = activity.resources.displayMetrics
         val maxWidth = minOf(metrics.widthPixels - dp(16),
-            ((metrics.heightPixels - dp(80)) * 16 / 9)).coerceAtLeast(1)
+            ((metrics.heightPixels - dp(32)) * 16 / 9)).coerceAtLeast(1)
         params.width = params.width.coerceIn(minOf(dp(200), maxWidth), maxWidth)
-        params.height = params.width * 9 / 16 + dp(48)
+        params.height = params.width * 9 / 16
         params.x = params.x.coerceIn(0, (metrics.widthPixels - params.width).coerceAtLeast(0))
         params.y = params.y.coerceIn(0, (metrics.heightPixels - params.height - dp(24)).coerceAtLeast(0))
     }

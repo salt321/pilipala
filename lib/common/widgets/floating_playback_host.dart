@@ -7,6 +7,7 @@ import 'package:pilipala/services/android_playback_overlay.dart';
 import 'package:pilipala/utils/storage.dart';
 import 'playback_exit_setting.dart';
 import 'playback_bar.dart';
+import 'mini_video_controls.dart';
 import 'system_playback_view.dart';
 
 /// App-owned presentation of the existing player; never initializes a source.
@@ -182,76 +183,24 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
                 .withValues(alpha: .5)),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        AspectRatio(
-            aspectRatio: 16 / 9,
-            child: Stack(fit: StackFit.expand, children: [
-              lease.player.videoController == null
-                  ? const ColoredBox(color: Colors.black)
-                  : Video(
-                      key: ObjectKey(lease.player),
-                      controller: lease.player.videoController!,
-                      controls: NoVideoControls,
-                      pauseUponEnteringBackgroundMode: false,
-                      fit: BoxFit.contain,
-                    ),
-              Positioned(
-                left: 8,
-                right: 8,
-                bottom: 8,
-                child: Center(
-                    child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: .55),
-                        borderRadius: BorderRadius.circular(24)),
-                    child: _buildTransport(lease, overVideo: true),
-                  ),
-                )),
+      child: MiniVideoControls(
+        key: ValueKey('mini-controls-${lease.id}'),
+        video: lease.player.videoController == null
+            ? const ColoredBox(color: Colors.black)
+            : Video(
+                key: ObjectKey(lease.player),
+                controller: lease.player.videoController!,
+                controls: NoVideoControls,
+                pauseUponEnteringBackgroundMode: false,
+                fit: BoxFit.contain,
               ),
-            ])),
-        // Keep return taps separate from controls. The ancestor
-        // scale recognizer cancels taps once moving/resizing starts.
-        SizedBox(
-            height: 48,
-            child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: SizedBox(
-                    width: math.max(width, 144),
-                    child: Row(children: [
-                      ...[
-                        IconButton(
-                            tooltip: '返回播放页',
-                            onPressed: system
-                                ? () => systemOverlay.openApp()
-                                : session.restore,
-                            icon: const Icon(Icons.open_in_full, size: 20)),
-                        if (width >= 260)
-                          Expanded(
-                              child: Obx(() => Text(lease.title(),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis)))
-                        else
-                          const Spacer(),
-                      ],
-                      if (width >= 240)
-                        IconButton(
-                          tooltip: '播放设置',
-                          icon: const Icon(Icons.more_vert),
-                          onPressed: system
-                              ? () => systemOverlay.openApp(settings: true)
-                              : _showSettings,
-                        ),
-                      IconButton(
-                        tooltip: '关闭播放',
-                        onPressed: system
-                            ? systemOverlay.closePlayback
-                            : session.close,
-                        icon: const Icon(Icons.close),
-                      ),
-                    ])))),
-      ]),
+        transport: _buildTransport(lease, overVideo: true),
+        onOpen: system ? () => systemOverlay.openApp() : session.restore,
+        onSettings: system
+            ? () => systemOverlay.openApp(settings: true)
+            : _showSettings,
+        onClose: system ? systemOverlay.closePlayback : session.close,
+      ),
     );
   }
 
@@ -270,7 +219,7 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
                 1.0,
                 math.min(
                     bounds.maxWidth - 24,
-                    (bounds.maxHeight - inset.top - inset.bottom - 16 - 48) *
+                    (bounds.maxHeight - inset.top - inset.bottom - 16) *
                         16 /
                         9));
             final minWidth = math.min(200.0, maxWidth);
@@ -278,7 +227,7 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
                 ? math.min(440.0, bounds.maxWidth - 24)
                 : _videoWidth.clamp(minWidth, maxWidth).toDouble();
             final height =
-                audio ? (lease.isLive ? 60.0 : 96.0) : width * 9 / 16 + 48;
+                audio ? (lease.isLive ? 60.0 : 96.0) : width * 9 / 16;
             final minTop = inset.top + 8;
             final maxTop =
                 math.max(minTop, bounds.maxHeight - height - inset.bottom - 8);
@@ -326,8 +275,7 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
                     final anchor = _dragPointerStart! - _dragWindowStart!;
                     final target = details.focalPoint - anchor * actualRatio;
                     final actualWidth = audio ? width : nextWidth;
-                    final actualHeight =
-                        audio ? height : nextWidth * 9 / 16 + 48;
+                    final actualHeight = audio ? height : nextWidth * 9 / 16;
                     _position = Offset(
                       target.dx
                           .clamp(
