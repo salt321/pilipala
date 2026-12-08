@@ -2,7 +2,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:media_kit_video/media_kit_video.dart';
-import 'package:pilipala/plugin/pl_player/index.dart';
 import 'package:pilipala/services/playback_session.dart';
 import 'package:pilipala/utils/storage.dart';
 import 'playback_exit_setting.dart';
@@ -90,6 +89,39 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
   @override
   Widget build(BuildContext context) => widget.child;
 
+  Widget _buildTransport(PlaybackLease lease, {bool overVideo = false}) {
+    final session = PlaybackSession.instance;
+    return Obx(() {
+      final busy = session.skipping.value;
+      final previous = !busy && lease.canSkip?.call(-1) == true;
+      final next = !busy && lease.canSkip?.call(1) == true;
+      final playing = lease.player.playerStatus.playing;
+      return SizedBox(
+          width: 144,
+          height: 48,
+          child: Row(children: [
+            IconButton(
+                tooltip: '上一首',
+                color: overVideo ? Colors.white : null,
+                disabledColor: overVideo ? Colors.white38 : null,
+                onPressed: previous ? () => session.skip(-1) : null,
+                icon: const Icon(Icons.skip_previous)),
+            IconButton(
+                tooltip: playing ? '暂停' : '继续播放',
+                color: overVideo ? Colors.white : null,
+                onPressed: () =>
+                    playing ? lease.player.pause() : lease.player.play(),
+                icon: Icon(playing ? Icons.pause : Icons.play_arrow)),
+            IconButton(
+                tooltip: '下一首',
+                color: overVideo ? Colors.white : null,
+                disabledColor: overVideo ? Colors.white38 : null,
+                onPressed: next ? () => session.skip(1) : null,
+                icon: const Icon(Icons.skip_next)),
+          ]));
+    });
+  }
+
   Widget _buildFloating(BuildContext context) => Stack(children: [
         Obx(() {
           final session = PlaybackSession.instance;
@@ -108,7 +140,7 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
                     (bounds.maxHeight - inset.top - inset.bottom - 16 - 48) *
                         16 /
                         9));
-            final minWidth = math.min(160.0, maxWidth);
+            final minWidth = math.min(200.0, maxWidth);
             final width = audio
                 ? math.min(440.0, bounds.maxWidth - 24)
                 : _videoWidth.clamp(minWidth, maxWidth).toDouble();
@@ -211,15 +243,35 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
                       if (!audio)
                         AspectRatio(
                             aspectRatio: 16 / 9,
-                            child: lease.player.videoController == null
-                                ? const ColoredBox(color: Colors.black)
-                                : Video(
-                                    key: ObjectKey(lease.player),
-                                    controller: lease.player.videoController!,
-                                    controls: NoVideoControls,
-                                    pauseUponEnteringBackgroundMode: false,
-                                    fit: BoxFit.contain,
-                                  )),
+                            child: Stack(fit: StackFit.expand, children: [
+                              lease.player.videoController == null
+                                  ? const ColoredBox(color: Colors.black)
+                                  : Video(
+                                      key: ObjectKey(lease.player),
+                                      controller: lease.player.videoController!,
+                                      controls: NoVideoControls,
+                                      pauseUponEnteringBackgroundMode: false,
+                                      fit: BoxFit.contain,
+                                    ),
+                              Positioned(
+                                left: 8,
+                                right: 8,
+                                bottom: 8,
+                                child: Center(
+                                    child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                        color:
+                                            Colors.black.withValues(alpha: .55),
+                                        borderRadius:
+                                            BorderRadius.circular(24)),
+                                    child:
+                                        _buildTransport(lease, overVideo: true),
+                                  ),
+                                )),
+                              ),
+                            ])),
                       // Keep return taps separate from controls. The ancestor
                       // scale recognizer cancels taps once moving/resizing starts.
                       SizedBox(
@@ -275,28 +327,9 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
                                       else
                                         const Spacer(),
                                     ],
-                                    Obx(() => IconButton(
-                                          tooltip: lease.player.playerStatus
-                                                      .status.value ==
-                                                  PlayerStatus.playing
-                                              ? '暂停'
-                                              : '继续播放',
-                                          onPressed: () {
-                                            if (lease.player.playerStatus.status
-                                                    .value ==
-                                                PlayerStatus.playing) {
-                                              lease.player.pause();
-                                            } else {
-                                              lease.player.play();
-                                            }
-                                          },
-                                          icon: Icon(lease.player.playerStatus
-                                                      .status.value ==
-                                                  PlayerStatus.playing
-                                              ? Icons.pause
-                                              : Icons.play_arrow),
-                                        )),
-                                    if (audio || width >= 240)
+                                    if (audio) _buildTransport(lease),
+                                    if ((audio && width >= 320) ||
+                                        (!audio && width >= 240))
                                       IconButton(
                                         tooltip: '播放设置',
                                         icon: const Icon(Icons.more_vert),

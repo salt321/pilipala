@@ -209,7 +209,13 @@ void main() {
     await tester.runAsync(() => session.setMode(PlaybackExitMode.video));
     final player = _Player(withTexture: false);
     var restores = 0;
-    session.attach(lease(player, resume: () => restores++));
+    final skips = <int>[];
+    session.attach(lease(player,
+        resume: () => restores++,
+        canSkip: (_) => true,
+        skip: (offset) async {
+          skips.add(offset);
+        }));
     // Exercise layout/gestures without creating a native video texture.
     session.detached.value = true;
     await tester.pumpWidget(GetMaterialApp(
@@ -234,9 +240,15 @@ void main() {
     await second.moveTo(center + const Offset(5, 0));
     await tester.pump();
     rect = tester.getRect(surface);
-    expect(rect.width, closeTo(160, .1));
+    expect(rect.width, closeTo(200, .1));
     expect(find.text('测试视频'), findsNothing);
     expect(find.byTooltip('关闭播放'), findsOneWidget);
+    for (final tooltip in ['上一首', '继续播放', '下一首']) {
+      final button = tester.getRect(find.byTooltip(tooltip));
+      expect(button.left, greaterThanOrEqualTo(rect.left));
+      expect(button.right, lessThanOrEqualTo(rect.right));
+      expect(button.bottom, lessThanOrEqualTo(rect.top + rect.width * 9 / 16));
+    }
     await first.moveTo(center - const Offset(800, 0));
     await second.moveTo(center + const Offset(800, 0));
     await tester.pump();
@@ -250,6 +262,12 @@ void main() {
     await second.up();
     await tester.pumpAndSettle();
     expect(restores, 0);
+    await tester.tap(find.byTooltip('下一首'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('上一首'));
+    await tester.pumpAndSettle();
+    expect(skips, [1, -1]);
+    expect(restores, 0);
     await tester.tap(find.byTooltip('返回播放页'));
     await tester.pumpAndSettle();
     expect(restores, 1);
@@ -260,7 +278,13 @@ void main() {
   testWidgets('返回区域完整可点，控制按钮独立，拖动优先于关闭', (tester) async {
     final player = _Player();
     var restores = 0;
-    session.attach(lease(player, resume: () => restores++));
+    final skips = <int>[];
+    session.attach(lease(player,
+        resume: () => restores++,
+        canSkip: (_) => true,
+        skip: (offset) async {
+          skips.add(offset);
+        }));
     session.leave('video');
     await tester.pumpWidget(GetMaterialApp(
       home: const Scaffold(),
@@ -276,6 +300,14 @@ void main() {
       session.leave('video');
       await tester.pumpAndSettle();
     }
+    expect(restores, 3);
+    expect(tester.getRect(open).right,
+        lessThanOrEqualTo(tester.getRect(find.byTooltip('上一首')).left));
+    await tester.tap(find.byTooltip('下一首'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('上一首'));
+    await tester.pumpAndSettle();
+    expect(skips, [1, -1]);
     expect(restores, 3);
     await tester.tap(find.byTooltip('继续播放'));
     await tester.pump();
@@ -341,6 +373,18 @@ void main() {
     session.leave('live');
     await tester.pumpAndSettle();
     expect(find.byType(Slider), findsNothing);
+    expect(
+        tester
+            .widget<IconButton>(
+                find.widgetWithIcon(IconButton, Icons.skip_next))
+            .onPressed,
+        isNull);
+    expect(
+        tester
+            .widget<IconButton>(
+                find.widgetWithIcon(IconButton, Icons.skip_previous))
+            .onPressed,
+        isNull);
     await tester.tap(find.byTooltip('播放设置'));
     await tester.pumpAndSettle();
     expect(find.byType(PlaybackExitSetting), findsOneWidget);
