@@ -305,6 +305,9 @@ class VideoDetailController extends GetxController
       if (offlineItems.length == 1) {
         offlineCurrentItem.value = null;
         offlineItems.clear();
+        if (PlaybackSession.instance.owns(heroTag)) {
+          await PlaybackSession.instance.close();
+        }
         Get.back();
       } else {
         final indexes = List.generate(offlineItems.length, (i) => i)
@@ -610,6 +613,8 @@ class VideoDetailController extends GetxController
     duration,
     bool? autoplay,
   }) async {
+    if (isClosed || !PlaybackSession.instance.owns(heroTag)) return;
+
     /// 设置/恢复 屏幕亮度
     if (brightness != null) {
       ScreenBrightness().setScreenBrightness(brightness!);
@@ -662,7 +667,9 @@ class VideoDetailController extends GetxController
   Future _queryOnlineVideoUrl({bool resumeHistoryProgress = true}) async {
     var result =
         await VideoHttp.videoUrl(cid: cid.value, bvid: bvid, qn: cacheVideoQa);
-    if (isClosed) return {'status': false, 'msg': '页面已关闭'};
+    if (isClosed || !PlaybackSession.instance.owns(heroTag)) {
+      return {'status': false, 'msg': '播放会话已切换'};
+    }
     if (result['status']) {
       data = result['data'];
       if (data.acceptDesc!.isNotEmpty && data.acceptDesc!.contains('试看')) {
@@ -828,7 +835,9 @@ class VideoDetailController extends GetxController
     offlineSourceReady.value = false;
     item = await OfflineCacheService.instance.findCachedMedia(item.cacheKey) ??
         item;
-    if (isClosed) throw StateError('Player closed');
+    if (isClosed || !PlaybackSession.instance.owns(heroTag)) {
+      throw StateError('Playback session changed');
+    }
     offlineCurrentItem.value = item;
     if (Get.isRegistered<VideoReplyController>(tag: heroTag) &&
         Get.find<VideoReplyController>(tag: heroTag).aid !=
@@ -845,7 +854,9 @@ class VideoDetailController extends GetxController
     final cached = item.videoPath.isNotEmpty &&
         await File(item.videoPath).exists() &&
         (!item.hasAudio || await File(item.audioPath).exists());
-    if (isClosed) throw StateError('Player closed');
+    if (isClosed || !PlaybackSession.instance.owns(heroTag)) {
+      throw StateError('Playback session changed');
+    }
     playingLocalFile.value = cached;
     if (!cached) {
       final result = await _queryOnlineVideoUrl(

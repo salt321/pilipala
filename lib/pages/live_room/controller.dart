@@ -109,7 +109,10 @@ class LiveRoomController extends GetxController {
       _playbackFailed = true;
     });
     _playbackMonitor ??= Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_playbackClosed || isClosed || _sourceRequest != null) return;
+      if (_playbackClosed ||
+          isClosed ||
+          _sourceRequest != null ||
+          !PlaybackSession.instance.owns(sessionId)) return;
       final position = plPlayerController.position.value;
       final progressed = position > _lastPosition;
       _lastPosition = position;
@@ -205,6 +208,7 @@ class LiveRoomController extends GetxController {
   }
 
   playerInit(source) async {
+    if (isClosed || !PlaybackSession.instance.owns(sessionId)) return;
     await plPlayerController.setDataSource(
       DataSource(
         videoSource: source,
@@ -237,7 +241,9 @@ class LiveRoomController extends GetxController {
   Future _requestLiveInfo() async {
     try {
       final res = await LiveHttp.liveRoomInfo(roomId: roomId, qn: currentQn);
-      if (isClosed || _playbackClosed)
+      if (isClosed ||
+          _playbackClosed ||
+          !PlaybackSession.instance.owns(sessionId))
         return {'status': false, 'msg': '直播间已关闭'};
       if (res['status'] != true) return res;
       final info = res['data'] as RoomInfoModel;
@@ -262,7 +268,9 @@ class LiveRoomController extends GetxController {
         return {'status': false, 'msg': '直播地址格式异常，请重试'};
       }
       await playerInit(url);
-      if (isClosed || _playbackClosed)
+      if (isClosed ||
+          _playbackClosed ||
+          !PlaybackSession.instance.owns(sessionId))
         return {'status': false, 'msg': '直播间已关闭'};
       _monitorPlayback();
       return res;

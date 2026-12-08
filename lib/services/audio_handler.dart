@@ -26,7 +26,9 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   static final List<MediaItem> _item = [];
   Box setting = GStrorage.setting;
   bool enableBackgroundPlay = false;
-  PlPlayerController player = PlPlayerController();
+  // Media notification controls must always target the current session, not
+  // the first player instance constructed when the application started.
+  PlPlayerController? get player => PlPlayerController.activePlayer;
 
   VideoPlayerServiceHandler() {
     revalidateSetting();
@@ -39,12 +41,12 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> play() async {
-    player.play();
+    player?.play();
   }
 
   @override
   Future<void> pause() async {
-    player.pause();
+    player?.pause();
   }
 
   @override
@@ -52,7 +54,7 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
     playbackState.add(playbackState.value.copyWith(
       updatePosition: position,
     ));
-    await player.seekTo(position);
+    await player?.seekTo(position);
   }
 
   Future<void> setMediaItem(MediaItem newMediaItem) async {
