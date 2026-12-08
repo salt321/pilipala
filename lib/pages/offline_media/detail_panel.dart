@@ -3,7 +3,7 @@ import 'package:get/get.dart';
 import 'package:pilipala/common/widgets/add_to_playlist.dart';
 import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/pages/video/detail/controller.dart';
-import 'package:pilipala/utils/utils.dart';
+import 'package:pilipala/services/offline_cache_service.dart';
 
 class OfflineVideoDetailPanel extends StatelessWidget {
   const OfflineVideoDetailPanel({
@@ -12,15 +12,6 @@ class OfflineVideoDetailPanel extends StatelessWidget {
   });
 
   final VideoDetailController controller;
-
-  String _formatBytes(int bytes) {
-    if (bytes < 1024) return '$bytes B';
-    final double kibibytes = bytes / 1024;
-    if (kibibytes < 1024) return '${kibibytes.toStringAsFixed(1)} KB';
-    final double mebibytes = kibibytes / 1024;
-    if (mebibytes < 1024) return '${mebibytes.toStringAsFixed(1)} MB';
-    return '${(mebibytes / 1024).toStringAsFixed(2)} GB';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,9 +23,27 @@ class OfflineVideoDetailPanel extends StatelessWidget {
           if (item == null) {
             return const Center(child: Text('离线媒体信息不可用'));
           }
+          final local = controller.playingLocalFile.value;
+          final ready = controller.offlineSourceReady.value;
+          final cache = OfflineCacheService.instance;
+          final downloading = cache.isDownloading(item.cacheKey);
+          final saved = cache.isDownloaded(item.cacheKey);
+          // Queue revision also covers reordering without a current-item change.
+          final revision = controller.queueRevision.value;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Row(children: [
+                Icon(local ? Icons.offline_pin_outlined : Icons.cloud_outlined,
+                    size: 18),
+                const SizedBox(width: 8),
+                Text(!ready
+                    ? '正在加载'
+                    : local
+                        ? '本地缓存'
+                        : '在线播放'),
+              ]),
+              const SizedBox(height: 12),
               Text(
                 item.title,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
@@ -49,6 +58,22 @@ class OfflineVideoDetailPanel extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 14),
+              if (!local && ready)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.download_for_offline_outlined),
+                  title: Text(downloading
+                      ? '正在保存 ${(cache.progressOf(item.cacheKey) * 100).round()}%'
+                      : saved
+                          ? '已保存到本地'
+                          : '保存到本地'),
+                  trailing: downloading ? const Icon(Icons.close) : null,
+                  onTap: downloading
+                      ? () => cache.cancel(item.cacheKey)
+                      : saved
+                          ? null
+                          : controller.cacheCurrentQueueVideo,
+                ),
               Material(
                 color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(12),
@@ -57,34 +82,38 @@ class OfflineVideoDetailPanel extends StatelessWidget {
                   dense: true,
                   leading: const Icon(Icons.playlist_add_rounded),
                   title: const Text('加入播放列表'),
-                  subtitle: const Text('添加当前视频，无需重复下载'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => addCachedVideoToPlaylist(context, item),
                 ),
               ),
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  const Chip(
-                    avatar: Icon(Icons.playlist_play, size: 18),
-                    label: Text('本地播放列表 · 缓存优先'),
-                  ),
-                  if (item.qualityLabel.isNotEmpty)
-                    Chip(label: Text(item.qualityLabel)),
-                  Chip(label: Text(Utils.timeFormat(item.durationSeconds))),
-                  if (item.sizeBytes > 0)
-                    Chip(label: Text(_formatBytes(item.sizeBytes))),
-                ],
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.playlist_play),
+                title: Text(controller.watchLaterTitle.value),
+                trailing: Text(
+                    '${controller.offlineCurrentIndex + 1}/${controller.queueLength}'),
               ),
-              const SizedBox(height: 12),
-              Text(
-                '此队列按你保存的具体视频和分 P 播放；有缓存时优先读取文件，否则需要联网。'
-                '简化详情不加载原始合集、评论或互动状态，在线互动请从视频原页面操作。',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.outline,
-                  height: 1.5,
+              SizedBox(
+                height: 320,
+                child: ListView.builder(
+                  key: const PageStorageKey('playing-playlist'),
+                  itemCount: controller.queueLength,
+                  itemBuilder: (context, index) {
+                    final entry = controller.offlineItems[index];
+                    final current = index == controller.offlineCurrentIndex;
+                    return ListTile(
+                      key: ValueKey('${entry.cacheKey}-$revision'),
+                      selected: current,
+                      leading: current
+                          ? const Icon(Icons.equalizer)
+                          : Text('${index + 1}'),
+                      title: Text(entry.title,
+                          maxLines: 2, overflow: TextOverflow.ellipsis),
+                      enabled: ready,
+                      onTap: () => controller.playQueueItem(index),
+                    );
+                  },
                 ),
               ),
             ],

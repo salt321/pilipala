@@ -15,6 +15,7 @@ import 'package:lottie/lottie.dart';
 import 'package:pilipala/common/widgets/network_img_layer.dart';
 import 'package:pilipala/http/user.dart';
 import 'package:pilipala/models/common/search_type.dart';
+import 'package:pilipala/models/video/play/quality.dart';
 import 'package:pilipala/pages/bangumi/introduction/index.dart';
 import 'package:pilipala/pages/danmaku/view.dart';
 import 'package:pilipala/pages/main/index.dart';
@@ -419,15 +420,20 @@ class _VideoDetailPageState extends State<VideoDetailPage>
               flex: 1,
               child: Center(
                 child: vdCtr.isOffline
-                    ? const Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Icon(Icons.offline_pin_outlined, size: 18),
-                          SizedBox(width: 6),
-                          Text('离线播放', style: TextStyle(fontSize: 12)),
-                          SizedBox(width: 18),
-                        ],
-                      )
+                    ? Obx(() => Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Icon(
+                                vdCtr.playingLocalFile.value
+                                    ? Icons.offline_pin_outlined
+                                    : Icons.cloud_outlined,
+                                size: 18),
+                            const SizedBox(width: 6),
+                            Text(vdCtr.playingLocalFile.value ? '本地播放' : '在线播放',
+                                style: const TextStyle(fontSize: 12)),
+                            const SizedBox(width: 18),
+                          ],
+                        ))
                     : Row(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
@@ -547,47 +553,68 @@ class _VideoDetailPageState extends State<VideoDetailPage>
     Widget buildVideoPlayerWidget(AsyncSnapshot snapshot) {
       return Obx(() => !vdCtr.autoPlay.value
           ? const SizedBox()
-          : PLVideoPlayer(
-              controller: plPlayerController!,
-              headerControl: vdCtr.headerControl,
-              danmuWidget: vdCtr.isOffline
-                  ? null
-                  : PlDanmaku(
-                      key: Key(vdCtr.danmakuCid.value.toString()),
-                      cid: vdCtr.danmakuCid.value,
-                      playerController: plPlayerController!,
-                    ),
-              bottomList: vdCtr.bottomList,
-              onPrevious: () {
-                if (vdCtr.isOffline) {
-                  vdCtr.playOfflineAdjacent(-1);
-                } else if (vdCtr.lockMediaPlaylist.value ||
-                    vdCtr.videoType == SearchType.video) {
-                  videoIntroController.previousPlay();
-                } else if (vdCtr.videoType == SearchType.media_bangumi) {
-                  bangumiIntroController.previousPlay();
-                }
-              },
-              onNext: () {
-                if (vdCtr.isOffline) {
-                  vdCtr.playOfflineAdjacent(1);
-                } else if (vdCtr.lockMediaPlaylist.value ||
-                    vdCtr.videoType == SearchType.video) {
-                  videoIntroController.nextPlay();
-                } else if (vdCtr.videoType == SearchType.media_bangumi) {
-                  bangumiIntroController.nextPlay();
-                }
-              },
-              showEposideCb: vdCtr.isOffline
-                  ? null
-                  : () => vdCtr.videoType == SearchType.video
-                      ? videoIntroController.showEposideHandler()
-                      : bangumiIntroController.showEposideHandler(),
-              fullScreenCb: (bool status) {
-                videoHeight.value =
-                    status ? Get.size.height : defaultVideoHeight;
-              },
-            ));
+          : Stack(fit: StackFit.expand, children: [
+              PLVideoPlayer(
+                controller: plPlayerController!,
+                headerControl: vdCtr.headerControl,
+                danmuWidget: vdCtr.isOffline
+                    ? null
+                    : PlDanmaku(
+                        key: Key(vdCtr.danmakuCid.value.toString()),
+                        cid: vdCtr.danmakuCid.value,
+                        playerController: plPlayerController!,
+                      ),
+                bottomList: vdCtr.bottomList,
+                onPrevious: () {
+                  if (vdCtr.isOffline) {
+                    vdCtr.playOfflineAdjacent(-1);
+                  } else if (vdCtr.lockMediaPlaylist.value ||
+                      vdCtr.videoType == SearchType.video) {
+                    videoIntroController.previousPlay();
+                  } else if (vdCtr.videoType == SearchType.media_bangumi) {
+                    bangumiIntroController.previousPlay();
+                  }
+                },
+                onNext: () {
+                  if (vdCtr.isOffline) {
+                    vdCtr.playOfflineAdjacent(1);
+                  } else if (vdCtr.lockMediaPlaylist.value ||
+                      vdCtr.videoType == SearchType.video) {
+                    videoIntroController.nextPlay();
+                  } else if (vdCtr.videoType == SearchType.media_bangumi) {
+                    bangumiIntroController.nextPlay();
+                  }
+                },
+                showEposideCb: vdCtr.isOffline
+                    ? null
+                    : () => vdCtr.videoType == SearchType.video
+                        ? videoIntroController.showEposideHandler()
+                        : bangumiIntroController.showEposideHandler(),
+                fullScreenCb: (bool status) {
+                  videoHeight.value =
+                      status ? Get.size.height : defaultVideoHeight;
+                },
+              ),
+              if (vdCtr.isOffline &&
+                  vdCtr.offlineSourceReady.value &&
+                  plPlayerController!.showControls.value)
+                Positioned(
+                  top: 52,
+                  left: 12,
+                  right: 12,
+                  child: IgnorePointer(
+                      child: Text(
+                    vdCtr.playingLocalFile.value
+                        ? '${vdCtr.offlineCurrentItem.value?.qualityLabel ?? ''}'
+                            ' · ${((vdCtr.offlineCurrentItem.value?.sizeBytes ?? 0) / 1048576).toStringAsFixed(1)} MB'
+                        : vdCtr.currentVideoQa.description as String,
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        shadows: [Shadow(blurRadius: 4)]),
+                  )),
+                ),
+            ]));
     }
 
     Widget buildErrorWidget(dynamic error) {
@@ -636,59 +663,82 @@ class _VideoDetailPageState extends State<VideoDetailPage>
       );
     }
 
-    Widget buildDetails() => Column(
-          children: [
-            tabbarBuild(),
-            Expanded(
-              child: TabBarView(
-                controller: vdCtr.tabCtr,
-                children: <Widget>[
-                  Builder(
-                    builder: (BuildContext context) {
-                      return CustomScrollView(
-                        key: const PageStorageKey<String>('简介'),
-                        slivers: <Widget>[
-                          if (vdCtr.isOffline) ...[
-                            OfflineVideoDetailPanel(controller: vdCtr),
-                          ] else if (vdCtr.videoType == SearchType.video) ...[
-                            VideoIntroPanel(bvid: vdCtr.bvid),
-                          ] else if (vdCtr.videoType ==
-                              SearchType.media_bangumi) ...[
-                            Obx(() => BangumiIntroPanel(cid: vdCtr.cid.value)),
-                          ],
-                          SliverToBoxAdapter(
-                            child: Divider(
-                              indent: 12,
-                              endIndent: 12,
-                              color: Theme.of(context)
-                                  .dividerColor
-                                  .withOpacity(0.06),
+    Widget buildDetails() => Obx(() {
+          final local = vdCtr.isOffline &&
+              (vdCtr.playingLocalFile.value || !vdCtr.offlineSourceReady.value);
+          return Column(
+            children: [
+              if (!local) tabbarBuild(),
+              Expanded(
+                child: local
+                    ? CustomScrollView(
+                        key: const PageStorageKey<String>('缓存详情'),
+                        slivers: [OfflineVideoDetailPanel(controller: vdCtr)],
+                      )
+                    : TabBarView(
+                        controller: vdCtr.tabCtr,
+                        children: <Widget>[
+                          Builder(
+                            builder: (BuildContext context) {
+                              return CustomScrollView(
+                                key: const PageStorageKey<String>('简介'),
+                                slivers: <Widget>[
+                                  if (!vdCtr.isOffline &&
+                                      (vdCtr.sourceType.value == 'fav' ||
+                                          vdCtr.sourceType.value ==
+                                              'watchLater'))
+                                    SliverToBoxAdapter(
+                                      child: ListTile(
+                                        leading:
+                                            const Icon(Icons.playlist_play),
+                                        title:
+                                            Text(vdCtr.watchLaterTitle.value),
+                                        trailing:
+                                            const Icon(Icons.chevron_right),
+                                        onTap: () => vdCtr.showMediaListPanel(),
+                                      ),
+                                    ),
+                                  if (vdCtr.isOffline) ...[
+                                    OfflineVideoDetailPanel(controller: vdCtr),
+                                  ] else if (vdCtr.videoType ==
+                                      SearchType.video) ...[
+                                    VideoIntroPanel(bvid: vdCtr.bvid),
+                                  ] else if (vdCtr.videoType ==
+                                      SearchType.media_bangumi) ...[
+                                    Obx(() => BangumiIntroPanel(
+                                        cid: vdCtr.cid.value)),
+                                  ],
+                                  SliverToBoxAdapter(
+                                    child: Divider(
+                                      indent: 12,
+                                      endIndent: 12,
+                                      color: Theme.of(context)
+                                          .dividerColor
+                                          .withOpacity(0.06),
+                                    ),
+                                  ),
+                                  if (!vdCtr.isOffline &&
+                                      vdCtr.videoType == SearchType.video &&
+                                      vdCtr.enableRelatedVideo)
+                                    const RelatedVideoPanel(),
+                                ],
+                              );
+                            },
+                          ),
+                          Obx(
+                            () => VideoReplyPanel(
+                              key: ValueKey(vdCtr.bvid),
+                              bvid: vdCtr.bvid,
+                              oid: vdCtr.oid.value,
+                              onControllerCreated: vdCtr.onControllerCreated,
                             ),
-                          ),
-                          if (!vdCtr.isOffline &&
-                              vdCtr.videoType == SearchType.video &&
-                              vdCtr.enableRelatedVideo)
-                            const RelatedVideoPanel(),
+                          )
                         ],
-                      );
-                    },
-                  ),
-                  vdCtr.isOffline
-                      ? const Center(
-                          child: Text('离线模式不加载评论'),
-                        )
-                      : Obx(
-                          () => VideoReplyPanel(
-                            bvid: vdCtr.bvid,
-                            oid: vdCtr.oid.value,
-                            onControllerCreated: vdCtr.onControllerCreated,
-                          ),
-                        )
-                ],
+                      ),
               ),
-            ),
-          ],
-        );
+            ],
+          );
+        });
 
     if (!mobile) {
       return Obx(() => Scaffold(

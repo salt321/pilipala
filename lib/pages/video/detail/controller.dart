@@ -23,6 +23,7 @@ import 'package:pilipala/pages/video/detail/reply_reply/index.dart';
 import 'package:pilipala/plugin/pl_player/index.dart';
 import 'package:pilipala/utils/storage.dart';
 import 'package:pilipala/services/playlist_progress.dart';
+import 'package:pilipala/services/offline_cache_service.dart';
 import 'package:pilipala/utils/utils.dart';
 import 'package:pilipala/utils/video_utils.dart';
 import 'package:screen_brightness/screen_brightness.dart';
@@ -179,6 +180,32 @@ class VideoDetailController extends GetxController
   }
 
   bool get isOffline => sourceType.value == 'offline';
+  // Queue origin and actual media source are independent: mixed queues stream
+  // items whose cache files are missing.
+  final RxBool playingLocalFile = false.obs;
+
+  Future<void> cacheCurrentQueueVideo() async {
+    final item = offlineCurrentItem.value;
+    if (item == null || playingLocalFile.value || !offlineSourceReady.value) {
+      return;
+    }
+    try {
+      final saved = await OfflineCacheService.instance.download(
+        bvid: item.bvid,
+        cid: item.cid,
+        title: item.title,
+        ownerName: item.ownerName,
+        coverUrl: '',
+        videoUrl: videoUrl,
+        audioUrl: audioUrl,
+        qualityLabel: currentVideoQa.description as String,
+        durationSeconds: item.durationSeconds,
+      );
+      if (saved) SmartDialog.showToast('已保存到离线缓存');
+    } catch (_) {
+      SmartDialog.showToast('保存失败，请检查网络和存储空间后重试');
+    }
+  }
 
   /// tabs相关配置
   late TabController tabCtr;
@@ -667,6 +694,14 @@ class VideoDetailController extends GetxController
       {bool forceFromStart = false}) async {
     final OfflineMediaItem? item = offlineCurrentItem.value;
     if (item == null) throw StateError('离线媒体信息不存在');
+    offlineSourceReady.value = false;
+    if (Get.isRegistered<VideoReplyController>(tag: heroTag) &&
+        Get.find<VideoReplyController>(tag: heroTag).aid !=
+            IdUtils.bv2av(item.bvid)) {
+      // Old replies belong to the previous video. Their outstanding request
+      // may finish, but must not populate the next video's controller.
+      await Get.delete<VideoReplyController>(tag: heroTag, force: true);
+    }
     bvid = item.bvid;
     cid.value = item.cid;
     danmakuCid.value = item.cid;
@@ -676,6 +711,7 @@ class VideoDetailController extends GetxController
         await File(item.videoPath).exists() &&
         (!item.hasAudio || await File(item.audioPath).exists());
     if (isClosed) throw StateError('Player closed');
+    playingLocalFile.value = cached;
     if (!cached) {
       final result = await _queryOnlineVideoUrl(
           resumeHistoryProgress:
@@ -751,6 +787,7 @@ class VideoDetailController extends GetxController
       offlineCurrentIndex = target;
       activePlaylistIndex.value = target;
       activePlaylistBvid.value = offlineItems[target].bvid;
+      queueRevision.value++;
       return true;
     } catch (_) {
       offlineCurrentItem.value = offlineItems[previous];
