@@ -53,9 +53,7 @@ void main() {
     await tester.pump();
     expect(calls.last.method, 'toggle');
     expect(calls.last.arguments, {'id': 'session-1'});
-    await tester.tap(find.byIcon(Icons.more_vert));
-    await tester.pump();
-    expect(calls.last.method, 'settings');
+    expect(find.byIcon(Icons.more_vert), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

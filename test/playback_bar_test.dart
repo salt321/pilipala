@@ -31,9 +31,9 @@ void main() {
         isNull);
     await tester.tap(find.byIcon(Icons.pause));
     await tester.tap(find.byIcon(Icons.skip_next));
-    await tester.tap(find.byIcon(Icons.more_vert));
+    expect(find.byIcon(Icons.more_vert), findsNothing);
     await tester.tap(find.byIcon(Icons.close));
-    expect(actions, ['toggle', 'next', 'settings', 'close']);
+    expect(actions, ['toggle', 'next', 'close']);
     final open = find.byKey(const ValueKey('floating-playback-open'));
     expect(tester.getRect(open).right,
         lessThanOrEqualTo(tester.getRect(find.byTooltip('上一首')).left));

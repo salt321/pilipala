@@ -114,11 +114,6 @@ class PlaybackBar extends StatelessWidget {
                             onToggle: onToggle,
                             onPrevious: onPrevious,
                             onNext: onNext),
-                        if (bounds.maxWidth >= 320)
-                          IconButton(
-                              tooltip: '播放设置',
-                              onPressed: onSettings,
-                              icon: const Icon(Icons.more_vert)),
                         IconButton(
                             tooltip: '关闭播放',
                             onPressed: onClose,
