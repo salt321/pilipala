@@ -21,6 +21,7 @@ import 'package:pilipala/pages/video/detail/widgets/ai_detail.dart';
 import 'package:pilipala/services/offline_cache_service.dart';
 import 'package:pilipala/models/playlist_video.dart';
 import 'package:pilipala/common/widgets/add_to_playlist.dart';
+import 'package:pilipala/common/widgets/offline_download_options.dart';
 import 'package:pilipala/utils/feed_back.dart';
 import 'package:pilipala/utils/global_data_cache.dart';
 import 'package:pilipala/utils/storage.dart';
@@ -199,34 +200,19 @@ class _VideoInfoState extends State<VideoInfo> with TickerProviderStateMixin {
   Future<void> _startOfflineCache() async {
     final VideoDetailData detail = videoIntroController.videoDetail.value;
     final metadata = _resolveOfflineCacheMetadata(detail);
-    final bool completed = await _offlineCacheService.download(
-      bvid: videoDetailCtr.bvid,
-      cid: videoDetailCtr.cid.value,
-      title: metadata.title,
-      ownerName: detail.owner?.name ?? '',
-      coverUrl: detail.pic ?? '',
-      videoUrl: videoDetailCtr.videoUrl,
-      audioUrl: videoDetailCtr.audioUrl,
-      qualityLabel: videoDetailCtr.currentVideoQa.description as String,
-      durationSeconds: metadata.durationSeconds,
-    );
-    if (completed) {
-      SmartDialog.showToast('已保存到离线缓存');
-    }
-  }
-
-  Future<void> _refreshOfflineMetadataAndOpen() async {
-    final VideoDetailData detail = videoIntroController.videoDetail.value;
-    final metadata = _resolveOfflineCacheMetadata(detail);
-    await _offlineCacheService.updateMetadata(
-      cacheKey: OfflineMediaItem.makeCacheKey(
-        videoDetailCtr.bvid,
-        videoDetailCtr.cid.value,
-      ),
-      title: metadata.title,
-      durationSeconds: metadata.durationSeconds,
-    );
-    Get.toNamed('/offlineMedia');
+    await showOfflineDownloadOptions(
+        context,
+        OfflineMediaItem.fromJson({
+          'cacheKey': OfflineMediaItem.makeCacheKey(
+              videoDetailCtr.bvid, videoDetailCtr.cid.value),
+          'bvid': videoDetailCtr.bvid,
+          'cid': videoDetailCtr.cid.value,
+          'title': metadata.title,
+          'ownerName': detail.owner?.name ?? '',
+          'durationSeconds': metadata.durationSeconds,
+        }),
+        preferredQuality: videoDetailCtr.currentVideoQa.code,
+        coverUrl: detail.pic ?? '');
   }
 
   Widget _buildOfflineCacheButton(BuildContext context) {
@@ -266,7 +252,7 @@ class _VideoInfoState extends State<VideoInfo> with TickerProviderStateMixin {
                     : Icons.download_for_offline_outlined),
             title: Text(title),
             subtitle: Text(downloaded
-                ? '点击查看离线缓存'
+                ? '点击更换清晰度或仅音频'
                 : downloading
                     ? '点击可取消，离开页面后仍会继续'
                     : '保存当前清晰度，供 App 离线播放'),
@@ -277,7 +263,7 @@ class _VideoInfoState extends State<VideoInfo> with TickerProviderStateMixin {
             onTap: downloading
                 ? () => _offlineCacheService.cancel(cacheKey)
                 : downloaded
-                    ? _refreshOfflineMetadataAndOpen
+                    ? _startOfflineCache
                     : sourceReady
                         ? () async {
                             try {

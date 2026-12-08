@@ -23,7 +23,7 @@ import 'package:pilipala/pages/video/detail/reply_reply/index.dart';
 import 'package:pilipala/plugin/pl_player/index.dart';
 import 'package:pilipala/utils/storage.dart';
 import 'package:pilipala/services/playlist_progress.dart';
-import 'package:pilipala/services/offline_cache_service.dart';
+import 'package:pilipala/common/widgets/offline_download_options.dart';
 import 'package:pilipala/utils/utils.dart';
 import 'package:pilipala/utils/video_utils.dart';
 import 'package:screen_brightness/screen_brightness.dart';
@@ -189,22 +189,10 @@ class VideoDetailController extends GetxController
     if (item == null || playingLocalFile.value || !offlineSourceReady.value) {
       return;
     }
-    try {
-      final saved = await OfflineCacheService.instance.download(
-        bvid: item.bvid,
-        cid: item.cid,
-        title: item.title,
-        ownerName: item.ownerName,
-        coverUrl: '',
-        videoUrl: videoUrl,
-        audioUrl: audioUrl,
-        qualityLabel: currentVideoQa.description as String,
-        durationSeconds: item.durationSeconds,
-      );
-      if (saved) SmartDialog.showToast('已保存到离线缓存');
-    } catch (_) {
-      SmartDialog.showToast('保存失败，请检查网络和存储空间后重试');
-    }
+    final context = Get.context;
+    if (context == null) return;
+    await showOfflineDownloadOptions(context, item,
+        preferredQuality: currentVideoQa.code);
   }
 
   /// tabs相关配置
