@@ -215,6 +215,7 @@ class OfflineVideoDetailPanel extends StatelessWidget {
                                 : null,
                         enabled: ready && !busy,
                         onTap: () => controller.playQueueItem(sourceIndex),
+                        onLongPress: () => _removePlaylistItem(context, entry),
                       );
                     },
                   ),
