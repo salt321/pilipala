@@ -6,6 +6,7 @@ import 'package:pilipala/common/widgets/desktop_shell.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/common/widgets/add_to_playlist.dart';
 import 'package:pilipala/common/widgets/offline_download_options.dart';
+import 'package:pilipala/common/widgets/pilist_transfer.dart';
 import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 import 'package:pilipala/models/video/play/url.dart';
@@ -30,6 +31,18 @@ class OfflineMediaPage extends StatefulWidget {
 class _OfflineMediaPageState extends State<OfflineMediaPage> {
   late final OfflineMediaController _controller;
   bool _cachingPlaylist = false;
+  bool _importing = false;
+
+  Future<void> _importPlaylist() async {
+    if (_importing) return;
+    setState(() => _importing = true);
+    try {
+      await importPilist(context);
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
   late final String _controllerTag = 'media_library_${identityHashCode(this)}';
 
   @override
@@ -319,6 +332,12 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
       appBar: AppBar(
         title: Text(widget.playlistsOnly ? '播放列表' : '离线缓存'),
         actions: [
+          if (widget.playlistsOnly && Platform.isAndroid)
+            IconButton(
+              tooltip: '导入 .pilist',
+              onPressed: _importing ? null : _importPlaylist,
+              icon: const Icon(Icons.file_open_outlined),
+            ),
           if (widget.playlistsOnly)
             IconButton(
               tooltip: '新建播放列表',

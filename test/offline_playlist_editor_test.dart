@@ -75,6 +75,10 @@ void main() {
       saves++;
     });
     expect(find.byTooltip('添加视频'), findsOneWidget);
+    expect(find.byTooltip('分享播放列表'), findsOneWidget);
+    expect(find.byTooltip('关闭'), findsNothing);
+    expect(tester.getCenter(find.byTooltip('分享播放列表')).dx,
+        lessThan(tester.getCenter(find.byTooltip('添加视频')).dx));
     expect(find.text('添加'), findsNothing);
     expect(find.text('删除'), findsNothing);
     expect(find.text('移除并删除缓存'), findsNothing);

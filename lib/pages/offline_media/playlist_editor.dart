@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:pilipala/common/widgets/playlist_item_actions.dart';
+import 'package:pilipala/common/widgets/pilist_transfer.dart';
 import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 import 'package:pilipala/pages/offline_media/media_selector.dart';
@@ -108,6 +109,21 @@ class _OfflinePlaylistEditorSheetState
       }
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _sharePlaylist() async {
+    if (_saving || _choosing) return;
+    setState(() => _choosing = true);
+    try {
+      await sharePilist(
+          context,
+          widget.playlist.copyWith(
+              cacheKeys: _items.map((item) => item.cacheKey).toList(),
+              playMode: _playMode),
+          List.of(_items));
+    } finally {
+      if (mounted) setState(() => _choosing = false);
     }
   }
 
@@ -415,16 +431,22 @@ class _OfflinePlaylistEditorSheetState
                       title: Text(widget.playlist.name),
                       subtitle: Text('${_items.length} 个视频 · 拖动调整顺序'),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        IconButton(
+                          tooltip: '分享播放列表',
+                          onPressed: _sharePlaylist,
+                          icon: const Icon(Icons.share_outlined),
+                        ),
                         if (_mobile)
                           IconButton(
                               tooltip: '添加视频',
                               onPressed: () => _manageItems('add'),
                               icon: const Icon(Icons.add)),
-                        IconButton(
-                          tooltip: '关闭',
-                          onPressed: () => Navigator.pop(context),
-                          icon: const Icon(Icons.close),
-                        )
+                        if (!_mobile)
+                          IconButton(
+                            tooltip: '关闭',
+                            onPressed: () => Navigator.pop(context),
+                            icon: const Icon(Icons.close),
+                          )
                       ]),
                     ),
                     const Divider(height: 1),
