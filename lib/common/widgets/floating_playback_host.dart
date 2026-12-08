@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:pilipala/services/playback_session.dart';
+import 'package:pilipala/services/android_playback_overlay.dart';
 import 'package:pilipala/utils/storage.dart';
 import 'playback_exit_setting.dart';
 import 'overflow_scrolling_title.dart';
@@ -33,6 +34,7 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    AndroidPlaybackOverlay.instance.start();
     final session = PlaybackSession.instance;
     _changes = everAll([session.active, session.detached, session.mode],
         (_) => _scheduleOverlay());
@@ -69,9 +71,13 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final systemOverlay = AndroidPlaybackOverlay.instance;
+    if (state == AppLifecycleState.paused) systemOverlay.setBackground(true);
+    if (state == AppLifecycleState.resumed) systemOverlay.setBackground(false);
     final session = PlaybackSession.instance;
     if (state == AppLifecycleState.paused &&
         session.detached.value &&
+        !systemOverlay.keepsAudio &&
         GStrorage.setting
                 .get(SettingBoxKey.enableBackgroundPlay, defaultValue: false) !=
             true) {
@@ -82,6 +88,7 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    AndroidPlaybackOverlay.instance.dispose();
     _changes.dispose();
     _removeOverlay();
     super.dispose();
