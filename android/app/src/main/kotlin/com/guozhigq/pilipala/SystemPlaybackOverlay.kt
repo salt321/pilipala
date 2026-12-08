@@ -21,7 +21,10 @@ import io.flutter.plugin.common.MethodChannel
 import kotlin.math.abs
 
 /** Native window ownership only. All controls are the shared Flutter PlaybackBar. */
-class SystemPlaybackOverlay(private val activity: Activity, private val channel: MethodChannel) {
+class SystemPlaybackOverlay(private val activity: Activity, private val channel: MethodChannel,
+    mainEngine: FlutterEngine) {
+    private val videoWindow = SystemVideoWindow(activity, mainEngine, channel)
+    private var pendingOpen: MethodChannel.Result? = null
     private val manager = activity.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var root: FlutterView? = null
     private var engine: FlutterEngine? = null
@@ -43,6 +46,17 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
         channel.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
+                    "videoReady" -> { videoWindow.reveal(); result.success(null) }
+                    "openApp" -> {
+                        if (foreground) result.success(null)
+                        else if (pendingOpen != null) result.error("busy", "正在返回应用", null)
+                        else {
+                            pendingOpen = result
+                            activity.startActivity(Intent(activity, MainActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            })
+                        }
+                    }
                     "permission" -> result.success(hasPermission())
                     "requestPermission" -> {
                         activity.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -56,7 +70,13 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
                         else {
                             check(hasPermission())
                             require(data["id"] is String)
-                            show(data)
+                            if (data["mode"] == "video") {
+                                hideAudio()
+                                videoWindow.show()
+                            } else {
+                                videoWindow.hide(false)
+                                show(data)
+                            }
                         }
                         result.success(null)
                     }
@@ -75,6 +95,7 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
     fun setForeground(value: Boolean) {
         foreground = value
         if (value) hide()
+        if (value) { pendingOpen?.success(null); pendingOpen = null }
     }
 
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
@@ -169,6 +190,11 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
     }
 
     private fun hide() {
+        videoWindow.hide(foreground)
+        hideAudio()
+    }
+
+    private fun hideAudio() {
         ready = false
         val view = root
         root = null
@@ -183,6 +209,8 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
     }
 
     fun dispose() {
+        pendingOpen?.error("activity_closed", "应用窗口已关闭", null)
+        pendingOpen = null
         hide()
         channel.setMethodCallHandler(null)
     }

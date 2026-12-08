@@ -20,7 +20,7 @@ class MainActivity: AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         systemPlaybackOverlay = SystemPlaybackOverlay(this,
-            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pilipala/system_playback"))
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pilipala/system_playback"), flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pilipala/playlist")
             .setMethodCallHandler { call, result ->
                 if (call.method != "pickPilist") {
