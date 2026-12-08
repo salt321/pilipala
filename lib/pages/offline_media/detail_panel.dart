@@ -4,6 +4,10 @@ import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 import 'package:pilipala/pages/video/detail/controller.dart';
 import 'package:pilipala/services/offline_cache_service.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:pilipala/common/widgets/playback_options_sheet.dart';
+import 'package:pilipala/common/widgets/add_to_playlist.dart';
+import 'package:pilipala/common/widgets/playlist_item_actions.dart';
 
 class OfflineVideoDetailPanel extends StatelessWidget {
   const OfflineVideoDetailPanel({
@@ -12,6 +16,91 @@ class OfflineVideoDetailPanel extends StatelessWidget {
   });
 
   final VideoDetailController controller;
+
+  Future<void> _showPlaylistControls(BuildContext context) async {
+    final item = controller.offlineCurrentItem.value;
+    final action = await showPlaybackOptionsSheet<String>(
+      context: context,
+      builder: (context) => Column(mainAxisSize: MainAxisSize.min, children: [
+        const ListTile(title: Text('列表控制')),
+        for (final entry in const {
+          'mode': (Icons.repeat, '播放顺序'),
+          'history': (Icons.history, '继承历史进度'),
+          'add': (Icons.playlist_add, '加入其他播放列表'),
+          'remove': (Icons.playlist_remove, '从当前列表移除'),
+        }.entries)
+          ListTile(
+            leading: Icon(entry.value.$1),
+            title: Text(entry.value.$2),
+            onTap: () => Navigator.pop(context, entry.key),
+          ),
+      ]),
+    );
+    if (!context.mounted || controller.isClosed || action == null) return;
+    if (action == 'mode') {
+      final mode = await showPlaybackOptionsSheet<OfflinePlayMode>(
+        context: context,
+        builder: (context) => Column(mainAxisSize: MainAxisSize.min, children: [
+          const ListTile(title: Text('播放顺序')),
+          for (final mode in OfflinePlayMode.values)
+            ListTile(
+              title: Text(mode.label),
+              trailing: controller.offlineQueue.mode == mode
+                  ? const Icon(Icons.check)
+                  : null,
+              onTap: () => Navigator.pop(context, mode),
+            ),
+        ]),
+      );
+      if (!controller.isClosed && mode != null) {
+        await controller.setPlaylistMode(mode);
+      }
+    } else if (action == 'history') {
+      final enabled = await showPlaybackOptionsSheet<bool>(
+        context: context,
+        builder: (context) => Column(mainAxisSize: MainAxisSize.min, children: [
+          const ListTile(title: Text('继承历史进度')),
+          for (final enabled in [true, false])
+            ListTile(
+              title: Text(enabled ? '开启' : '关闭'),
+              trailing: controller.resumePlaylistProgress.value == enabled
+                  ? const Icon(Icons.check)
+                  : null,
+              onTap: () => Navigator.pop(context, enabled),
+            ),
+        ]),
+      );
+      if (!controller.isClosed &&
+          enabled != null &&
+          enabled != controller.resumePlaylistProgress.value) {
+        await controller.togglePlaylistProgressResume();
+      }
+    } else if (action == 'add' && item != null) {
+      await addCachedVideoToPlaylist(context, item);
+    } else if (action == 'remove' && item != null) {
+      await _removePlaylistItem(context, item);
+    }
+  }
+
+  Future<void> _removePlaylistItem(
+      BuildContext context, OfflineMediaItem item) async {
+    if (controller.queueBusy.value) return;
+    try {
+      final choice = await showPlaylistRemovalChoice(context,
+          cacheKey: item.cacheKey,
+          hasCache: item.videoPath.isNotEmpty ||
+              OfflineCacheService.instance.isDownloaded(item.cacheKey));
+      if (!context.mounted || controller.isClosed || choice == null) return;
+      final index = controller.offlineItems
+          .indexWhere((entry) => entry.cacheKey == item.cacheKey);
+      if (index >= 0) {
+        await controller.removeOfflineQueueItem(index,
+            deleteCache: choice == 'delete');
+      }
+    } catch (_) {
+      if (context.mounted) SmartDialog.showToast('无法读取缓存影响，未进行移除，请重试');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -84,6 +173,12 @@ class OfflineVideoDetailPanel extends StatelessWidget {
                 title: Text(controller.watchLaterTitle.value),
                 subtitle: Text('${controller.queueLength} 个视频'),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(
+                    tooltip: '列表控制',
+                    onPressed:
+                        busy ? null : () => _showPlaylistControls(context),
+                    icon: const Icon(Icons.tune),
+                  ),
                   if (controller.offlineQueue.mode == OfflinePlayMode.shuffle)
                     IconButton(
                       tooltip: '重新随机',

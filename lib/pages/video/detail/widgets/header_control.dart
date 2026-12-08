@@ -19,13 +19,8 @@ import 'package:pilipala/plugin/pl_player/index.dart';
 import 'package:pilipala/plugin/pl_player/models/play_repeat.dart';
 import 'package:pilipala/utils/storage.dart';
 import 'package:pilipala/services/shutdown_timer_service.dart';
-import 'package:pilipala/common/widgets/add_to_playlist.dart';
-import 'package:pilipala/common/widgets/playlist_item_actions.dart';
-import 'package:pilipala/services/offline_cache_service.dart';
-import 'package:pilipala/common/widgets/settled_bottom_sheet.dart';
-import 'package:pilipala/models/offline_media.dart';
-import 'package:pilipala/models/offline_playlist.dart';
 import 'package:pilipala/common/widgets/playback_exit_setting.dart';
+import 'package:pilipala/common/widgets/playback_options_sheet.dart';
 import '../../../../http/danmaku.dart';
 import '../../../../models/common/search_type.dart';
 import '../../../../models/video_detail_res.dart';
@@ -105,38 +100,13 @@ class _HeaderControlState extends State<HeaderControl> {
     super.dispose();
   }
 
-  Future<void> _addCurrentVideoToPlaylist(OfflineMediaItem? item) async {
-    if (item == null) return;
-    await addCachedVideoToPlaylist(context, item);
-  }
-
-  Future<void> _removeCurrentPlaylistVideo(OfflineMediaItem? item) async {
-    final controller = widget.videoDetailCtr!;
-    if (item == null || controller.queueBusy.value) return;
-    try {
-      final choice = await showPlaylistRemovalChoice(context,
-          cacheKey: item.cacheKey,
-          hasCache: item.videoPath.isNotEmpty ||
-              OfflineCacheService.instance.isDownloaded(item.cacheKey));
-      if (!mounted || choice == null || controller.isClosed) return;
-      final index = controller.offlineItems
-          .indexWhere((entry) => entry.cacheKey == item.cacheKey);
-      if (index >= 0) {
-        await controller.removeOfflineQueueItem(index,
-            deleteCache: choice == 'delete');
-      }
-    } catch (_) {
-      if (mounted) SmartDialog.showToast('无法读取缓存影响，未进行移除，请重试');
-    }
-  }
-
   /// Player settings and actions for the currently playing video.
   Future<void> showSettingSheet() async {
     if (_settingsOpen) return;
     _settingsOpen = true;
     VoidCallback? action;
     try {
-      action = await showSettledBottomSheet<VoidCallback>(
+      action = await showPlaybackOptionsSheet<VoidCallback>(
         elevation: 0,
         context: context,
         backgroundColor: Colors.transparent,
@@ -173,57 +143,6 @@ class _HeaderControlState extends State<HeaderControl> {
                   child: ListView(
                     children: [
                       const PlaybackExitSetting(),
-                      if (widget.videoDetailCtr!.isOffline) ...[
-                        ListTile(
-                          dense: true,
-                          leading:
-                              const Icon(Icons.playlist_add_rounded, size: 20),
-                          title: const Text('加入播放列表', style: titleStyle),
-                          onTap: () {
-                            final item =
-                                widget.videoDetailCtr!.offlineCurrentItem.value;
-                            Navigator.pop(sheetContext,
-                                () => _addCurrentVideoToPlaylist(item));
-                          },
-                        ),
-                        Obx(() => ListTile(
-                              dense: true,
-                              enabled: !widget.videoDetailCtr!.queueBusy.value,
-                              leading: const Icon(Icons.playlist_remove_rounded,
-                                  size: 20),
-                              title: const Text('从当前列表移除', style: titleStyle),
-                              onTap: () {
-                                final item = widget
-                                    .videoDetailCtr!.offlineCurrentItem.value;
-                                Navigator.pop(sheetContext,
-                                    () => _removeCurrentPlaylistVideo(item));
-                              },
-                            )),
-                      ],
-                      // ListTile(
-                      //   onTap: () {},
-                      //   dense: true,
-                      //   enabled: false,
-                      //   leading:
-                      //       const Icon(Icons.network_cell_outlined, size: 20),
-                      //   title: Text('省流模式', style: titleStyle),
-                      //   subtitle: Text('低画质 ｜ 减少视频缓存', style: subTitleStyle),
-                      //   trailing: Transform.scale(
-                      //     scale: 0.75,
-                      //     child: Switch(
-                      //       thumbIcon: MaterialStateProperty.resolveWith<Icon?>(
-                      //           (Set<MaterialState> states) {
-                      //         if (states.isNotEmpty &&
-                      //             states.first == MaterialState.selected) {
-                      //           return const Icon(Icons.done);
-                      //         }
-                      //         return null; // All other states will use the default thumbIcon.
-                      //       }),
-                      //       value: false,
-                      //       onChanged: (value) => {},
-                      //     ),
-                      //   ),
-                      // ),
                       if (!widget.videoDetailCtr!.isOffline)
                         ListTile(
                           onTap: () async {
@@ -281,39 +200,17 @@ class _HeaderControlState extends State<HeaderControl> {
                               '当前解码格式 ${widget.videoDetailCtr!.currentDecodeFormats!.description}',
                               style: subTitleStyle),
                         ),
-                      ListTile(
-                        onTap: () => Navigator.pop(sheetContext, showSetRepeat),
-                        dense: true,
-                        leading: const Icon(Icons.repeat, size: 20),
-                        title: const Text('播放顺序', style: titleStyle),
-                        subtitle: Text(
-                            widget.videoDetailCtr!.isOffline
-                                ? widget.videoDetailCtr!.offlineQueue.mode.label
-                                : widget.controller!.playRepeat.description,
-                            style: subTitleStyle),
-                      ),
-                      if (widget.videoDetailCtr!.isOffline &&
-                          widget.videoDetailCtr!.offlineQueue.mode ==
-                              OfflinePlayMode.shuffle)
+                      if (!widget.videoDetailCtr!.isOffline)
                         ListTile(
+                          onTap: () =>
+                              Navigator.pop(sheetContext, showSetRepeat),
                           dense: true,
-                          leading: const Icon(Icons.shuffle, size: 20),
-                          title: const Text('重新随机', style: titleStyle),
-                          onTap: () => Navigator.pop(sheetContext,
-                              widget.videoDetailCtr!.reshufflePlaylist),
+                          leading: const Icon(Icons.repeat, size: 20),
+                          title: const Text('播放顺序', style: titleStyle),
+                          subtitle: Text(
+                              widget.controller!.playRepeat.description,
+                              style: subTitleStyle),
                         ),
-                      if (widget.videoDetailCtr!.isOffline)
-                        Obx(() => SwitchListTile(
-                              dense: true,
-                              secondary: const Icon(Icons.history, size: 20),
-                              title: const Text('继承历史进度', style: titleStyle),
-                              subtitle: const Text('在线与缓存共用，下次播放生效',
-                                  style: subTitleStyle),
-                              value: widget
-                                  .videoDetailCtr!.resumePlaylistProgress.value,
-                              onChanged: (_) => widget.videoDetailCtr!
-                                  .togglePlaylistProgressResume(),
-                            )),
                       if (!widget.videoDetailCtr!.isOffline)
                         ListTile(
                           onTap: () =>
@@ -330,8 +227,6 @@ class _HeaderControlState extends State<HeaderControl> {
             ),
           );
         },
-        clipBehavior: Clip.hardEdge,
-        isScrollControlled: true,
       );
     } finally {
       _settingsOpen = false;
@@ -428,7 +323,7 @@ class _HeaderControlState extends State<HeaderControl> {
       30,
       60,
     ];
-    showModalBottomSheet(
+    showPlaybackOptionsSheet(
       context: context,
       elevation: 0,
       backgroundColor: Colors.transparent,
@@ -698,7 +593,7 @@ class _HeaderControlState extends State<HeaderControl> {
       userfulQaSam = videoFormat.length - 1;
     }
 
-    showModalBottomSheet(
+    showPlaybackOptionsSheet(
       context: context,
       constraints: Platform.isMacOS || Platform.isWindows || Platform.isLinux
           ? const BoxConstraints(maxWidth: 480)
@@ -791,7 +686,7 @@ class _HeaderControlState extends State<HeaderControl> {
   void showSetAudioQa() {
     final AudioQuality currentAudioQa = widget.videoDetailCtr!.currentAudioQa!;
     final List<AudioItem> audio = videoInfo.dash!.audio!;
-    showModalBottomSheet(
+    showPlaybackOptionsSheet(
       context: context,
       elevation: 0,
       backgroundColor: Colors.transparent,
@@ -865,7 +760,7 @@ class _HeaderControlState extends State<HeaderControl> {
         .firstWhere((FormatItem e) => e.quality == firstVideo.quality!.code)
         .codecs!;
 
-    showModalBottomSheet(
+    showPlaybackOptionsSheet(
       context: context,
       elevation: 0,
       backgroundColor: Colors.transparent,
@@ -957,7 +852,7 @@ class _HeaderControlState extends State<HeaderControl> {
 
     final DanmakuController danmakuController =
         widget.controller!.danmakuController!;
-    await showModalBottomSheet(
+    await showPlaybackOptionsSheet(
       context: context,
       elevation: 0,
       backgroundColor: Colors.transparent,
@@ -1217,33 +1112,7 @@ class _HeaderControlState extends State<HeaderControl> {
 
   /// 播放顺序
   void showSetRepeat() async {
-    final controller = widget.videoDetailCtr!;
-    if (controller.isOffline) {
-      final selected = await showSettledBottomSheet<OfflinePlayMode>(
-        context: context,
-        builder: (context) => SafeArea(
-            child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(padding: EdgeInsets.all(16), child: Text('播放顺序')),
-            for (final mode in OfflinePlayMode.values)
-              ListTile(
-                title: Text(mode.label),
-                enabled: !controller.queueBusy.value,
-                trailing: controller.offlineQueue.mode == mode
-                    ? const Icon(Icons.check)
-                    : null,
-                onTap: () => Navigator.pop(context, mode),
-              ),
-          ],
-        )),
-      );
-      if (mounted && !controller.isClosed && selected != null) {
-        await controller.setPlaylistMode(selected);
-      }
-      return;
-    }
-    showModalBottomSheet(
+    showPlaybackOptionsSheet(
       context: context,
       elevation: 0,
       backgroundColor: Colors.transparent,
