@@ -121,6 +121,10 @@ void main() {
     expect(state['playing'], true);
     expect(state['previous'], false);
     expect(state['next'], true);
+    expect(state['id'], 'video');
+    expect(state['position'], 30);
+    expect(state['duration'], 120);
+    expect(state['live'], false);
     overlay.setBackground(false);
     await tester.pump();
     expect((systemCalls.last.arguments as Map)['visible'], false);
