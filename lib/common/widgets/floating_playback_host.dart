@@ -16,14 +16,63 @@ class FloatingPlaybackHost extends StatefulWidget {
 
 class _FloatingPlaybackHostState extends State<FloatingPlaybackHost> {
   Offset? _position;
+  OverlayEntry? _entry;
+  late final Worker _changes;
+  bool _scheduled = false;
+  bool _menuOpen = false;
 
   @override
-  Widget build(BuildContext context) => Stack(children: [
-        widget.child,
+  void initState() {
+    super.initState();
+    final session = PlaybackSession.instance;
+    _changes = everAll([session.active, session.detached, session.mode],
+        (_) => _scheduleOverlay());
+    _scheduleOverlay();
+  }
+
+  void _scheduleOverlay() {
+    if (_scheduled) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      if (!mounted) return;
+      final session = PlaybackSession.instance;
+      if (session.active.value == null || !session.detached.value) {
+        _removeOverlay();
+      } else if (_entry == null) {
+        final overlay = Get.key.currentState?.overlay;
+        if (overlay != null) {
+          _entry = OverlayEntry(builder: _buildFloating);
+          overlay.insert(_entry!);
+        }
+      } else {
+        _entry!.markNeedsBuild();
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _removeOverlay() {
+    _entry?.remove();
+    _entry?.dispose();
+    _entry = null;
+  }
+
+  @override
+  void dispose() {
+    _changes.dispose();
+    _removeOverlay();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+
+  Widget _buildFloating(BuildContext context) => Stack(children: [
         Obx(() {
           final session = PlaybackSession.instance;
           final lease = session.active.value;
-          if (lease == null || !session.detached.value) {
+          if (lease == null || !session.detached.value || _menuOpen) {
             return const SizedBox.shrink();
           }
           final audio = session.mode.value == PlaybackExitMode.audio;
@@ -45,10 +94,11 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost> {
                 top: top.toDouble(),
                 width: width,
                 child: GestureDetector(
-                  onPanUpdate: (details) => setState(() {
+                  onPanUpdate: (details) {
                     _position =
                         Offset(left + details.delta.dx, top + details.delta.dy);
-                  }),
+                    _entry?.markNeedsBuild();
+                  },
                   child: Material(
                     elevation: 8,
                     color: Theme.of(context).colorScheme.surfaceContainer,
@@ -99,22 +149,31 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost> {
                         IconButton(
                           tooltip: '播放设置',
                           icon: const Icon(Icons.more_vert),
-                          onPressed: () => showModalBottomSheet<void>(
-                            context: Get.overlayContext!,
-                            builder: (sheetContext) => SafeArea(
-                                child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const PlaybackExitSetting(),
-                                ListTile(
-                                    title: const Text('关闭播放'),
-                                    onTap: () {
-                                      Navigator.pop(sheetContext);
-                                      session.close();
-                                    }),
-                              ],
-                            )),
-                          ),
+                          onPressed: () async {
+                            _menuOpen = true;
+                            _entry?.markNeedsBuild();
+                            try {
+                              await showModalBottomSheet<void>(
+                                context: Get.overlayContext!,
+                                builder: (sheetContext) => SafeArea(
+                                    child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const PlaybackExitSetting(),
+                                    ListTile(
+                                        title: const Text('关闭播放'),
+                                        onTap: () {
+                                          Navigator.pop(sheetContext);
+                                          session.close();
+                                        }),
+                                  ],
+                                )),
+                              );
+                            } finally {
+                              _menuOpen = false;
+                              if (mounted) _scheduleOverlay();
+                            }
+                          },
                         ),
                       ]),
                       if (audio && !lease.isLive)

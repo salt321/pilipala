@@ -1,0 +1,180 @@
+import 'dart:async';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:hive/hive.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+import 'package:pilipala/common/widgets/floating_playback_host.dart';
+import 'package:pilipala/common/widgets/playback_exit_setting.dart';
+import 'package:pilipala/plugin/pl_player/index.dart';
+import 'package:pilipala/services/playback_session.dart';
+import 'package:pilipala/utils/storage.dart';
+
+class _Video extends Fake implements VideoController {}
+
+class _Player extends Fake implements PlPlayerController {
+  int disposals = 0;
+  int pauses = 0;
+  final listeners = <Function(PlayerStatus)>[];
+  @override
+  final VideoController videoController = _Video();
+  @override
+  final playerStatus = PlPlayerStatus();
+  @override
+  final durationSeconds = 120.obs;
+  @override
+  final positionSeconds = 30.obs;
+  @override
+  void addStatusLister(Function(PlayerStatus) listener) =>
+      listeners.add(listener);
+  @override
+  void removeStatusLister(Function(PlayerStatus) listener) =>
+      listeners.remove(listener);
+  @override
+  Future<void> dispose({String type = 'single'}) async {
+    disposals++;
+  }
+
+  @override
+  Future<void> pause({bool notify = true, bool isInterrupt = false}) async {
+    pauses++;
+    playerStatus.status.value = PlayerStatus.paused;
+  }
+
+  @override
+  Future<void> play(
+      {bool repeat = false, bool hideControls = true, dynamic duration}) async {
+    playerStatus.status.value = PlayerStatus.playing;
+  }
+
+  void emit(PlayerStatus status) {
+    for (final listener in List.of(listeners)) {
+      listener(status);
+    }
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final session = PlaybackSession.instance;
+  late Directory directory;
+  final title = '测试视频'.obs;
+  PlaybackLease lease(_Player player,
+          {String id = 'video',
+          VoidCallback? release,
+          VoidCallback? resume,
+          bool live = false,
+          Future<void> Function()? completed}) =>
+      PlaybackLease(
+          id: id,
+          player: player,
+          title: () => title.value,
+          release: release ?? () {},
+          resume: resume ?? () {},
+          completed: completed,
+          isLive: live);
+
+  setUpAll(() async {
+    directory = await Directory.systemTemp.createTemp('playback-session-');
+    Hive.init(directory.path);
+    GStrorage.setting = await Hive.openBox('playback-session-setting');
+  });
+  setUp(() async {
+    await session.setMode(PlaybackExitMode.audio);
+  });
+  tearDown(() async {
+    await session.close();
+  });
+  tearDownAll(() async {
+    await GStrorage.setting.close();
+    await directory.delete(recursive: true);
+  });
+
+  test('离页保留同一播放器，恢复不释放，关闭只释放一次', () async {
+    final player = _Player();
+    var releases = 0;
+    var restores = 0;
+    session.attach(
+        lease(player, release: () => releases++, resume: () => restores++));
+    session.leave('video');
+    await Future<void>.delayed(Duration.zero);
+    expect(session.detached.value, true);
+    expect(player.disposals, 0);
+    session.restore();
+    expect(restores, 1);
+    expect(session.active.value!.player, same(player));
+    expect(session.detached.value, false);
+    await session.close();
+    await session.close();
+    expect(releases, 1);
+    expect(player.disposals, 1);
+    expect(player.listeners, isEmpty);
+  });
+
+  test('旧页面迟到的退出不会影响新会话', () async {
+    final old = _Player();
+    final current = _Player();
+    session.attach(lease(old, id: 'old'));
+    session.leave('old');
+    session.attach(lease(current, id: 'new'));
+    await Future<void>.delayed(Duration.zero);
+    expect(session.owns('new'), true);
+    expect(session.detached.value, false);
+    expect(current.disposals, 0);
+    expect(old.pauses, 1);
+    expect(old.listeners, isEmpty);
+  });
+
+  test('退出方式持久保存，停止模式退出释放播放器', () async {
+    await session.setMode(PlaybackExitMode.stop);
+    expect(GStrorage.setting.get(PlaybackSession.modeKey), 'stop');
+    final player = _Player();
+    session.attach(lease(player));
+    session.leave('video');
+    await Future<void>.delayed(Duration.zero);
+    expect(session.active.value, isNull);
+    expect(player.disposals, 1);
+  });
+
+  test('离页后完成事件继续执行队列，重复事件不会并发推进', () async {
+    final player = _Player();
+    final gate = Completer<void>();
+    var advances = 0;
+    session.attach(lease(player, completed: () {
+      advances++;
+      return gate.future;
+    }));
+    session.leave('video');
+    await Future<void>.delayed(Duration.zero);
+    player.emit(PlayerStatus.completed);
+    player.emit(PlayerStatus.completed);
+    expect(advances, 1);
+    gate.complete();
+    await Future<void>.delayed(Duration.zero);
+  });
+
+  testWidgets('音频条显示并控制当前播放器，直播隐藏进度条', (tester) async {
+    final player = _Player();
+    session.attach(lease(player));
+    session.leave('video');
+    await tester.pumpWidget(GetMaterialApp(
+        home: const Scaffold(),
+        builder: (_, child) => FloatingPlaybackHost(child: child!)));
+    await tester.pumpAndSettle();
+    expect(find.text('测试视频'), findsOneWidget);
+    expect(find.byType(Slider), findsOneWidget);
+    await tester.tap(find.byTooltip('继续播放'));
+    await tester.pump();
+    expect(player.playerStatus.playing, true);
+    session.attach(lease(player, id: 'live', live: true));
+    session.leave('live');
+    await tester.pumpAndSettle();
+    expect(find.byType(Slider), findsNothing);
+    await tester.tap(find.byTooltip('播放设置'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PlaybackExitSetting), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+}

@@ -44,7 +44,7 @@ class PlaybackSession {
   final detached = false.obs;
   final saving = false.obs;
   late final mode = PlaybackExitMode.parse(GStrorage.setting.get(modeKey)).obs;
-  bool _advancing = false;
+  PlaybackLease? _advancing;
 
   bool owns(String id) => active.value?.id == id;
 
@@ -69,6 +69,8 @@ class PlaybackSession {
       return;
     }
     previous?.player.removeStatusLister(_statusChanged);
+    // A new page with autoplay disabled must not keep the old source audible.
+    if (previous != null) unawaited(previous.player.pause());
     previous?.release();
     active.value = lease;
     detached.value = false;
@@ -76,15 +78,18 @@ class PlaybackSession {
   }
 
   void _statusChanged(PlayerStatus status) {
-    if (status != PlayerStatus.completed || _advancing) return;
     final lease = active.value;
+    if (status != PlayerStatus.completed || identical(_advancing, lease))
+      return;
     if (lease?.completed == null) return;
-    _advancing = true;
+    _advancing = lease;
     Future.sync(lease!.completed!).catchError((Object _) {
       if (identical(active.value, lease)) {
         SmartDialog.showToast('自动续播失败，请返回播放页重试');
       }
-    }).whenComplete(() => _advancing = false);
+    }).whenComplete(() {
+      if (identical(_advancing, lease)) _advancing = null;
+    });
   }
 
   void leave(String id) {
