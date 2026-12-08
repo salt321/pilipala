@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 import 'package:pilipala/models/playlist_video.dart';
+import 'package:pilipala/models/pilist.dart';
 
 class OfflinePlaylistService {
   OfflinePlaylistService._()
@@ -124,6 +125,24 @@ class OfflinePlaylistService {
         updatedAt: DateTime.now(),
         playMode: playMode,
       );
+    });
+  }
+
+  Future<OfflinePlaylist> importPilist(Pilist document) async {
+    final valid = Pilist.decode(document.encode());
+    final now = DateTime.now();
+    final playlist = OfflinePlaylist(
+      id: '${now.microsecondsSinceEpoch}_${_idSequence++}',
+      name: _normalizeName(valid.name),
+      cacheKeys: valid.videos.map((video) => video.key).toList(),
+      videos: {for (final video in valid.videos) video.key: video},
+      playMode: valid.mode,
+      createdAt: now,
+      updatedAt: now,
+    );
+    return _mutate((next) {
+      next.add(playlist);
+      return playlist;
     });
   }
 
