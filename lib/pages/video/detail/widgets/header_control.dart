@@ -22,6 +22,8 @@ import 'package:pilipala/services/shutdown_timer_service.dart';
 import 'package:pilipala/common/widgets/add_to_playlist.dart';
 import 'package:pilipala/common/widgets/playlist_item_actions.dart';
 import 'package:pilipala/services/offline_cache_service.dart';
+import 'package:pilipala/common/widgets/settled_bottom_sheet.dart';
+import 'package:pilipala/models/offline_media.dart';
 import '../../../../http/danmaku.dart';
 import '../../../../models/common/search_type.dart';
 import '../../../../models/video_detail_res.dart';
@@ -65,6 +67,7 @@ class _HeaderControlState extends State<HeaderControl> {
   late VideoIntroController videoIntroController;
   late VideoDetailData videoDetail;
   StreamSubscription<bool>? _fullscreenSubscription;
+  bool _settingsOpen = false;
 
   @override
   void initState() {
@@ -75,8 +78,9 @@ class _HeaderControlState extends State<HeaderControl> {
     speedsList = widget.controller!.speedsList;
     fullScreenStatusListener();
     heroTag = Get.arguments['heroTag'];
-    videoIntroController =
-        Get.put(VideoIntroController(bvid: widget.bvid!), tag: heroTag);
+    videoIntroController = Get.isRegistered<VideoIntroController>(tag: heroTag)
+        ? Get.find<VideoIntroController>(tag: heroTag)
+        : Get.put(VideoIntroController(bvid: widget.bvid!), tag: heroTag);
   }
 
   void fullScreenStatusListener() {
@@ -99,15 +103,13 @@ class _HeaderControlState extends State<HeaderControl> {
     super.dispose();
   }
 
-  Future<void> _addCurrentVideoToPlaylist() async {
-    final item = widget.videoDetailCtr!.offlineCurrentItem.value;
+  Future<void> _addCurrentVideoToPlaylist(OfflineMediaItem? item) async {
     if (item == null) return;
     await addCachedVideoToPlaylist(context, item);
   }
 
-  Future<void> _removeCurrentPlaylistVideo() async {
+  Future<void> _removeCurrentPlaylistVideo(OfflineMediaItem? item) async {
     final controller = widget.videoDetailCtr!;
-    final item = controller.offlineCurrentItem.value;
     if (item == null || controller.queueBusy.value) return;
     try {
       final choice = await showPlaylistRemovalChoice(context,
@@ -127,185 +129,203 @@ class _HeaderControlState extends State<HeaderControl> {
   }
 
   /// Player settings and actions for the currently playing video.
-  void showSettingSheet() {
-    showModalBottomSheet(
-      elevation: 0,
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        return Container(
-          width: double.infinity,
-          height: 460,
-          clipBehavior: Clip.hardEdge,
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: const BorderRadius.all(Radius.circular(12)),
-          ),
-          margin: const EdgeInsets.all(12),
-          child: Column(
-            children: <Widget>[
-              SizedBox(
-                height: 35,
-                child: Center(
-                  child: Container(
-                    width: 32,
-                    height: 3,
-                    decoration: BoxDecoration(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSecondaryContainer
-                            .withOpacity(0.5),
-                        borderRadius:
-                            const BorderRadius.all(Radius.circular(3))),
+  Future<void> showSettingSheet() async {
+    if (_settingsOpen) return;
+    _settingsOpen = true;
+    VoidCallback? action;
+    try {
+      action = await showSettledBottomSheet<VoidCallback>(
+        elevation: 0,
+        context: context,
+        backgroundColor: Colors.transparent,
+        builder: (sheetContext) {
+          return Container(
+            width: double.infinity,
+            height: 460,
+            clipBehavior: Clip.hardEdge,
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius: const BorderRadius.all(Radius.circular(12)),
+            ),
+            margin: const EdgeInsets.all(12),
+            child: Column(
+              children: <Widget>[
+                SizedBox(
+                  height: 35,
+                  child: Center(
+                    child: Container(
+                      width: 32,
+                      height: 3,
+                      decoration: BoxDecoration(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSecondaryContainer
+                              .withOpacity(0.5),
+                          borderRadius:
+                              const BorderRadius.all(Radius.circular(3))),
+                    ),
                   ),
                 ),
-              ),
-              Expanded(
-                  child: Material(
-                child: ListView(
-                  children: [
-                    if (widget.videoDetailCtr!.isOffline) ...[
+                Expanded(
+                    child: Material(
+                  child: ListView(
+                    children: [
+                      if (widget.videoDetailCtr!.isOffline) ...[
+                        ListTile(
+                          dense: true,
+                          leading:
+                              const Icon(Icons.playlist_add_rounded, size: 20),
+                          title: const Text('加入播放列表', style: titleStyle),
+                          onTap: () {
+                            final item =
+                                widget.videoDetailCtr!.offlineCurrentItem.value;
+                            Navigator.pop(sheetContext,
+                                () => _addCurrentVideoToPlaylist(item));
+                          },
+                        ),
+                        Obx(() => ListTile(
+                              dense: true,
+                              enabled: !widget.videoDetailCtr!.queueBusy.value,
+                              leading: const Icon(Icons.playlist_remove_rounded,
+                                  size: 20),
+                              title: const Text('从当前列表移除', style: titleStyle),
+                              onTap: () {
+                                final item = widget
+                                    .videoDetailCtr!.offlineCurrentItem.value;
+                                Navigator.pop(sheetContext,
+                                    () => _removeCurrentPlaylistVideo(item));
+                              },
+                            )),
+                      ],
+                      // ListTile(
+                      //   onTap: () {},
+                      //   dense: true,
+                      //   enabled: false,
+                      //   leading:
+                      //       const Icon(Icons.network_cell_outlined, size: 20),
+                      //   title: Text('省流模式', style: titleStyle),
+                      //   subtitle: Text('低画质 ｜ 减少视频缓存', style: subTitleStyle),
+                      //   trailing: Transform.scale(
+                      //     scale: 0.75,
+                      //     child: Switch(
+                      //       thumbIcon: MaterialStateProperty.resolveWith<Icon?>(
+                      //           (Set<MaterialState> states) {
+                      //         if (states.isNotEmpty &&
+                      //             states.first == MaterialState.selected) {
+                      //           return const Icon(Icons.done);
+                      //         }
+                      //         return null; // All other states will use the default thumbIcon.
+                      //       }),
+                      //       value: false,
+                      //       onChanged: (value) => {},
+                      //     ),
+                      //   ),
+                      // ),
+                      if (!widget.videoDetailCtr!.isOffline)
+                        ListTile(
+                          onTap: () async {
+                            final res = await UserHttp.toViewLater(
+                                bvid: widget.videoDetailCtr!.bvid);
+                            SmartDialog.showToast(res['msg']);
+                            Get.back();
+                          },
+                          dense: true,
+                          leading:
+                              const Icon(Icons.watch_later_outlined, size: 20),
+                          title: const Text('添加至「稍后再看」', style: titleStyle),
+                        ),
                       ListTile(
+                        onTap: () => Navigator.pop(sheetContext, scheduleExit),
                         dense: true,
                         leading:
-                            const Icon(Icons.playlist_add_rounded, size: 20),
-                        title: const Text('加入播放列表', style: titleStyle),
-                        onTap: () {
-                          Navigator.pop(sheetContext);
-                          _addCurrentVideoToPlaylist();
-                        },
+                            const Icon(Icons.hourglass_top_outlined, size: 20),
+                        title: const Text('定时关闭', style: titleStyle),
                       ),
-                      Obx(() => ListTile(
-                            dense: true,
-                            enabled: !widget.videoDetailCtr!.queueBusy.value,
-                            leading: const Icon(Icons.playlist_remove_rounded,
-                                size: 20),
-                            title: const Text('从当前列表移除', style: titleStyle),
-                            onTap: () {
-                              Navigator.pop(sheetContext);
-                              _removeCurrentPlaylistVideo();
-                            },
-                          )),
+                      if (!widget.videoDetailCtr!.isOffline)
+                        ListTile(
+                          onTap: () =>
+                              Navigator.pop(sheetContext, showSetVideoQa),
+                          dense: true,
+                          leading:
+                              const Icon(Icons.play_circle_outline, size: 20),
+                          title: const Text('选择画质', style: titleStyle),
+                          subtitle: Text(
+                              '当前画质 ${widget.videoDetailCtr!.currentVideoQa.description}',
+                              style: subTitleStyle),
+                        ),
+                      if (!widget.videoDetailCtr!.isOffline &&
+                          widget.videoDetailCtr!.currentAudioQa != null)
+                        ListTile(
+                          onTap: () =>
+                              Navigator.pop(sheetContext, showSetAudioQa),
+                          dense: true,
+                          leading: const Icon(Icons.album_outlined, size: 20),
+                          title: const Text('选择音质', style: titleStyle),
+                          subtitle: Text(
+                              '当前音质 ${widget.videoDetailCtr!.currentAudioQa!.description}',
+                              style: subTitleStyle),
+                        ),
+                      if (!widget.videoDetailCtr!.isOffline &&
+                          widget.videoDetailCtr!.currentDecodeFormats != null)
+                        ListTile(
+                          onTap: () =>
+                              Navigator.pop(sheetContext, showSetDecodeFormats),
+                          dense: true,
+                          leading:
+                              const Icon(Icons.av_timer_outlined, size: 20),
+                          title: const Text('解码格式', style: titleStyle),
+                          subtitle: Text(
+                              '当前解码格式 ${widget.videoDetailCtr!.currentDecodeFormats!.description}',
+                              style: subTitleStyle),
+                        ),
+                      ListTile(
+                        onTap: widget.videoDetailCtr!.isOffline
+                            ? null
+                            : () => Navigator.pop(sheetContext, showSetRepeat),
+                        dense: true,
+                        leading: const Icon(Icons.repeat, size: 20),
+                        title: const Text('播放顺序', style: titleStyle),
+                        subtitle: Text(
+                            widget.videoDetailCtr!.isOffline
+                                ? '${widget.videoDetailCtr!.offlineQueue.mode.label}（返回本地列表修改）'
+                                : widget.controller!.playRepeat.description,
+                            style: subTitleStyle),
+                      ),
+                      if (widget.videoDetailCtr!.isOffline)
+                        Obx(() => SwitchListTile(
+                              dense: true,
+                              secondary: const Icon(Icons.history, size: 20),
+                              title: const Text('继承历史进度', style: titleStyle),
+                              subtitle: const Text('在线与缓存共用，下次播放生效',
+                                  style: subTitleStyle),
+                              value: widget
+                                  .videoDetailCtr!.resumePlaylistProgress.value,
+                              onChanged: (_) => widget.videoDetailCtr!
+                                  .togglePlaylistProgressResume(),
+                            )),
+                      if (!widget.videoDetailCtr!.isOffline)
+                        ListTile(
+                          onTap: () =>
+                              Navigator.pop(sheetContext, showSetDanmaku),
+                          dense: true,
+                          leading:
+                              const Icon(Icons.subtitles_outlined, size: 20),
+                          title: const Text('弹幕设置', style: titleStyle),
+                        ),
                     ],
-                    // ListTile(
-                    //   onTap: () {},
-                    //   dense: true,
-                    //   enabled: false,
-                    //   leading:
-                    //       const Icon(Icons.network_cell_outlined, size: 20),
-                    //   title: Text('省流模式', style: titleStyle),
-                    //   subtitle: Text('低画质 ｜ 减少视频缓存', style: subTitleStyle),
-                    //   trailing: Transform.scale(
-                    //     scale: 0.75,
-                    //     child: Switch(
-                    //       thumbIcon: MaterialStateProperty.resolveWith<Icon?>(
-                    //           (Set<MaterialState> states) {
-                    //         if (states.isNotEmpty &&
-                    //             states.first == MaterialState.selected) {
-                    //           return const Icon(Icons.done);
-                    //         }
-                    //         return null; // All other states will use the default thumbIcon.
-                    //       }),
-                    //       value: false,
-                    //       onChanged: (value) => {},
-                    //     ),
-                    //   ),
-                    // ),
-                    if (!widget.videoDetailCtr!.isOffline)
-                      ListTile(
-                        onTap: () async {
-                          final res = await UserHttp.toViewLater(
-                              bvid: widget.videoDetailCtr!.bvid);
-                          SmartDialog.showToast(res['msg']);
-                          Get.back();
-                        },
-                        dense: true,
-                        leading:
-                            const Icon(Icons.watch_later_outlined, size: 20),
-                        title: const Text('添加至「稍后再看」', style: titleStyle),
-                      ),
-                    ListTile(
-                      onTap: () => {Get.back(), scheduleExit()},
-                      dense: true,
-                      leading:
-                          const Icon(Icons.hourglass_top_outlined, size: 20),
-                      title: const Text('定时关闭', style: titleStyle),
-                    ),
-                    if (!widget.videoDetailCtr!.isOffline)
-                      ListTile(
-                        onTap: () => {Get.back(), showSetVideoQa()},
-                        dense: true,
-                        leading:
-                            const Icon(Icons.play_circle_outline, size: 20),
-                        title: const Text('选择画质', style: titleStyle),
-                        subtitle: Text(
-                            '当前画质 ${widget.videoDetailCtr!.currentVideoQa.description}',
-                            style: subTitleStyle),
-                      ),
-                    if (!widget.videoDetailCtr!.isOffline &&
-                        widget.videoDetailCtr!.currentAudioQa != null)
-                      ListTile(
-                        onTap: () => {Get.back(), showSetAudioQa()},
-                        dense: true,
-                        leading: const Icon(Icons.album_outlined, size: 20),
-                        title: const Text('选择音质', style: titleStyle),
-                        subtitle: Text(
-                            '当前音质 ${widget.videoDetailCtr!.currentAudioQa!.description}',
-                            style: subTitleStyle),
-                      ),
-                    if (!widget.videoDetailCtr!.isOffline &&
-                        widget.videoDetailCtr!.currentDecodeFormats != null)
-                      ListTile(
-                        onTap: () => {Get.back(), showSetDecodeFormats()},
-                        dense: true,
-                        leading: const Icon(Icons.av_timer_outlined, size: 20),
-                        title: const Text('解码格式', style: titleStyle),
-                        subtitle: Text(
-                            '当前解码格式 ${widget.videoDetailCtr!.currentDecodeFormats!.description}',
-                            style: subTitleStyle),
-                      ),
-                    ListTile(
-                      onTap: widget.videoDetailCtr!.isOffline
-                          ? null
-                          : () => {Get.back(), showSetRepeat()},
-                      dense: true,
-                      leading: const Icon(Icons.repeat, size: 20),
-                      title: const Text('播放顺序', style: titleStyle),
-                      subtitle: Text(
-                          widget.videoDetailCtr!.isOffline
-                              ? '${widget.videoDetailCtr!.offlineQueue.mode.label}（返回本地列表修改）'
-                              : widget.controller!.playRepeat.description,
-                          style: subTitleStyle),
-                    ),
-                    if (widget.videoDetailCtr!.isOffline)
-                      Obx(() => SwitchListTile(
-                            dense: true,
-                            secondary: const Icon(Icons.history, size: 20),
-                            title: const Text('继承历史进度', style: titleStyle),
-                            subtitle: const Text('在线与缓存共用，下次播放生效',
-                                style: subTitleStyle),
-                            value: widget
-                                .videoDetailCtr!.resumePlaylistProgress.value,
-                            onChanged: (_) => widget.videoDetailCtr!
-                                .togglePlaylistProgressResume(),
-                          )),
-                    if (!widget.videoDetailCtr!.isOffline)
-                      ListTile(
-                        onTap: () => {Get.back(), showSetDanmaku()},
-                        dense: true,
-                        leading: const Icon(Icons.subtitles_outlined, size: 20),
-                        title: const Text('弹幕设置', style: titleStyle),
-                      ),
-                  ],
-                ),
-              ))
-            ],
-          ),
-        );
-      },
-      clipBehavior: Clip.hardEdge,
-      isScrollControlled: true,
-    );
+                  ),
+                ))
+              ],
+            ),
+          );
+        },
+        clipBehavior: Clip.hardEdge,
+        isScrollControlled: true,
+      );
+    } finally {
+      _settingsOpen = false;
+    }
+    if (mounted) action?.call();
   }
 
   /// 发送弹幕
