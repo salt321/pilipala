@@ -21,6 +21,7 @@ import 'package:pilipala/utils/storage.dart';
 import 'package:pilipala/common/widgets/shutdown_timer_setting.dart';
 import 'package:pilipala/common/widgets/playback_exit_setting.dart';
 import 'package:pilipala/common/widgets/playback_options_sheet.dart';
+import 'package:pilipala/common/widgets/video_nickname.dart';
 import '../../../../http/danmaku.dart';
 import '../../../../models/common/search_type.dart';
 import '../../../../models/video_detail_res.dart';
@@ -144,6 +145,18 @@ class _HeaderControlState extends State<HeaderControl> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const PlaybackExitSetting(),
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.edit_outlined, size: 20),
+                        title: const Text('视频昵称', style: titleStyle),
+                        onTap: () => editVideoNickname(sheetContext,
+                            bvid: widget.videoDetailCtr!.bvid,
+                            cid: widget.videoDetailCtr!.cid.value,
+                            originalTitle: widget.videoDetailCtr!
+                                    .offlineCurrentItem.value?.title ??
+                                videoIntroController.videoDetail.value.title ??
+                                '未知视频'),
+                      ),
                       if (!widget.videoDetailCtr!.isOffline)
                         ListTile(
                           onTap: () async {

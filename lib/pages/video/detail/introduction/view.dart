@@ -21,6 +21,7 @@ import 'package:pilipala/pages/video/detail/widgets/ai_detail.dart';
 import 'package:pilipala/services/offline_cache_service.dart';
 import 'package:pilipala/models/playlist_video.dart';
 import 'package:pilipala/common/widgets/add_to_playlist.dart';
+import 'package:pilipala/common/widgets/video_nickname.dart';
 import 'package:pilipala/common/widgets/offline_download_options.dart';
 import 'package:pilipala/utils/feed_back.dart';
 import 'package:pilipala/utils/global_data_cache.dart';
@@ -378,25 +379,26 @@ class _VideoInfoState extends State<VideoInfo> with TickerProviderStateMixin {
             },
             child: ExpandablePanel(
               controller: _expandableCtr,
-              collapsed: Text(
-                widget.videoDetail!.title!,
-                softWrap: true,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              expanded: Text(
-                widget.videoDetail!.title!,
-                softWrap: true,
-                maxLines: 10,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              collapsed: Obx(() => VideoNicknameTitle(
+                    bvid: videoDetailCtr.bvid,
+                    cid: videoDetailCtr.cid.value,
+                    originalTitle: widget.videoDetail!.title!,
+                    maxLines: 2,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  )),
+              expanded: Obx(() => VideoNicknameTitle(
+                    bvid: videoDetailCtr.bvid,
+                    cid: videoDetailCtr.cid.value,
+                    originalTitle: widget.videoDetail!.title!,
+                    maxLines: 10,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  )),
               theme: const ExpandableThemeData(
                 animationDuration: Duration(milliseconds: 300),
                 scrollAnimationDuration: Duration(milliseconds: 300),
