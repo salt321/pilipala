@@ -442,7 +442,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                 controls: NoVideoControls,
                 alignment: widget.alignment!,
                 pauseUponEnteringBackgroundMode: !enableBackgroundPlay &&
-                    !AndroidPlaybackOverlay.instance.keepsAudio,
+                    !AndroidPlaybackOverlay.instance.keepsPlayback,
                 resumeUponEnteringForegroundMode: true,
                 subtitleViewConfiguration: const SubtitleViewConfiguration(
                   style: subTitleStyle,

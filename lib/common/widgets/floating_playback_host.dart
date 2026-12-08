@@ -75,11 +75,14 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final systemOverlay = AndroidPlaybackOverlay.instance;
     if (state == AppLifecycleState.paused) systemOverlay.setBackground(true);
-    if (state == AppLifecycleState.resumed) systemOverlay.setBackground(false);
+    if (state == AppLifecycleState.resumed &&
+        !systemOverlay.videoPresented.value) {
+      systemOverlay.setBackground(false);
+    }
     final session = PlaybackSession.instance;
     if (state == AppLifecycleState.paused &&
         session.detached.value &&
-        !systemOverlay.keepsAudio &&
+        !systemOverlay.keepsPlayback &&
         GStrorage.setting
                 .get(SettingBoxKey.enableBackgroundPlay, defaultValue: false) !=
             true) {
@@ -100,7 +103,30 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
   Widget build(BuildContext context) {
     AndroidPlaybackOverlay.instance.appearance =
         playbackBarAppearance(Theme.of(context), MediaQuery.of(context));
-    return widget.child;
+    return Obx(() {
+      final system = AndroidPlaybackOverlay.instance.videoPresented.value;
+      final lease = PlaybackSession.instance.active.value;
+      return Stack(fit: StackFit.expand, children: [
+        TickerMode(
+            enabled: !system,
+            child: Offstage(offstage: system, child: widget.child)),
+        if (system && lease != null)
+          Overlay.wrap(
+              child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            removeBottom: true,
+            removeLeft: true,
+            removeRight: true,
+            child: LayoutBuilder(
+                builder: (_, bounds) => Align(
+                      alignment: Alignment.topCenter,
+                      child: _buildVideoWindow(lease, bounds.maxWidth,
+                          system: true),
+                    )),
+          )),
+      ]);
+    });
   }
 
   Future<void> _showSettings() async {
@@ -135,6 +161,98 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
           onNext: next ? () => session.skip(1) : null,
           onToggle: () => playing ? lease.player.pause() : lease.player.play());
     });
+  }
+
+  Widget _buildVideoWindow(PlaybackLease lease, double width,
+      {bool system = false}) {
+    final session = PlaybackSession.instance;
+    final systemOverlay = AndroidPlaybackOverlay.instance;
+    return Material(
+      elevation: 3,
+      color: Theme.of(context).colorScheme.surface,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Theme.of(context).colorScheme.shadow.withValues(alpha: .18),
+      textStyle: Theme.of(context).textTheme.bodyMedium,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+            color: Theme.of(context)
+                .colorScheme
+                .outlineVariant
+                .withValues(alpha: .5)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        AspectRatio(
+            aspectRatio: 16 / 9,
+            child: Stack(fit: StackFit.expand, children: [
+              lease.player.videoController == null
+                  ? const ColoredBox(color: Colors.black)
+                  : Video(
+                      key: ObjectKey(lease.player),
+                      controller: lease.player.videoController!,
+                      controls: NoVideoControls,
+                      pauseUponEnteringBackgroundMode: false,
+                      fit: BoxFit.contain,
+                    ),
+              Positioned(
+                left: 8,
+                right: 8,
+                bottom: 8,
+                child: Center(
+                    child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: .55),
+                        borderRadius: BorderRadius.circular(24)),
+                    child: _buildTransport(lease, overVideo: true),
+                  ),
+                )),
+              ),
+            ])),
+        // Keep return taps separate from controls. The ancestor
+        // scale recognizer cancels taps once moving/resizing starts.
+        SizedBox(
+            height: 48,
+            child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: SizedBox(
+                    width: math.max(width, 144),
+                    child: Row(children: [
+                      ...[
+                        IconButton(
+                            tooltip: '返回播放页',
+                            onPressed: system
+                                ? () => systemOverlay.openApp()
+                                : session.restore,
+                            icon: const Icon(Icons.open_in_full, size: 20)),
+                        if (width >= 260)
+                          Expanded(
+                              child: Obx(() => Text(lease.title(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis)))
+                        else
+                          const Spacer(),
+                      ],
+                      if (width >= 240)
+                        IconButton(
+                          tooltip: '播放设置',
+                          icon: const Icon(Icons.more_vert),
+                          onPressed: system
+                              ? () => systemOverlay.openApp(settings: true)
+                              : _showSettings,
+                        ),
+                      IconButton(
+                        tooltip: '关闭播放',
+                        onPressed: system
+                            ? systemOverlay.closePlayback
+                            : session.close,
+                        icon: const Icon(Icons.close),
+                      ),
+                    ])))),
+      ]),
+    );
   }
 
   Widget _buildFloating(BuildContext context) => Stack(children: [
@@ -261,100 +379,7 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
                                 Duration(seconds: value.round()),
                                 type: 'slider'),
                           ))
-                      : Material(
-                          elevation: 3,
-                          color: Theme.of(context).colorScheme.surface,
-                          surfaceTintColor: Colors.transparent,
-                          shadowColor: Theme.of(context)
-                              .colorScheme
-                              .shadow
-                              .withValues(alpha: .18),
-                          textStyle: Theme.of(context).textTheme.bodyMedium,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            side: BorderSide(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .outlineVariant
-                                    .withValues(alpha: .5)),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child:
-                              Column(mainAxisSize: MainAxisSize.min, children: [
-                            if (!audio)
-                              AspectRatio(
-                                  aspectRatio: 16 / 9,
-                                  child: Stack(fit: StackFit.expand, children: [
-                                    lease.player.videoController == null
-                                        ? const ColoredBox(color: Colors.black)
-                                        : Video(
-                                            key: ObjectKey(lease.player),
-                                            controller:
-                                                lease.player.videoController!,
-                                            controls: NoVideoControls,
-                                            pauseUponEnteringBackgroundMode:
-                                                false,
-                                            fit: BoxFit.contain,
-                                          ),
-                                    Positioned(
-                                      left: 8,
-                                      right: 8,
-                                      bottom: 8,
-                                      child: Center(
-                                          child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: DecoratedBox(
-                                          decoration: BoxDecoration(
-                                              color: Colors.black
-                                                  .withValues(alpha: .55),
-                                              borderRadius:
-                                                  BorderRadius.circular(24)),
-                                          child: _buildTransport(lease,
-                                              overVideo: true),
-                                        ),
-                                      )),
-                                    ),
-                                  ])),
-                            // Keep return taps separate from controls. The ancestor
-                            // scale recognizer cancels taps once moving/resizing starts.
-                            SizedBox(
-                                height: 48,
-                                child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: SizedBox(
-                                        width: math.max(width, 144),
-                                        child: Row(children: [
-                                          if (!audio) ...[
-                                            IconButton(
-                                                tooltip: '返回播放页',
-                                                onPressed: session.restore,
-                                                icon: const Icon(
-                                                    Icons.open_in_full,
-                                                    size: 20)),
-                                            if (width >= 260)
-                                              Expanded(
-                                                  child: Obx(() => Text(
-                                                      lease.title(),
-                                                      maxLines: 1,
-                                                      overflow: TextOverflow
-                                                          .ellipsis)))
-                                            else
-                                              const Spacer(),
-                                          ],
-                                          if (width >= 240)
-                                            IconButton(
-                                              tooltip: '播放设置',
-                                              icon: const Icon(Icons.more_vert),
-                                              onPressed: _showSettings,
-                                            ),
-                                          IconButton(
-                                            tooltip: '关闭播放',
-                                            onPressed: session.close,
-                                            icon: const Icon(Icons.close),
-                                          ),
-                                        ])))),
-                          ]),
-                        ),
+                      : _buildVideoWindow(lease, width),
                 ),
               )
             ]);

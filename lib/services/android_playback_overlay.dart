@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
@@ -22,13 +23,14 @@ class AndroidPlaybackOverlay {
   bool _started = false;
   String? _dismissedSession;
   final saving = false.obs;
+  final videoPresented = false.obs;
   Map<String, Object?> appearance = {};
   Future<void> Function()? showSettings;
 
-  bool get keepsAudio =>
+  bool get keepsPlayback =>
       supported &&
       enabled.value &&
-      PlaybackSession.instance.mode.value == PlaybackExitMode.audio;
+      PlaybackSession.instance.mode.value != PlaybackExitMode.stop;
 
   void start() {
     if (!supported || _started) return;
@@ -62,7 +64,7 @@ class AndroidPlaybackOverlay {
     if (!value) _dismissedSession = null;
     _timer?.cancel();
     _timer = null;
-    if (value && keepsAudio) {
+    if (value && keepsPlayback) {
       // Bounded low-frequency updates also pick up title/queue changes.
       _timer =
           Timer.periodic(const Duration(milliseconds: 500), (_) => _sync());
@@ -78,13 +80,14 @@ class AndroidPlaybackOverlay {
       final lease = session.active.value;
       // Background presentation does not require disposing the playback route.
       final visible = _background &&
-          keepsAudio &&
+          keepsPlayback &&
           lease != null &&
           _dismissedSession != lease.id;
       await _channel.invokeMethod<void>('update', {
         'visible': visible,
         if (visible) ...{
           'id': lease.id,
+          'mode': session.mode.value.name,
           'appearance': appearance,
           'title': lease.title(),
           'live': lease.isLive,
@@ -106,6 +109,24 @@ class AndroidPlaybackOverlay {
   }
 
   Future<void> _handleAction(MethodCall call) async {
+    if (call.method == 'videoPresentation') {
+      final state = Map<Object?, Object?>.from(call.arguments as Map);
+      videoPresented.value = state['visible'] == true;
+      if (videoPresented.value) {
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!videoPresented.value) return;
+          try {
+            await _channel.invokeMethod<void>('videoReady');
+          } catch (_) {
+            SmartDialog.showToast('系统视频小窗显示失败，请返回应用');
+          }
+        });
+        WidgetsBinding.instance.ensureVisualUpdate();
+      } else if (state['foreground'] == true) {
+        setBackground(false);
+      }
+      return;
+    }
     final session = PlaybackSession.instance;
     final lease = session.active.value;
     if (lease == null) return;
@@ -158,6 +179,28 @@ class AndroidPlaybackOverlay {
     }
   }
 
+  Future<void> openApp({bool settings = false}) async {
+    try {
+      await _channel.invokeMethod<void>('openApp');
+      if (settings) {
+        await showSettings?.call();
+      } else {
+        PlaybackSession.instance.restore();
+      }
+    } catch (_) {
+      SmartDialog.showToast('无法返回播放页，请重试');
+    }
+  }
+
+  Future<void> closePlayback() async {
+    try {
+      await _handleAction(MethodCall(
+          'close', {'id': PlaybackSession.instance.active.value?.id}));
+    } catch (_) {
+      // _handleAction already reports the failure using the existing toast.
+    }
+  }
+
   void dispose() {
     if (!supported) return;
     _timer?.cancel();
@@ -165,6 +208,7 @@ class AndroidPlaybackOverlay {
     _background = false;
     _dismissedSession = null;
     _started = false;
+    videoPresented.value = false;
     showSettings = null;
     _channel.setMethodCallHandler(null);
     unawaited(_sync());
