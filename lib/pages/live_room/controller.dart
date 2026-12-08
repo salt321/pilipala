@@ -17,8 +17,34 @@ import 'package:pilipala/utils/live.dart';
 import '../../models/live/room_info_h5.dart';
 import '../../utils/storage.dart';
 import 'live_playback_recovery.dart';
+import 'package:pilipala/services/playback_session.dart';
 
 class LiveRoomController extends GetxController {
+  bool pageAttached = true;
+  StreamSubscription<bool>? _danmakuSubscription;
+  final Map? routeArguments =
+      Get.arguments is Map ? Map.of(Get.arguments) : null;
+  String get sessionId => 'live-$roomId';
+
+  void attachPlaybackSession() {
+    pageAttached = true;
+    PlaybackSession.instance.attach(PlaybackLease(
+      id: sessionId,
+      player: plPlayerController,
+      isLive: true,
+      title: () => roomInfoH5.value.roomInfo?.title ?? '直播',
+      resume: () => Get.toNamed('/liveRoom',
+          parameters: {'roomid': roomId.toString()}, arguments: routeArguments),
+      release: releasePlaybackSession,
+    ));
+  }
+
+  void releasePlaybackSession() {
+    if (!pageAttached) {
+      Get.delete<LiveRoomController>(tag: sessionId, force: true);
+    }
+  }
+
   String cover = '';
   late int roomId;
   dynamic liveItem;
@@ -134,7 +160,7 @@ class LiveRoomController extends GetxController {
       userId = userInfo.mid;
     }
     _initDanmaku();
-    danmakuSwitch.listen((p0) {
+    _danmakuSubscription = danmakuSwitch.listen((p0) {
       plPlayerController.isOpenDanmu.value = p0;
     });
   }
@@ -409,6 +435,8 @@ class LiveRoomController extends GetxController {
 
   @override
   void onClose() {
+    _danmakuSubscription?.cancel();
+    inputController.dispose();
     stopPlaybackRecovery();
     heartBeat();
     plSocket?.onClose();

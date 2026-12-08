@@ -9,6 +9,7 @@ import 'package:pilipala/models/video/play/url.dart';
 import 'package:pilipala/pages/live_room/index.dart';
 import 'package:pilipala/plugin/pl_player/index.dart';
 import 'package:pilipala/utils/storage.dart';
+import 'package:pilipala/common/widgets/playback_exit_setting.dart';
 
 class BottomControl extends StatefulWidget implements PreferredSizeWidget {
   final PlPlayerController? controller;
@@ -72,6 +73,18 @@ class _BottomControlState extends State<BottomControl> {
             fuc: widget.onRefresh,
           ),
           const Spacer(),
+          IconButton(
+            tooltip: '播放设置',
+            icon: const Icon(Icons.more_vert, color: Colors.white, size: 20),
+            onPressed: () => showModalBottomSheet<void>(
+              context: context,
+              builder: (_) => const SafeArea(
+                  child: Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: PlaybackExitSetting(),
+              )),
+            ),
+          ),
           // ComBtn(
           //   icon: const Icon(
           //     Icons.hd_outlined,

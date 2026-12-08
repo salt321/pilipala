@@ -13,6 +13,7 @@ import 'package:pilipala/plugin/pl_player/index.dart';
 
 import 'controller.dart';
 import 'widgets/bottom_control.dart';
+import 'package:pilipala/services/playback_session.dart';
 
 class LiveRoomPage extends StatefulWidget {
   const LiveRoomPage({super.key});
@@ -23,7 +24,7 @@ class LiveRoomPage extends StatefulWidget {
 
 class _LiveRoomPageState extends State<LiveRoomPage>
     with TickerProviderStateMixin {
-  final LiveRoomController _liveRoomController = Get.put(LiveRoomController());
+  late final LiveRoomController _liveRoomController;
   late PlPlayerController plPlayerController;
   late Future? _futureBuilder;
   late Future? _futureBuilderFuture;
@@ -40,11 +41,24 @@ class _LiveRoomPageState extends State<LiveRoomPage>
   @override
   void initState() {
     super.initState();
+    final id = 'live-$roomId';
+    final resuming = PlaybackSession.instance.owns(id) &&
+        Get.isRegistered<LiveRoomController>(tag: id);
+    _liveRoomController = resuming
+        ? Get.find<LiveRoomController>(tag: id)
+        : Get.put(LiveRoomController(), tag: id, permanent: true);
+    _liveRoomController.attachPlaybackSession();
     if (Platform.isAndroid) {
       floating = Floating();
     }
-    videoSourceInit();
-    _futureBuilderFuture = _liveRoomController.queryLiveInfo();
+    if (resuming) {
+      plPlayerController = _liveRoomController.plPlayerController;
+      _futureBuilder = Future.value({'status': true});
+      _futureBuilderFuture = Future.value({'status': true});
+    } else {
+      videoSourceInit();
+      _futureBuilderFuture = _liveRoomController.queryLiveInfo();
+    }
     // 监听滚动事件
     _scrollController.addListener(_onScroll);
     fabAnimationCtr = AnimationController(
@@ -99,9 +113,13 @@ class _LiveRoomPageState extends State<LiveRoomPage>
 
   @override
   void dispose() {
-    _liveRoomController.stopPlaybackRecovery();
     _messageSubscription?.cancel();
-    plPlayerController.dispose();
+    _liveRoomController.pageAttached = false;
+    if (PlaybackSession.instance.owns(_liveRoomController.sessionId)) {
+      PlaybackSession.instance.leave(_liveRoomController.sessionId);
+    } else {
+      _liveRoomController.releasePlaybackSession();
+    }
     if (floating != null) {
       floating!.dispose();
     }
