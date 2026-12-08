@@ -21,6 +21,8 @@ class AndroidPlaybackOverlay {
   bool _sending = false;
   bool _started = false;
   final saving = false.obs;
+  Map<String, Object?> appearance = {};
+  Future<void> Function()? showSettings;
 
   bool get keepsAudio =>
       supported &&
@@ -77,7 +79,12 @@ class AndroidPlaybackOverlay {
       await _channel.invokeMethod<void>('update', {
         'visible': visible,
         if (visible) ...{
+          'id': lease.id,
+          'appearance': appearance,
           'title': lease.title(),
+          'live': lease.isLive,
+          'position': lease.player.positionSeconds.value,
+          'duration': lease.player.durationSeconds.value,
           'playing': lease.player.playerStatus.playing,
           'previous':
               !session.skipping.value && lease.canSkip?.call(-1) == true,
@@ -97,6 +104,10 @@ class AndroidPlaybackOverlay {
     final session = PlaybackSession.instance;
     final lease = session.active.value;
     if (lease == null) return;
+    final args = call.arguments;
+    if (args is Map && args['id'] != lease.id) {
+      throw PlatformException(code: 'stale_session', message: '播放会话已更换');
+    }
     try {
       switch (call.method) {
         case 'previous':
@@ -113,12 +124,26 @@ class AndroidPlaybackOverlay {
           await session.close();
         case 'restore':
           session.restore();
+        case 'settings':
+          await showSettings?.call();
+        case 'seek':
+          final value = args is Map ? args['value'] : null;
+          if (lease.isLive ||
+              value is! num ||
+              !value.isFinite ||
+              value < 0 ||
+              value > lease.player.durationSeconds.value) {
+            throw PlatformException(code: 'invalid_seek', message: '播放位置无效');
+          }
+          await lease.player
+              .seekTo(Duration(seconds: value.round()), type: 'slider');
         default:
           throw MissingPluginException('Unknown overlay action');
       }
       await _sync();
     } catch (_) {
       SmartDialog.showToast('悬浮播放操作失败，请返回播放页重试');
+      rethrow;
     }
   }
 
@@ -128,6 +153,7 @@ class AndroidPlaybackOverlay {
     _timer = null;
     _background = false;
     _started = false;
+    showSettings = null;
     _channel.setMethodCallHandler(null);
     unawaited(_sync());
   }

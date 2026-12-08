@@ -7,6 +7,7 @@ import 'package:pilipala/services/android_playback_overlay.dart';
 import 'package:pilipala/utils/storage.dart';
 import 'playback_exit_setting.dart';
 import 'playback_bar.dart';
+import 'system_playback_view.dart';
 
 /// App-owned presentation of the existing player; never initializes a source.
 class FloatingPlaybackHost extends StatefulWidget {
@@ -35,6 +36,7 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     AndroidPlaybackOverlay.instance.start();
+    AndroidPlaybackOverlay.instance.showSettings = _showSettings;
     final session = PlaybackSession.instance;
     _changes = everAll([session.active, session.detached, session.mode],
         (_) => _scheduleOverlay());
@@ -95,7 +97,11 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    AndroidPlaybackOverlay.instance.appearance =
+        playbackBarAppearance(Theme.of(context), MediaQuery.of(context));
+    return widget.child;
+  }
 
   Future<void> _showSettings() async {
     _menuOpen = true;
