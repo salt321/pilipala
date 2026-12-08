@@ -8,9 +8,12 @@ import 'package:pilipala/common/widgets/add_to_playlist.dart';
 import 'package:pilipala/common/widgets/offline_download_options.dart';
 import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/models/offline_playlist.dart';
+import 'package:pilipala/models/video/play/url.dart';
+import 'package:pilipala/http/video.dart';
 import 'package:pilipala/pages/offline_media/controller.dart';
 import 'package:pilipala/pages/offline_media/playlist_editor.dart';
 import 'package:pilipala/utils/utils.dart';
+import 'package:pilipala/utils/storage.dart';
 import '../../services/playlist_cache_task.dart';
 import '../../services/playlist_progress.dart';
 import 'cache_dialog.dart';
@@ -188,7 +191,41 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
                         child: const Text('开始缓存'))
                   ]));
       if (!mounted || confirmed != true) return;
-      final task = PlaylistCacheTask.production(items);
+      final downloadAccount = GStrorage.userInfo.get('userInfoCache')?.mid;
+      final source = await VideoHttp.videoUrl(
+          bvid: items.first.bvid, cid: items.first.cid, qn: 127);
+      if (!mounted) return;
+      if (source['status'] != true) {
+        Get.snackbar('无法获取版本', '请检查网络或视频权限后重试');
+        return;
+      }
+      final options = offlineDownloadOptions(source['data'] as PlayUrlModel);
+      final choice = await showModalBottomSheet<OfflineDownloadOption>(
+        context: context,
+        useSafeArea: true,
+        builder: (context) => Column(mainAxisSize: MainAxisSize.min, children: [
+          const Padding(padding: EdgeInsets.all(16), child: Text('批量下载版本')),
+          const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: Text('按首项可用版本选择；其他项目不支持时报告失败，已有缓存跳过。')),
+          Flexible(
+              child: ListView(shrinkWrap: true, children: [
+            for (final option in options)
+              ListTile(
+                  title: Text(option.label),
+                  onTap: () => Navigator.pop(context, option)),
+          ])),
+          TextButton(
+              onPressed: () => Navigator.pop(context), child: const Text('取消')),
+        ]),
+      );
+      if (!mounted || choice == null) return;
+      if (GStrorage.userInfo.get('userInfoCache')?.mid != downloadAccount) {
+        Get.snackbar('账号已变化', '请重新选择下载版本');
+        return;
+      }
+      final task = PlaylistCacheTask.production(items,
+          quality: choice.quality, audioOnly: choice.audioOnly);
       await showDialog<void>(
           context: context,
           barrierDismissible: false,

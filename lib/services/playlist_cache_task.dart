@@ -4,6 +4,7 @@ import '../models/offline_media.dart';
 import '../models/video/play/url.dart';
 import '../utils/storage.dart';
 import 'offline_cache_service.dart';
+import '../common/widgets/offline_download_options.dart';
 
 typedef PlaylistCacheSource = ({String video, String audio, String quality});
 
@@ -53,7 +54,8 @@ class PlaylistCacheTask {
       : items = List.unmodifiable(
             {for (final item in items) item.cacheKey: item}.values),
         _canContinue = canContinue ?? (() => true);
-  factory PlaylistCacheTask.production(Iterable<OfflineMediaItem> items) {
+  factory PlaylistCacheTask.production(Iterable<OfflineMediaItem> items,
+      {int? quality, bool audioOnly = false}) {
     final cache = OfflineCacheService.instance;
     final account = GStrorage.userInfo.get('userInfoCache')?.mid;
     return PlaylistCacheTask(
@@ -68,14 +70,31 @@ class PlaylistCacheTask {
         canContinue: () =>
             account == GStrorage.userInfo.get('userInfoCache')?.mid,
         downloadOne: (item, task) async {
-          final result =
-              await VideoHttp.videoUrl(bvid: item.bvid, cid: item.cid);
+          final result = await VideoHttp.videoUrl(
+              bvid: item.bvid, cid: item.cid, qn: quality);
           if (task.cancelled || !task.canContinue()) return false;
           if (result['status'] != true) {
             throw const PlaylistCacheFailure('获取地址失败，请检查网络或视频权限');
           }
-          final source =
-              selectPlaylistCacheSource(result['data'] as PlayUrlModel);
+          final data = result['data'] as PlayUrlModel;
+          final PlaylistCacheSource source;
+          if (quality != null || audioOnly) {
+            final choices = offlineDownloadOptions(data).where((choice) =>
+                audioOnly
+                    ? choice.audioOnly
+                    : !choice.audioOnly && choice.quality == quality);
+            if (choices.isEmpty) {
+              throw const PlaylistCacheFailure('此视频不提供所选下载版本');
+            }
+            final choice = choices.first;
+            source = (
+              video: choice.video,
+              audio: choice.audio,
+              quality: choice.label
+            );
+          } else {
+            source = selectPlaylistCacheSource(data);
+          }
           return cache.download(
               bvid: item.bvid,
               cid: item.cid,
@@ -86,6 +105,7 @@ class PlaylistCacheTask {
               audioUrl: source.audio,
               qualityLabel: source.quality,
               durationSeconds: item.durationSeconds,
+              audioOnly: audioOnly,
               shouldCancel: () => task.cancelled || !task.canContinue(),
               onStarted: () => task._ownedKey = item.cacheKey);
         });
