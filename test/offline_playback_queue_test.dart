@@ -5,6 +5,59 @@ import 'package:pilipala/models/offline_playback_queue.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 
 void main() {
+  test('切换模式保留当前视频与上一首历史', () {
+    final queue = OfflinePlaybackQueue(
+        length: 6,
+        startIndex: 0,
+        mode: OfflinePlayMode.sequential,
+        random: Random(3));
+    queue.commitNext();
+    queue.changeMode(OfflinePlayMode.shuffle);
+    expect(queue.current, 1);
+    expect(queue.peekPrevious(), 0);
+    expect(queue.playOrder.indices.skip(2).toSet(), {0, 2, 3, 4, 5});
+    queue.changeMode(OfflinePlayMode.singleRepeat);
+    expect(queue.peekNext(automatic: true), 1);
+    queue.changeMode(OfflinePlayMode.sequential);
+    expect(queue.peekNext(), 2);
+  });
+
+  test('重新随机保留当前和历史，待播无丢失重复且顺序确实改变', () {
+    final queue = OfflinePlaybackQueue(
+        length: 10,
+        startIndex: 0,
+        mode: OfflinePlayMode.shuffle,
+        random: Random(4));
+    queue.commitNext();
+    final before = queue.playOrder;
+    expect(queue.reshuffleUpcoming(), true);
+    final after = queue.playOrder;
+    expect(after.indices.take(2), before.indices.take(2));
+    expect(after.indices.skip(2).toSet(), before.indices.skip(2).toSet());
+    expect(after.indices, isNot(before.indices));
+    expect(after.indices.toSet().length, 10);
+    expect(queue.peekNext(), after.indices[after.currentPosition + 1]);
+  });
+
+  test('重新随机保留手动下一首，单项和非随机队列不变', () {
+    final queue = OfflinePlaybackQueue(
+        length: 6,
+        startIndex: 0,
+        mode: OfflinePlayMode.shuffle,
+        random: Random(8));
+    queue.playNext(4);
+    expect(queue.reshuffleUpcoming(), true);
+    expect(queue.peekNext(), 4);
+    queue.commitNext();
+    expect(queue.playOrder.indices.toSet().length, 6);
+    expect(
+        OfflinePlaybackQueue(
+                length: 1, startIndex: 0, mode: OfflinePlayMode.shuffle)
+            .reshuffleUpcoming(),
+        false);
+    queue.changeMode(OfflinePlayMode.sequential);
+    expect(queue.reshuffleUpcoming(), false);
+  });
   test('随机展示顺序与实际下一首一致，重复读取不重新洗牌', () {
     final queue = OfflinePlaybackQueue(
         length: 8, startIndex: 2, mode: OfflinePlayMode.shuffle);

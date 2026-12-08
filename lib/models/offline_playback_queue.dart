@@ -23,13 +23,48 @@ class OfflinePlaybackQueue {
 
   int length;
   int? _priorityNext;
-  final OfflinePlayMode mode;
+  OfflinePlayMode mode;
   final Random _random;
   final List<int> _remaining = [];
   final List<int> _history = [];
   int _cursor = 0;
 
   int get current => _history[_cursor];
+
+  /// Mode changes keep the playing item and actual backward history intact.
+  void changeMode(OfflinePlayMode value) {
+    if (mode == value) return;
+    mode = value;
+    _history.removeRange(_cursor + 1, _history.length);
+    _remaining.clear();
+    if (value == OfflinePlayMode.shuffle) {
+      _remaining.addAll(List.generate(length, (i) => i)
+        ..removeWhere((i) => i == current || i == _priorityNext)
+        ..shuffle(_random));
+    }
+  }
+
+  /// Reroll only pending items; an explicitly pinned next item stays pinned.
+  bool reshuffleUpcoming() {
+    if (mode != OfflinePlayMode.shuffle) return false;
+    final pending = <int>{..._history.skip(_cursor + 1), ..._remaining.reversed}
+      ..remove(current)
+      ..remove(_priorityNext);
+    if (pending.length < 2) return false;
+    final before = pending.toList().reversed.toList();
+    final shuffled = [...before]..shuffle(_random);
+    // A deliberate reroll should visibly change an order when possible.
+    if (List.generate(before.length, (i) => before[i] == shuffled[i])
+        .every((same) => same)) {
+      final first = shuffled.removeAt(0);
+      shuffled.add(first);
+    }
+    _history.removeRange(_cursor + 1, _history.length);
+    _remaining
+      ..clear()
+      ..addAll(shuffled);
+    return true;
+  }
 
   /// Playback history followed by the actual next choices, not storage order.
   /// Preparing a shuffle round here makes the preview and peekNext agree.

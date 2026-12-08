@@ -144,6 +144,38 @@ class VideoDetailController extends GetxController
   bool _offlineSwitching = false;
   final RxInt queueRevision = 0.obs;
   final RxBool queueBusy = false.obs;
+
+  Future<void> setPlaylistMode(OfflinePlayMode mode) async {
+    if (!isOffline ||
+        queueBusy.value ||
+        _offlineSwitching ||
+        offlineQueue.mode == mode) return;
+    queueBusy.value = true;
+    try {
+      if (offlinePlaylistId != null) {
+        await OfflinePlaylistService.instance
+            .update(id: offlinePlaylistId!, playMode: mode);
+      }
+      if (isClosed) return;
+      offlineQueue.changeMode(mode);
+      queueRevision.value++;
+    } catch (_) {
+      SmartDialog.showToast('播放顺序保存失败，已保留原设置，请重试');
+    } finally {
+      if (!isClosed) queueBusy.value = false;
+    }
+  }
+
+  void reshufflePlaylist() {
+    if (!isOffline || queueBusy.value || _offlineSwitching) return;
+    if (offlineQueue.reshuffleUpcoming()) {
+      queueRevision.value++;
+      SmartDialog.showToast('已重新随机排列待播视频');
+    } else {
+      SmartDialog.showToast('可重新排列的待播视频不足两个');
+    }
+  }
+
   int? _queuePageCursor;
   int? _queueLoadedCount;
   bool _queueExhausted = false;
