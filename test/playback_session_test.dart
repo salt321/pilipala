@@ -304,7 +304,9 @@ void main() {
     expect((rows.last.trailing! as Text).data, PlaybackExitMode.audio.label);
     await tester.tap(find.text('离开播放页后').first);
     await tester.pumpAndSettle();
-    expect(find.byType(SimpleDialog), findsOneWidget);
+    expect(find.byType(SimpleDialog), findsNothing);
+    expect(find.byType(SwitchListTile), findsNothing);
+    expect(find.text('取消'), findsOneWidget);
     expect(find.text('停止播放'), findsOneWidget);
     expect(find.text('视频小窗'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
