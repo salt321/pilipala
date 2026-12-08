@@ -503,9 +503,8 @@ void main() {
                 find.widgetWithIcon(IconButton, Icons.skip_previous))
             .onPressed,
         isNull);
-    await tester.tap(find.byTooltip('播放设置'));
-    await tester.pumpAndSettle();
-    expect(find.byType(PlaybackExitSetting), findsOneWidget);
+    expect(find.byTooltip('播放设置'), findsNothing);
+    expect(find.byType(PlaybackExitSetting), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

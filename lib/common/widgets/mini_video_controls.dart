@@ -118,13 +118,6 @@ class _MiniVideoControlsState extends State<MiniVideoControls> {
                                       const Icon(Icons.open_in_full, size: 20)),
                               const Spacer(),
                               IconButton(
-                                  tooltip: '播放设置',
-                                  onPressed: widget.onSettings,
-                                  color: Colors.white,
-                                  constraints: const BoxConstraints.tightFor(
-                                      width: 40, height: 40),
-                                  icon: const Icon(Icons.more_vert, size: 20)),
-                              IconButton(
                                   tooltip: '关闭播放',
                                   onPressed: widget.onClose,
                                   color: Colors.white,
