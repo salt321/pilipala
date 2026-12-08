@@ -225,10 +225,10 @@ class BangumiIntroController extends GetxController {
     videoDetailCtr.danmakuCid.value = cid;
     videoDetailCtr.oid.value = aid;
     videoDetailCtr.cover.value = cover;
-    videoDetailCtr.queryVideoUrl(
+    await videoDetailCtr.queryVideoUrl(
       resumeHistoryProgress: videoDetailCtr.resumePlaylistProgress.value,
     );
-    videoDetailCtr.getSubtitle();
+    await videoDetailCtr.getSubtitle();
     videoDetailCtr.setSubtitleContent();
     // 重新请求评论
     try {
@@ -264,10 +264,10 @@ class BangumiIntroController extends GetxController {
   }
 
   /// 手动播放上一个番剧分集
-  void previousPlay() => playAdjacent(-1);
+  Future<void> previousPlay() => playAdjacent(-1);
 
   /// 播放相邻的番剧分集
-  void playAdjacent(int offset) {
+  Future<void> playAdjacent(int offset) async {
     final List episodes = bangumiDetail.value.episodes ?? [];
     if (episodes.isEmpty) return;
     final VideoDetailController videoDetailCtr =
@@ -288,11 +288,11 @@ class BangumiIntroController extends GetxController {
     final String bvid = episodes[nextIndex].bvid!;
     final int aid = episodes[nextIndex].aid!;
     final String cover = episodes[nextIndex].cover!;
-    changeSeasonOrbangu(bvid, cid, aid, cover);
+    await changeSeasonOrbangu(bvid, cid, aid, cover);
   }
 
   /// 列表循环或者顺序播放时，播放下一个
-  void nextPlay() => playAdjacent(1);
+  Future<void> nextPlay() => playAdjacent(1);
 
   // 播放器底栏 选集 回调
   void showEposideHandler() {

@@ -437,7 +437,8 @@ class VideoIntroController extends GetxController {
     // 重新获取视频资源
     final VideoDetailController videoDetailCtr =
         Get.find<VideoDetailController>(tag: heroTag);
-    if (enableRelatedVideo) {
+    if (enableRelatedVideo &&
+        Get.isRegistered<ReleatedController>(tag: heroTag)) {
       final ReleatedController releatedCtr =
           Get.find<ReleatedController>(tag: heroTag);
       releatedCtr.bvid = bvid;
@@ -450,11 +451,11 @@ class VideoIntroController extends GetxController {
       ..cid.value = cid
       ..danmakuCid.value = cid
       ..activePlaylistBvid.value = bvid
-      ..cover.value = cover ?? ''
-      ..queryVideoUrl(
-        resumeHistoryProgress: videoDetailCtr.resumePlaylistProgress.value,
-      )
-      ..clearSubtitleContent();
+      ..cover.value = cover ?? '';
+    await videoDetailCtr.queryVideoUrl(
+      resumeHistoryProgress: videoDetailCtr.resumePlaylistProgress.value,
+    );
+    videoDetailCtr.clearSubtitleContent();
     await videoDetailCtr.getSubtitle();
     videoDetailCtr.setSubtitleContent();
     // 重新请求评论
@@ -575,7 +576,7 @@ class VideoIntroController extends GetxController {
     final String rBvid = isPages ? bvid : nextItem.bvid;
     final int rAid =
         isPages ? IdUtils.bv2av(bvid) : (nextItem.aid ?? nextItem.id);
-    changeSeasonOrbangu(
+    await changeSeasonOrbangu(
       rBvid,
       cid,
       rAid,
