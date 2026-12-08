@@ -342,6 +342,72 @@ class VideoDetailController extends GetxController
     queueRevision.value++;
   }
 
+  Future<void> reorderUpcomingQueue(List<int> order, int revision,
+      {required bool save}) async {
+    if (!isOffline ||
+        _offlineSwitching ||
+        queueBusy.value ||
+        revision != queueRevision.value) {
+      SmartDialog.showToast('播放队列已变化，请重新调整');
+      return;
+    }
+    final before = queueDisplayOrder;
+    final occurrences = <int, int>{};
+    for (final index in before.indices) {
+      occurrences[index] = (occurrences[index] ?? 0) + 1;
+    }
+    for (final index in order) {
+      occurrences[index] = (occurrences[index] ?? 0) - 1;
+    }
+    if (order.length != before.indices.length ||
+        occurrences.values.any((count) => count != 0) ||
+        order
+            .take(before.currentPosition + 1)
+            .toList()
+            .asMap()
+            .entries
+            .any((entry) => entry.value != before.indices[entry.key]) ||
+        order.any((i) => i < 0 || i >= offlineItems.length)) {
+      SmartDialog.showToast('不能调整已播放或正在播放的项目');
+      return;
+    }
+    queueBusy.value = true;
+    final wasPlaying = plPlayerController.playerStatus.playing;
+    try {
+      if (save && offlinePlaylistId != null) {
+        final service = OfflinePlaylistService.instance;
+        final lists = await service.listPlaylists();
+        if (isClosed) return;
+        final list = lists.firstWhere((list) => list.id == offlinePlaylistId);
+        final existing = list.cacheKeys.toSet();
+        final keys = <String>{
+          for (final index in order)
+            if (existing.contains(offlineItems[index].cacheKey))
+              offlineItems[index].cacheKey,
+          ...list.cacheKeys,
+        };
+        await service.update(id: list.id, cacheKeys: keys);
+        if (isClosed) return;
+      }
+      offlineQueue
+          .setUpcomingOrder(order.skip(before.currentPosition + 1).toList());
+      queueRevision.value++;
+    } catch (_) {
+      SmartDialog.showToast('顺序更新失败，请重试');
+    } finally {
+      if (!isClosed) {
+        queueBusy.value = false;
+        if (wasPlaying &&
+            plPlayerController.playerStatus.completed &&
+            PlaybackSession.instance.owns(heroTag)) {
+          unawaited(handlePlaybackCompleted().catchError((Object _) {
+            SmartDialog.showToast('自动续播失败，请重试下一首');
+          }));
+        }
+      }
+    }
+  }
+
   void queuePlayNext(int index) {
     if (_offlineSwitching ||
         queueBusy.value ||

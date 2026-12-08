@@ -5,6 +5,37 @@ import 'package:pilipala/models/offline_playback_queue.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 
 void main() {
+  test('manual upcoming order preserves playing item and previous history', () {
+    final queue = OfflinePlaybackQueue(
+        length: 4,
+        startIndex: 0,
+        mode: OfflinePlayMode.shuffle,
+        random: Random(4));
+    final pending = queue.playOrder.indices.skip(1).toList().reversed.toList();
+    queue.setUpcomingOrder(pending);
+    expect(queue.current, 0);
+    expect(queue.playOrder.indices, [0, ...pending]);
+    expect(queue.peekNext(), pending.first);
+    queue.commitNext();
+    expect(queue.peekPrevious(), 0);
+    expect(queue.peekNext(), pending[1]);
+    queue.commitPrevious();
+    expect(queue.peekNext(), pending.first);
+    expect(() => queue.setUpcomingOrder([0]), throwsArgumentError);
+  });
+
+  test('manually reordered sequential queue stops after its last pending item',
+      () {
+    final queue = OfflinePlaybackQueue(
+        length: 4, startIndex: 0, mode: OfflinePlayMode.sequential);
+    queue.setUpcomingOrder([3, 2, 1]);
+    for (final index in [3, 2, 1]) {
+      expect(queue.peekNext(), index);
+      queue.commitNext();
+    }
+    expect(queue.peekNext(), isNull);
+    expect(queue.playOrder.indices, [0, 3, 2, 1]);
+  });
   test('新一轮重新随机不遗漏上一轮末项且不立即重复', () {
     final queue = OfflinePlaybackQueue(
         length: 6,

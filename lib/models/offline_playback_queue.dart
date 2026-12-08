@@ -28,12 +28,14 @@ class OfflinePlaybackQueue {
   final List<int> _remaining = [];
   final List<int> _history = [];
   int _cursor = 0;
+  bool _manualUpcoming = false;
 
   int get current => _history[_cursor];
 
   /// Mode changes keep the playing item and actual backward history intact.
   void changeMode(OfflinePlayMode value) {
     if (mode == value) return;
+    _manualUpcoming = false;
     mode = value;
     _history.removeRange(_cursor + 1, _history.length);
     _remaining.clear();
@@ -73,6 +75,7 @@ class OfflinePlaybackQueue {
     _remaining
       ..clear()
       ..addAll(shuffled);
+    _manualUpcoming = false;
     return true;
   }
 
@@ -81,6 +84,18 @@ class OfflinePlaybackQueue {
   ({List<int> indices, int currentPosition}) get playOrder {
     final past = _history.take(_cursor + 1).toList();
     final future = <int>[];
+    if (_manualUpcoming) {
+      future.addAll(_history.skip(_cursor + 1));
+      if (future.isNotEmpty ||
+          mode == OfflinePlayMode.sequential ||
+          mode == OfflinePlayMode.singleRepeat) {
+        return (
+          indices: List.unmodifiable([...past, ...future]),
+          currentPosition: _cursor
+        );
+      }
+      _manualUpcoming = false;
+    }
     if (mode == OfflinePlayMode.singleRepeat) {
       return (indices: List.unmodifiable(past), currentPosition: _cursor);
     }
@@ -112,11 +127,33 @@ class OfflinePlaybackQueue {
     _priorityNext = index;
   }
 
+  /// Replace only the displayed upcoming sequence; actual playback history stays intact.
+  void setUpcomingOrder(List<int> indices) {
+    final counts = <int, int>{};
+    for (final index in playOrder.indices.skip(_cursor + 1)) {
+      counts[index] = (counts[index] ?? 0) + 1;
+    }
+    for (final index in indices) {
+      counts[index] = (counts[index] ?? 0) - 1;
+    }
+    if (counts.values.any((count) => count != 0)) {
+      throw ArgumentError(
+          'Upcoming order must preserve every queued occurrence');
+    }
+    _history
+      ..removeRange(_cursor + 1, _history.length)
+      ..addAll(indices);
+    _remaining.clear();
+    _priorityNext = null;
+    _manualUpcoming = true;
+  }
+
   void select(int index) {
     if (index < 0 || index >= length) {
       throw RangeError.range(index, 0, length - 1);
     }
     _history.removeRange(_cursor + 1, _history.length);
+    _manualUpcoming = false;
     _history.add(index);
     _cursor++;
     _remaining.remove(index);
@@ -154,6 +191,11 @@ class OfflinePlaybackQueue {
     if (automatic && mode == OfflinePlayMode.singleRepeat) return current;
     if (_priorityNext != null) return _priorityNext;
     if (_cursor + 1 < _history.length) return _history[_cursor + 1];
+    if (_manualUpcoming &&
+        (mode == OfflinePlayMode.sequential ||
+            mode == OfflinePlayMode.singleRepeat)) {
+      return null;
+    }
     if (mode == OfflinePlayMode.shuffle) {
       if (_remaining.isEmpty) _refill();
       return _remaining.last;
