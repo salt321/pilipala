@@ -17,6 +17,27 @@ void main() {
   });
   tearDown(() async => directory.delete(recursive: true));
 
+  test('单项移除持久化且保存失败保留旧列表', () async {
+    var fail = false;
+    final service = OfflinePlaylistService.forTesting(file,
+        replaceFile: (temporary, target) async {
+      if (fail) throw const FileSystemException('test');
+      await temporary.rename(target);
+    });
+    final playlist = await service.create(name: '测试', cacheKeys: ['a', 'b']);
+    fail = true;
+    await expectLater(service.removeItem(playlist.id, 'a'),
+        throwsA(isA<FileSystemException>()));
+    expect((await service.listPlaylists()).single.cacheKeys, ['a', 'b']);
+    fail = false;
+    await service.removeItem(playlist.id, 'a');
+    expect(
+        (await OfflinePlaylistService.forTesting(file).listPlaylists())
+            .single
+            .cacheKeys,
+        ['b']);
+  });
+
   test('空操作不写盘，读取结果不能反向修改已提交状态', () async {
     var writes = 0;
     final service = OfflinePlaylistService.forTesting(file,

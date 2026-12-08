@@ -26,6 +26,27 @@ class _PanelController extends Fake implements VideoDetailController {
   @override
   final queueRevision = 0.obs;
   @override
+  final queueExpanded = true.obs;
+  @override
+  final queueBusy = false.obs;
+  List<int>? displayOrder;
+  int? removed;
+  @override
+  ({List<int> indices, int currentPosition}) get queueDisplayOrder {
+    final indices = displayOrder ?? List.generate(queueLength, (i) => i);
+    return (
+      indices: indices,
+      currentPosition: indices.indexOf(offlineCurrentIndex)
+    );
+  }
+
+  @override
+  Future<void> removeOfflineQueueItem(int index,
+      {required bool deleteCache}) async {
+    removed = index;
+  }
+
+  @override
   final watchLaterTitle = '测试队列'.obs;
   @override
   int offlineCurrentIndex = 0;
@@ -45,6 +66,35 @@ class _PanelController extends Fake implements VideoDetailController {
 }
 
 void main() {
+  testWidgets('真实顺序映射、折叠和三点移除入口', (tester) async {
+    final controller = _PanelController()..displayOrder = [2, 0, 1];
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: CustomScrollView(
+      slivers: [OfflineVideoDetailPanel(controller: controller)],
+    ))));
+    expect(find.text('加入播放列表'), findsNothing);
+    expect(tester.getTopLeft(find.text('视频 2')).dy,
+        lessThan(tester.getTopLeft(find.text('视频 1')).dy));
+    await tester.tap(find.text('视频 2'));
+    await tester.pump();
+    expect(controller.selected, 2);
+    await tester.tap(find.text('测试队列'));
+    await tester.pump();
+    expect(find.byType(ListView), findsNothing);
+    await tester.tap(find.text('测试队列'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('视频操作').first);
+    await tester.pumpAndSettle();
+    expect(find.text('加入播放列表'), findsOneWidget);
+    await tester.tap(find.text('移除'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('仅移除'));
+    await tester.pumpAndSettle();
+    expect(controller.removed, 2);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets('缓存详情隐藏保存和参数，队列可直接切换且懒构建', (tester) async {
     final controller = _PanelController();
     await tester.pumpWidget(MaterialApp(
@@ -62,7 +112,7 @@ void main() {
     await tester.tap(find.text('视频 1'));
     await tester.pump();
     expect(controller.selected, 1);
-    expect(find.text('2/1000'), findsOneWidget);
+    expect(find.text('正在播放'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

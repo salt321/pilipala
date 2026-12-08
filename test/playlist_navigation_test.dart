@@ -43,6 +43,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('播放器'), findsOneWidget);
       expect(Get.arguments['playlistResumeProgress'], inherit);
+      expect(Get.arguments['playlistId'], playlist.id);
       Get.back<void>();
       await tester.pumpAndSettle();
       expect(find.text('列表详情'), findsOneWidget);
