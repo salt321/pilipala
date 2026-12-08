@@ -4,14 +4,22 @@ import 'package:pilipala/services/playback_session.dart';
 
 /// The same persisted preference in application and player settings.
 class PlaybackExitSetting extends StatelessWidget {
-  const PlaybackExitSetting({super.key});
+  const PlaybackExitSetting({super.key, this.menuStyle = true});
+
+  /// Player menus use icon/text rows; the settings page retains its value label.
+  final bool menuStyle;
 
   @override
   Widget build(BuildContext context) {
     final session = PlaybackSession.instance;
     return Obx(() => ListTile(
-          title: const Text('离开播放页后'),
-          trailing: Text(session.mode.value.label),
+          dense: menuStyle,
+          leading: menuStyle
+              ? const Icon(Icons.picture_in_picture_alt_outlined, size: 20)
+              : null,
+          title: Text('离开播放页后',
+              style: menuStyle ? const TextStyle(fontSize: 14) : null),
+          trailing: menuStyle ? null : Text(session.mode.value.label),
           enabled: !session.saving.value,
           onTap: () => showDialog<void>(
               context: context,

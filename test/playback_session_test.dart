@@ -156,6 +156,29 @@ void main() {
     await Future<void>.delayed(Duration.zero);
   });
 
+  testWidgets('菜单退出设置只显示图标文字，设置页保留当前值', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
+            body: Column(
+      children: [PlaybackExitSetting(), PlaybackExitSetting(menuStyle: false)],
+    ))));
+    final rows = tester.widgetList<ListTile>(find.byType(ListTile)).toList();
+    expect((rows.first.leading! as Icon).icon,
+        Icons.picture_in_picture_alt_outlined);
+    expect((rows.first.leading! as Icon).size, 20);
+    expect(rows.first.dense, true);
+    expect(rows.first.trailing, isNull);
+    expect(rows.first.subtitle, isNull);
+    expect(rows.last.leading, isNull);
+    expect((rows.last.trailing! as Text).data, PlaybackExitMode.audio.label);
+    await tester.tap(find.text('离开播放页后').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(SimpleDialog), findsOneWidget);
+    expect(find.text('停止播放'), findsOneWidget);
+    expect(find.text('视频小窗'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('小窗画面与标题不打开，双指缩放限制尺寸，按钮仍可返回', (tester) async {
     await tester.runAsync(() => session.setMode(PlaybackExitMode.video));
     final player = _Player(withTexture: false);

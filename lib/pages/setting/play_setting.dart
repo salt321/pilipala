@@ -78,7 +78,7 @@ class _PlaySettingState extends State<PlaySetting> {
       ),
       body: ListView(
         children: [
-          const PlaybackExitSetting(),
+          const PlaybackExitSetting(menuStyle: false),
           ListTile(
             dense: false,
             onTap: () => Get.toNamed('/playSpeedSet'),
