@@ -4,7 +4,7 @@ import '../models/offline_media.dart';
 import '../models/video/play/url.dart';
 import '../utils/storage.dart';
 import 'offline_cache_service.dart';
-import '../common/widgets/offline_download_options.dart';
+import 'offline_download_source.dart';
 
 typedef PlaylistCacheSource = ({String video, String audio, String quality});
 
