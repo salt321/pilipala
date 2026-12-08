@@ -158,6 +158,7 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
                         AspectRatio(
                             aspectRatio: 16 / 9,
                             child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
                               onTap: session.restore,
                               child: Video(
                                 key: ObjectKey(lease.player),
@@ -167,16 +168,36 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
                                 fit: BoxFit.contain,
                               ),
                             )),
+                      // Keep return taps separate from controls. The ancestor
+                      // pan recognizer cancels these taps once dragging starts.
                       Row(children: [
-                        IconButton(
-                            tooltip: '返回播放页',
-                            onPressed: session.restore,
-                            icon: Icon(
-                                audio ? Icons.headphones : Icons.open_in_full,
-                                size: 20)),
                         Expanded(
-                            child: Obx(() => Text(lease.title(),
-                                maxLines: 1, overflow: TextOverflow.ellipsis))),
+                          child: Tooltip(
+                            message: '返回播放页',
+                            child: InkWell(
+                              key: const ValueKey('floating-playback-open'),
+                              onTap: session.restore,
+                              child: SizedBox(
+                                height: 48,
+                                child: Row(children: [
+                                  SizedBox(
+                                      width: 48,
+                                      child: Icon(
+                                        audio
+                                            ? Icons.headphones
+                                            : Icons.open_in_full,
+                                        size: 20,
+                                      )),
+                                  Expanded(
+                                      child: Obx(() => Text(lease.title(),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis))),
+                                  const SizedBox(width: 8),
+                                ]),
+                              ),
+                            ),
+                          ),
+                        ),
                         Obx(() => IconButton(
                               tooltip: lease.player.playerStatus.status.value ==
                                       PlayerStatus.playing
@@ -210,12 +231,6 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     const PlaybackExitSetting(),
-                                    ListTile(
-                                        title: const Text('关闭播放'),
-                                        onTap: () {
-                                          Navigator.pop(sheetContext);
-                                          session.close();
-                                        }),
                                   ],
                                 )),
                               );
@@ -224,6 +239,11 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
                               if (mounted) _scheduleOverlay();
                             }
                           },
+                        ),
+                        IconButton(
+                          tooltip: '关闭播放',
+                          onPressed: session.close,
+                          icon: const Icon(Icons.close),
                         ),
                       ]),
                       if (audio && !lease.isLive)

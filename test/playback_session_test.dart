@@ -154,6 +154,45 @@ void main() {
     await Future<void>.delayed(Duration.zero);
   });
 
+  testWidgets('返回区域完整可点，控制按钮独立，拖动优先于关闭', (tester) async {
+    final player = _Player();
+    var restores = 0;
+    session.attach(lease(player, resume: () => restores++));
+    session.leave('video');
+    await tester.pumpWidget(GetMaterialApp(
+      home: const Scaffold(),
+      builder: (_, child) => FloatingPlaybackHost(child: child!),
+    ));
+    await tester.pumpAndSettle();
+    final open = find.byKey(const ValueKey('floating-playback-open'));
+    for (final fraction in [.1, .5, .98]) {
+      final rect = tester.getRect(open);
+      await tester
+          .tapAt(Offset(rect.left + rect.width * fraction, rect.center.dy));
+      await tester.pumpAndSettle();
+      session.leave('video');
+      await tester.pumpAndSettle();
+    }
+    expect(restores, 3);
+    await tester.tap(find.byTooltip('继续播放'));
+    await tester.pump();
+    expect(restores, 3);
+    expect(player.playerStatus.playing, true);
+    await tester.drag(find.byTooltip('关闭播放'), const Offset(-80, -40));
+    await tester.pumpAndSettle();
+    expect(player.disposals, 0);
+    expect(restores, 3);
+    expect(session.detached.value, true);
+    await tester.tap(find.byTooltip('关闭播放'));
+    await tester.pumpAndSettle();
+    expect(player.disposals, 1);
+    expect(restores, 3);
+    expect(session.active.value, isNull);
+    expect(find.byKey(const ValueKey('floating-playback-drag')), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('音频条显示并控制当前播放器，直播隐藏进度条', (tester) async {
     final player = _Player();
     session.attach(lease(player));
