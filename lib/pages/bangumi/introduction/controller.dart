@@ -21,6 +21,7 @@ import '../../../utils/drawer.dart';
 
 class BangumiIntroController extends GetxController {
   // 视频bvid
+  final String heroTag = Get.arguments['heroTag'];
   String bvid = Get.parameters['bvid']!;
   var seasonId = Get.parameters['seasonId'] != null
       ? int.parse(Get.parameters['seasonId']!)
@@ -218,7 +219,7 @@ class BangumiIntroController extends GetxController {
   Future changeSeasonOrbangu(bvid, cid, aid, cover) async {
     // 重新获取视频资源
     VideoDetailController videoDetailCtr =
-        Get.find<VideoDetailController>(tag: Get.arguments['heroTag']);
+        Get.find<VideoDetailController>(tag: heroTag);
     videoDetailCtr.bvid = bvid;
     videoDetailCtr.cid.value = cid;
     videoDetailCtr.danmakuCid.value = cid;
@@ -233,7 +234,7 @@ class BangumiIntroController extends GetxController {
     try {
       /// 未渲染回复组件时可能异常
       VideoReplyController videoReplyCtr =
-          Get.find<VideoReplyController>(tag: Get.arguments['heroTag']);
+          Get.find<VideoReplyController>(tag: heroTag);
       videoReplyCtr.aid = aid;
       videoReplyCtr.queryReplyList(type: 'init');
     } catch (_) {}
@@ -270,7 +271,7 @@ class BangumiIntroController extends GetxController {
     final List episodes = bangumiDetail.value.episodes ?? [];
     if (episodes.isEmpty) return;
     final VideoDetailController videoDetailCtr =
-        Get.find<VideoDetailController>(tag: Get.arguments['heroTag']);
+        Get.find<VideoDetailController>(tag: heroTag);
     final int currentIndex =
         episodes.indexWhere((e) => e.cid == videoDetailCtr.cid.value);
     int nextIndex = currentIndex < 0 ? 0 : currentIndex + offset;
@@ -301,7 +302,7 @@ class BangumiIntroController extends GetxController {
       return;
     }
     VideoDetailController videoDetailCtr =
-        Get.find<VideoDetailController>(tag: Get.arguments['heroTag']);
+        Get.find<VideoDetailController>(tag: heroTag);
     DrawerUtils.showRightDialog(
       child: EpisodeBottomSheet(
         episodes: episodes,

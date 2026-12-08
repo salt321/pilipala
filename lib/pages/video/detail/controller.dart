@@ -23,6 +23,9 @@ import 'package:pilipala/pages/video/detail/reply_reply/index.dart';
 import 'package:pilipala/plugin/pl_player/index.dart';
 import 'package:pilipala/utils/storage.dart';
 import 'package:pilipala/services/playlist_progress.dart';
+import 'package:pilipala/services/playback_session.dart';
+import 'package:pilipala/services/shutdown_timer_service.dart';
+import 'package:pilipala/pages/bangumi/introduction/controller.dart';
 import 'package:pilipala/common/widgets/offline_download_options.dart';
 import 'package:pilipala/services/offline_cache_service.dart';
 import 'package:pilipala/services/offline_playlist_service.dart';
@@ -42,6 +45,66 @@ import 'widgets/watch_later_list.dart';
 
 class VideoDetailController extends GetxController
     with GetSingleTickerProviderStateMixin {
+  final Map routeArguments = Map.of(Get.arguments as Map);
+  final Map<String, String> routeParameters = {
+    for (final entry in Get.parameters.entries)
+      if (entry.value != null) entry.key: entry.value!,
+  };
+  bool pageAttached = true;
+
+  void attachPlaybackSession() {
+    pageAttached = true;
+    PlaybackSession.instance.attach(PlaybackLease(
+      id: heroTag,
+      player: plPlayerController,
+      title: () => isOffline
+          ? offlineCurrentItem.value?.title ?? '播放列表'
+          : Get.find<VideoIntroController>(tag: heroTag)
+                  .videoDetail
+                  .value
+                  .title ??
+              '视频播放',
+      resume: () => Get.toNamed('/video',
+          parameters: {
+            ...routeParameters,
+            'bvid': bvid,
+            'cid': cid.value.toString(),
+          },
+          arguments: routeArguments),
+      release: releasePlaybackSession,
+      completed: handlePlaybackCompleted,
+    ));
+  }
+
+  void releasePlaybackSession() {
+    if (pageAttached) return;
+    Get.delete<VideoIntroController>(tag: heroTag, force: true);
+    if (Get.isRegistered<BangumiIntroController>(tag: heroTag)) {
+      Get.delete<BangumiIntroController>(tag: heroTag, force: true);
+    }
+    Get.delete<VideoDetailController>(tag: heroTag, force: true);
+  }
+
+  Future<void> handlePlaybackCompleted() async {
+    ShutdownTimerService().handleWaitingFinished();
+    if (setting.get(SettingBoxKey.enableAutoExit, defaultValue: false)) {
+      await plPlayerController.triggerFullScreen(status: false);
+    }
+    if (isOffline) {
+      await playOfflineAdjacent(1, automatic: true);
+    } else if (shouldAutoAdvance) {
+      if (lockMediaPlaylist.value || videoType == SearchType.video) {
+        await Get.find<VideoIntroController>(tag: heroTag).nextPlay();
+      } else if (videoType == SearchType.media_bangumi) {
+        Get.find<BangumiIntroController>(tag: heroTag).nextPlay();
+      }
+    }
+    if (!isOffline && plPlayerController.playRepeat == PlayRepeat.singleCycle) {
+      await plPlayerController.seekTo(Duration.zero);
+      plPlayerController.play();
+    }
+  }
+
   /// 路由传参
   String bvid = Get.parameters['bvid']!;
   RxInt cid = int.parse(Get.parameters['cid']!).obs;
@@ -67,7 +130,7 @@ class VideoDetailController extends GetxController
   bool _queueExhausted = false;
 
   bool get hasMoreQueueItems {
-    final count = Get.arguments['count'];
+    final count = routeArguments['count'];
     return sourceType.value == 'fav' &&
         !_queueExhausted &&
         count is int &&
@@ -88,7 +151,7 @@ class VideoDetailController extends GetxController
     try {
       final result = await UserHttp.getMediaList(
           type: 3,
-          bizId: Get.arguments['mediaId'],
+          bizId: routeArguments['mediaId'],
           ps: 20,
           oid: _queuePageCursor);
       if (isClosed) return;
@@ -368,7 +431,7 @@ class VideoDetailController extends GetxController
   void onInit() {
     super.onInit();
     PlaylistProgress.initialize();
-    final Map argMap = Get.arguments;
+    final Map argMap = routeArguments;
     _sessionProgress = argMap['playlistResumeProgress'] is bool;
     resumePlaylistProgress = _sessionProgress
         ? (argMap['playlistResumeProgress'] as bool).obs
@@ -1027,7 +1090,7 @@ class VideoDetailController extends GetxController
 
   // 获取稍后再看列表
   Future fetchMediaList() async {
-    final Map argMap = Get.arguments;
+    final Map argMap = routeArguments;
     var count = argMap['count'];
     var res = await UserHttp.getMediaList(
       type: 2,
@@ -1054,8 +1117,8 @@ class VideoDetailController extends GetxController
         activeBvid: activePlaylistBvid,
         changeMediaList: changeMediaList,
         panelTitle: watchLaterTitle.value,
-        mediaId: Get.arguments['mediaId'],
-        hasMore: mediaList.length != Get.arguments['count'],
+        mediaId: routeArguments['mediaId'],
+        hasMore: mediaList.length != routeArguments['count'],
         playlistLocked: lockMediaPlaylist.value,
         resumeProgress: resumePlaylistProgress.value,
         onPlaylistLockChanged: toggleMediaPlaylistLock,
@@ -1121,7 +1184,7 @@ class VideoDetailController extends GetxController
 
   // 获取收藏夹视频列表
   Future queryFavVideoList() async {
-    final Map argMap = Get.arguments;
+    final Map argMap = routeArguments;
     var mediaId = argMap['mediaId'];
     var oid = argMap['oid'];
     var res = await UserHttp.parseFavVideo(
@@ -1146,7 +1209,7 @@ class VideoDetailController extends GetxController
   void onClose() {
     tabCtr.removeListener(onTabChanged);
     tabCtr.dispose();
-    plPlayerController.dispose();
+    floating?.dispose();
     super.onClose();
   }
 }

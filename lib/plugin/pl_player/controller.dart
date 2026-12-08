@@ -1163,6 +1163,12 @@ class PlPlayerController {
   }
 
   Future<void> dispose({String type = 'single'}) async {
+    // Detach synchronously: a new route may create its own player while native
+    // teardown is still pending. Never clear that newer singleton afterwards.
+    if (type == 'all' && identical(_instance, this)) {
+      _instance = null;
+      if (identical(_activeInstance.value, this)) _activeInstance.value = null;
+    }
     if (Platform.isMacOS) {
       await _desktopFullscreenTask;
       if (isFullScreen.value) await triggerFullScreen(status: false);
@@ -1207,10 +1213,12 @@ class PlPlayerController {
         await _videoPlayerController?.dispose();
         _videoPlayerController = null;
       }
-      _instance = null;
+      if (identical(_instance, this)) _instance = null;
       // 关闭所有视频页面恢复亮度
-      resetBrightness();
-      videoPlayerServiceHandler.clear();
+      if (_instance == null) {
+        resetBrightness();
+        videoPlayerServiceHandler.clear();
+      }
     } catch (err) {
       print(err);
     }
