@@ -18,6 +18,8 @@ class FloatingPlaybackHost extends StatefulWidget {
 class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
     with WidgetsBindingObserver {
   Offset? _position;
+  Offset? _dragPointerStart;
+  Offset? _dragWindowStart;
   OverlayEntry? _entry;
   late final Worker _changes;
   bool _scheduled = false;
@@ -110,15 +112,45 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
                 top: top.toDouble(),
                 width: width,
                 child: GestureDetector(
+                  key: const ValueKey('floating-playback-drag'),
+                  onPanStart: (details) {
+                    _dragPointerStart = details.globalPosition;
+                    _dragWindowStart = Offset(left.toDouble(), top.toDouble());
+                  },
                   onPanUpdate: (details) {
-                    _position =
-                        Offset(left + details.delta.dx, top + details.delta.dy);
+                    if (_dragPointerStart == null || _dragWindowStart == null)
+                      return;
+                    // Absolute displacement preserves all pointer events even
+                    // when several arrive before the next rendered frame.
+                    _position = _dragWindowStart! +
+                        (details.globalPosition - _dragPointerStart!);
                     _entry?.markNeedsBuild();
                   },
+                  onPanEnd: (_) {
+                    _dragPointerStart = null;
+                    _dragWindowStart = null;
+                  },
+                  onPanCancel: () {
+                    _dragPointerStart = null;
+                    _dragWindowStart = null;
+                  },
                   child: Material(
-                    elevation: 8,
-                    color: Theme.of(context).colorScheme.surfaceContainer,
-                    borderRadius: BorderRadius.circular(14),
+                    elevation: 3,
+                    color: Theme.of(context).colorScheme.surface,
+                    surfaceTintColor: Colors.transparent,
+                    shadowColor: Theme.of(context)
+                        .colorScheme
+                        .shadow
+                        .withValues(alpha: .18),
+                    textStyle: Theme.of(context).textTheme.bodyMedium,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .outlineVariant
+                              .withValues(alpha: .5)),
+                    ),
                     clipBehavior: Clip.antiAlias,
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       if (!audio && lease.player.videoController != null)

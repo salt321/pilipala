@@ -164,6 +164,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('测试视频'), findsOneWidget);
     expect(find.byType(Slider), findsOneWidget);
+    final dragSurface = find.byKey(const ValueKey('floating-playback-drag'));
+    final gesture =
+        await tester.startGesture(tester.getCenter(find.text('测试视频')));
+    await gesture.moveBy(const Offset(-30, 0));
+    await tester.pump();
+    final beforeDrag = tester.getTopLeft(dragSurface);
+    // Multiple input events in a single frame must not overwrite displacement.
+    for (var i = 0; i < 10; i++) {
+      await gesture.moveBy(const Offset(-5, -3));
+    }
+    await tester.pump();
+    final afterDrag = tester.getTopLeft(dragSurface);
+    expect(afterDrag.dx - beforeDrag.dx, closeTo(-50, .01));
+    expect(afterDrag.dy - beforeDrag.dy, closeTo(-30, .01));
+    await gesture.up();
     await tester.tap(find.byTooltip('继续播放'));
     await tester.pump();
     expect(player.playerStatus.playing, true);
