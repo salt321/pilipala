@@ -84,9 +84,10 @@ void main() {
     expect(PlaylistProgress.resolve(bvid: 'BV1', cid: 301, durationMs: 90000),
         10000);
   });
-  testWidgets('列表编辑器显示统一开关并回调', (tester) async {
+  testWidgets('桌面列表编辑器显示统一开关并回调', (tester) async {
     bool? changed;
     await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.macOS),
         home: Scaffold(
             body: OfflinePlaylistEditorSheet(
       playlist: OfflinePlaylist.fromJson({'id': 'test', 'name': '列表'}),
