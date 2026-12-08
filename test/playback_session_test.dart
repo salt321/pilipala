@@ -167,6 +167,19 @@ void main() {
     await tester.tap(find.byTooltip('继续播放'));
     await tester.pump();
     expect(player.playerStatus.playing, true);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(player.playerStatus.paused, true);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.runAsync(
+        () => GStrorage.setting.put(SettingBoxKey.enableBackgroundPlay, true));
+    await player.play();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(player.playerStatus.playing, true);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.runAsync(
+        () => GStrorage.setting.put(SettingBoxKey.enableBackgroundPlay, false));
     session.attach(lease(player, id: 'live', live: true));
     session.leave('live');
     await tester.pumpAndSettle();

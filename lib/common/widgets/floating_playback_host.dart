@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:pilipala/plugin/pl_player/index.dart';
 import 'package:pilipala/services/playback_session.dart';
+import 'package:pilipala/utils/storage.dart';
 import 'playback_exit_setting.dart';
 
 /// App-owned presentation of the existing player; never initializes a source.
@@ -14,7 +15,8 @@ class FloatingPlaybackHost extends StatefulWidget {
   State<FloatingPlaybackHost> createState() => _FloatingPlaybackHostState();
 }
 
-class _FloatingPlaybackHostState extends State<FloatingPlaybackHost> {
+class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
+    with WidgetsBindingObserver {
   Offset? _position;
   OverlayEntry? _entry;
   late final Worker _changes;
@@ -24,6 +26,7 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final session = PlaybackSession.instance;
     _changes = everAll([session.active, session.detached, session.mode],
         (_) => _scheduleOverlay());
@@ -59,7 +62,20 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final session = PlaybackSession.instance;
+    if (state == AppLifecycleState.paused &&
+        session.detached.value &&
+        GStrorage.setting
+                .get(SettingBoxKey.enableBackgroundPlay, defaultValue: false) !=
+            true) {
+      session.active.value?.player.pause();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _changes.dispose();
     _removeOverlay();
     super.dispose();
@@ -114,6 +130,7 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost> {
                                 key: ObjectKey(lease.player),
                                 controller: lease.player.videoController!,
                                 controls: NoVideoControls,
+                                pauseUponEnteringBackgroundMode: false,
                                 fit: BoxFit.contain,
                               ),
                             )),
