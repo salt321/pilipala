@@ -1,6 +1,9 @@
 package com.guozhigq.pilipala
 
 import android.app.Activity
+import android.animation.ValueAnimator
+import android.graphics.Canvas
+import android.view.animation.LinearInterpolator
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
@@ -108,10 +111,9 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
                 }
                 elevation = dp(8).toFloat()
             }
-            title = TextView(activity).apply {
+            title = LoopingTitleView(activity).apply {
                 textSize = 14f; setTextColor(Color.rgb(28, 40, 34))
-                setSingleLine(true); ellipsize = TextUtils.TruncateAt.MARQUEE
-                marqueeRepeatLimit = -1; isSelected = true
+                setSingleLine(true); ellipsize = TextUtils.TruncateAt.END
                 contentDescription = "返回播放页"
                 setOnClickListener { action("restore") }
             }
@@ -167,5 +169,52 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
     fun dispose() {
         hide()
         channel.setMethodCallHandler(null)
+    }
+}
+
+/** A left-to-right loop; no gesture handling or playback ownership. */
+private class LoopingTitleView(context: Context) : TextView(context) {
+    private var ticker: ValueAnimator? = null
+    private var cycle = 0f
+    private var phase = 0f
+    private var currentText = ""
+
+    override fun onDraw(canvas: Canvas) {
+        val name = text.toString()
+        val textWidth = paint.measureText(name)
+        val available = width - paddingLeft - paddingRight
+        val animate = available > 0 && textWidth > available &&
+            (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled())
+        if (!animate) {
+            ticker?.cancel(); ticker = null; cycle = 0f; phase = 0f
+            super.onDraw(canvas)
+            return
+        }
+        val period = textWidth + 32 * resources.displayMetrics.density
+        if (ticker == null || cycle != period || currentText != name) {
+            ticker?.cancel()
+            cycle = period; currentText = name; phase = 0f
+            ticker = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = (period / (30 * resources.displayMetrics.density) * 1000)
+                    .toLong().coerceIn(1800L, 600000L)
+                interpolator = LinearInterpolator()
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.RESTART
+                addUpdateListener { phase = it.animatedValue as Float; invalidate() }
+                start()
+            }
+        }
+        paint.color = currentTextColor
+        val save = canvas.save()
+        canvas.clipRect(paddingLeft, 0, width - paddingRight, height)
+        val x = paddingLeft + phase * period
+        canvas.drawText(name, x, baseline.toFloat(), paint)
+        canvas.drawText(name, x - period, baseline.toFloat(), paint)
+        canvas.restoreToCount(save)
+    }
+
+    override fun onDetachedFromWindow() {
+        ticker?.cancel(); ticker = null
+        super.onDetachedFromWindow()
     }
 }
