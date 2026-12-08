@@ -31,6 +31,35 @@ class OfflinePlaybackQueue {
 
   int get current => _history[_cursor];
 
+  /// Playback history followed by the actual next choices, not storage order.
+  /// Preparing a shuffle round here makes the preview and peekNext agree.
+  ({List<int> indices, int currentPosition}) get playOrder {
+    final past = _history.take(_cursor + 1).toList();
+    final future = <int>[];
+    if (mode == OfflinePlayMode.singleRepeat) {
+      return (indices: List.unmodifiable(past), currentPosition: _cursor);
+    }
+    if (_priorityNext != null) {
+      future.add(_priorityNext!);
+    } else {
+      future.addAll(_history.skip(_cursor + 1));
+    }
+    if (mode == OfflinePlayMode.shuffle) {
+      if (_remaining.isEmpty && future.isEmpty) _refill();
+      future.addAll(_remaining.reversed.where((i) => i != _priorityNext));
+    } else {
+      final last = future.isEmpty ? current : future.last;
+      future.addAll(List.generate(length - last - 1, (i) => last + i + 1));
+      if (mode == OfflinePlayMode.listRepeat) {
+        future.addAll(List.generate(last + 1, (i) => i));
+      }
+    }
+    return (
+      indices: List.unmodifiable([...past, ...future]),
+      currentPosition: _cursor
+    );
+  }
+
   void playNext(int index) {
     if (index < 0 || index >= length) {
       throw RangeError.range(index, 0, length - 1);

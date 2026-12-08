@@ -5,6 +5,33 @@ import 'package:pilipala/models/offline_playback_queue.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 
 void main() {
+  test('随机展示顺序与实际下一首一致，重复读取不重新洗牌', () {
+    final queue = OfflinePlaybackQueue(
+        length: 8, startIndex: 2, mode: OfflinePlayMode.shuffle);
+    final order = queue.playOrder.indices;
+    expect(queue.playOrder.indices, order);
+    expect(order.first, 2);
+    expect(order.toSet().length, 8);
+    for (final next in order.skip(1)) {
+      expect(queue.peekNext(), next);
+      queue.commitNext();
+    }
+    final nextRound = queue.playOrder;
+    expect(queue.peekNext(), nextRound.indices[nextRound.currentPosition + 1]);
+    queue.commitPrevious();
+    final previous = queue.playOrder;
+    expect(queue.peekNext(), previous.indices[previous.currentPosition + 1]);
+  });
+  test('优先下一首展示与实际一致', () {
+    final queue = OfflinePlaybackQueue(
+        length: 5, startIndex: 0, mode: OfflinePlayMode.shuffle);
+    queue.playNext(4);
+    expect(queue.playOrder.indices[1], 4);
+    expect(queue.peekNext(), 4);
+    queue.commitNext();
+    final order = queue.playOrder;
+    expect(queue.peekNext(), order.indices[order.currentPosition + 1]);
+  });
   test('editing queue preserves current identity and actual history', () {
     final queue = OfflinePlaybackQueue(
         length: 4, startIndex: 0, mode: OfflinePlayMode.shuffle);

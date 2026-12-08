@@ -111,6 +111,13 @@ class VideoDetailController extends GetxController
   int get queueCurrentIndex =>
       isOffline ? offlineCurrentIndex : activePlaylistIndex.value;
 
+  ({List<int> indices, int currentPosition}) get queueDisplayOrder => isOffline
+      ? offlineQueue.playOrder
+      : (
+          indices: List.generate(queueLength, (i) => i),
+          currentPosition: queueCurrentIndex
+        );
+
   void editQueue(List<int> oldIndexes) {
     if (_offlineSwitching || queueBusy.value) return;
     if (!isOffline) _rememberQueuePage();
@@ -149,6 +156,7 @@ class VideoDetailController extends GetxController
     editQueue(order);
     if (isOffline) {
       offlineQueue.playNext(offlineCurrentIndex + 1);
+      queueRevision.value++;
     } else {
       lockMediaPlaylist.value = true;
     }
