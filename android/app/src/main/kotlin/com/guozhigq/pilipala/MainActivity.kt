@@ -3,12 +3,40 @@ package com.guozhigq.pilipala
 // import io.flutter.embedding.android.FlutterActivity
 import com.ryanheise.audioservice.AudioServiceActivity;
 import android.os.StatFs
+import android.app.Activity
+import android.content.Intent
+import android.provider.OpenableColumns
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity: AudioServiceActivity() {
+    private var playlistResult: MethodChannel.Result? = null
+    private val playlistReader = Executors.newSingleThreadExecutor()
+    private val playlistRequest = 5147
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pilipala/playlist")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "pickPilist") {
+                    result.notImplemented()
+                } else if (playlistResult != null) {
+                    result.error("busy", "文件选择器已打开", null)
+                } else {
+                    playlistResult = result
+                    try {
+                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }, playlistRequest)
+                    } catch (_: Exception) {
+                        playlistResult = null
+                        result.error("picker_unavailable", "无法打开文件选择器", null)
+                    }
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pilipala/storage")
             .setMethodCallHandler { call, result ->
                 if (call.method != "availableBytes") {
@@ -21,5 +49,58 @@ class MainActivity: AudioServiceActivity() {
                     }
                 }
             }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != playlistRequest) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val callback = playlistResult ?: return
+        val uri = data?.data
+        if (resultCode != Activity.RESULT_OK || uri == null) {
+            playlistResult = null
+            callback.success(null)
+            return
+        }
+        playlistReader.execute {
+            try {
+                val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                    if (it.moveToFirst()) it.getString(0) else null
+                }
+                require(name?.endsWith(".pilist", ignoreCase = true) == true)
+                val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        require(output.size() + read <= 2 * 1024 * 1024)
+                        output.write(buffer, 0, read)
+                    }
+                    output.toByteArray()
+                } ?: throw IllegalArgumentException()
+                runOnUiThread {
+                    if (playlistResult === callback) {
+                        playlistResult = null
+                        callback.success(bytes)
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (playlistResult === callback) {
+                        playlistResult = null
+                        callback.error("invalid_file", "请选择可读取且不超过 2 MiB 的 .pilist 文件", null)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        playlistResult?.error("activity_closed", "文件选择已结束", null)
+        playlistResult = null
+        playlistReader.shutdownNow()
+        super.onDestroy()
     }
 }
