@@ -109,6 +109,11 @@ class AndroidPlaybackOverlay {
   }
 
   Future<void> _handleAction(MethodCall call) async {
+    if (call.method == 'videoFailed') {
+      // Native timeout already notifies the user; avoid retrying every sync tick.
+      _dismissedSession = PlaybackSession.instance.active.value?.id;
+      return;
+    }
     if (call.method == 'videoPresentation') {
       final state = Map<Object?, Object?>.from(call.arguments as Map);
       videoPresented.value = state['visible'] == true;

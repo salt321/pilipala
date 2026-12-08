@@ -31,6 +31,7 @@ class SystemVideoWindow(private val activity: Activity,
     private val frameTimeout = Runnable {
         if (view != null && view?.alpha == 0f) {
             hide(false)
+            channel.invokeMethod("videoFailed", null)
             Toast.makeText(activity, "系统视频小窗未能显示，请返回播放页重试", Toast.LENGTH_LONG).show()
         }
     }
