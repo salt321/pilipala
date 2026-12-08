@@ -18,7 +18,7 @@ import 'package:pilipala/pages/video/detail/introduction/widgets/menu_row.dart';
 import 'package:pilipala/plugin/pl_player/index.dart';
 import 'package:pilipala/plugin/pl_player/models/play_repeat.dart';
 import 'package:pilipala/utils/storage.dart';
-import 'package:pilipala/services/shutdown_timer_service.dart';
+import 'package:pilipala/common/widgets/shutdown_timer_setting.dart';
 import 'package:pilipala/common/widgets/playback_exit_setting.dart';
 import 'package:pilipala/common/widgets/playback_options_sheet.dart';
 import '../../../../http/danmaku.dart';
@@ -113,7 +113,6 @@ class _HeaderControlState extends State<HeaderControl> {
         builder: (sheetContext) {
           return Container(
             width: double.infinity,
-            height: 460,
             clipBehavior: Clip.hardEdge,
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.surface,
@@ -121,6 +120,7 @@ class _HeaderControlState extends State<HeaderControl> {
             ),
             margin: const EdgeInsets.all(12),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 SizedBox(
                   height: 35,
@@ -138,9 +138,9 @@ class _HeaderControlState extends State<HeaderControl> {
                     ),
                   ),
                 ),
-                Expanded(
-                    child: Material(
-                  child: ListView(
+                Material(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       const PlaybackExitSetting(),
                       if (!widget.videoDetailCtr!.isOffline)
@@ -222,7 +222,7 @@ class _HeaderControlState extends State<HeaderControl> {
                         ),
                     ],
                   ),
-                ))
+                )
               ],
             ),
           );
@@ -316,130 +316,7 @@ class _HeaderControlState extends State<HeaderControl> {
   }
 
   /// 定时关闭
-  void scheduleExit() async {
-    const List<int> scheduleTimeChoices = [
-      -1,
-      15,
-      30,
-      60,
-    ];
-    showPlaybackOptionsSheet(
-      context: context,
-      elevation: 0,
-      backgroundColor: Colors.transparent,
-      builder: (BuildContext context) {
-        return StatefulBuilder(
-            builder: (BuildContext context, StateSetter setState) {
-          return Container(
-            width: double.infinity,
-            height: 500,
-            clipBehavior: Clip.hardEdge,
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              borderRadius: const BorderRadius.all(Radius.circular(12)),
-            ),
-            margin: const EdgeInsets.all(12),
-            padding: const EdgeInsets.only(left: 14, right: 14),
-            child: SingleChildScrollView(
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(vertical: 0, horizontal: 20),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      const SizedBox(height: 30),
-                      const Center(child: Text('定时关闭', style: titleStyle)),
-                      const SizedBox(height: 10),
-                      for (final int choice in scheduleTimeChoices) ...<Widget>[
-                        ListTile(
-                          onTap: () {
-                            shutdownTimerService.scheduledExitInMinutes =
-                                choice;
-                            shutdownTimerService.startShutdownTimer();
-                            Get.back();
-                          },
-                          contentPadding: const EdgeInsets.only(),
-                          dense: true,
-                          title: Text(choice == -1 ? "禁用" : "$choice分钟后"),
-                          trailing: shutdownTimerService
-                                      .scheduledExitInMinutes ==
-                                  choice
-                              ? Icon(
-                                  Icons.done,
-                                  color: Theme.of(context).colorScheme.primary,
-                                )
-                              : const SizedBox(),
-                        )
-                      ],
-                      const SizedBox(height: 6),
-                      const Center(
-                          child: SizedBox(
-                        width: 100,
-                        child: Divider(height: 1),
-                      )),
-                      const SizedBox(height: 10),
-                      ListTile(
-                        onTap: () {
-                          shutdownTimerService.waitForPlayingCompleted =
-                              !shutdownTimerService.waitForPlayingCompleted;
-                          setState(() {});
-                        },
-                        dense: true,
-                        contentPadding: const EdgeInsets.only(),
-                        title: const Text("额外等待视频播放完毕", style: titleStyle),
-                        trailing: Switch(
-                          // thumb color (round icon)
-                          activeColor: Theme.of(context).colorScheme.primary,
-                          activeTrackColor:
-                              Theme.of(context).colorScheme.primaryContainer,
-                          inactiveThumbColor:
-                              Theme.of(context).colorScheme.primaryContainer,
-                          inactiveTrackColor:
-                              Theme.of(context).colorScheme.surface,
-                          splashRadius: 10.0,
-                          // boolean variable value
-                          value: shutdownTimerService.waitForPlayingCompleted,
-                          // changes the state of the switch
-                          onChanged: (value) => setState(() =>
-                              shutdownTimerService.waitForPlayingCompleted =
-                                  value),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: <Widget>[
-                          const Text('倒计时结束:', style: titleStyle),
-                          const Spacer(),
-                          ActionRowLineItem(
-                            onTap: () {
-                              shutdownTimerService.exitApp = false;
-                              setState(() {});
-                              // Get.back();
-                            },
-                            text: " 暂停视频 ",
-                            selectStatus: !shutdownTimerService.exitApp,
-                          ),
-                          const Spacer(),
-                          // const SizedBox(width: 10),
-                          ActionRowLineItem(
-                            onTap: () {
-                              shutdownTimerService.exitApp = true;
-                              setState(() {});
-                              // Get.back();
-                            },
-                            text: " 退出APP ",
-                            selectStatus: shutdownTimerService.exitApp,
-                          )
-                        ],
-                      ),
-                    ]),
-              ),
-            ),
-          );
-        });
-      },
-    );
-  }
+  void scheduleExit() => showShutdownTimerSettings(context);
 
   /// 选择字幕
   void showSubtitleDialog() async {
