@@ -118,8 +118,9 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
                     _dragWindowStart = Offset(left.toDouble(), top.toDouble());
                   },
                   onPanUpdate: (details) {
-                    if (_dragPointerStart == null || _dragWindowStart == null)
+                    if (_dragPointerStart == null || _dragWindowStart == null) {
                       return;
+                    }
                     // Absolute displacement preserves all pointer events even
                     // when several arrive before the next rendered frame.
                     _position = _dragWindowStart! +

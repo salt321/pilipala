@@ -138,8 +138,8 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      // Close explicitly so an in-flight automatic save cannot be dismissed.
-      isDismissible: false,
+      // The editor's PopScope protects in-flight saves; idle sheets may dismiss.
+      isDismissible: true,
       enableDrag: false,
       builder: (_) => OfflinePlaylistEditorSheet(
         playlist: playlist,

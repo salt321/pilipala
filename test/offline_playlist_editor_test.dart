@@ -43,6 +43,51 @@ Future<void> selectAll(WidgetTester tester, String action) async {
 }
 
 void main() {
+  testWidgets('外部点击可关闭列表，保存过程中仍受 PopScope 保护', (tester) async {
+    final save = Completer<void>();
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+      builder: (context) => TextButton(
+        child: const Text('打开列表'),
+        onPressed: () => showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          isDismissible: true,
+          enableDrag: false,
+          builder: (_) => OfflinePlaylistEditorSheet(
+            playlist:
+                OfflinePlaylist.fromJson({'id': 'dismiss', 'name': '弹层列表'}),
+            items: [media('A'), media('B')],
+            onSave: (_) async {},
+            onPlay: (_, __, ___) {},
+            onModeChanged: (_) => save.future,
+          ),
+        ),
+      ),
+    ))));
+    await tester.tap(find.text('打开列表'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('弹层列表'), findsNothing);
+    await tester.tap(find.text('打开列表'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButton<OfflinePlayMode>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('随机播放').last);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('弹层列表'), findsOneWidget);
+    save.complete();
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('弹层列表'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   Future<void> openMobile(WidgetTester tester,
       {required Future<void> Function(List<OfflineMediaItem>) save,
       bool cached = false,
