@@ -33,6 +33,7 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
     private var ready = false
     private var foreground = true
     private var audioCollapsed = false
+    private var audioDragging = false
     private var dockRight = false
     private val params = WindowManager.LayoutParams(
         0, 0,
@@ -146,7 +147,6 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
                 var downX = 0f; var downY = 0f
                 var startX = 0; var startY = 0
                 var dragging = false; var canDrag = false
-                var collapsedDuringDrag = false
                 val slop = ViewConfiguration.get(activity).scaledTouchSlop
 
                 override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -155,7 +155,7 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
                             downX = event.rawX; downY = event.rawY
                             startX = params.x; startY = params.y
                             dragging = false
-                            collapsedDuringDrag = false
+                            audioDragging = false
                             // The progress slider retains its horizontal gesture.
                             canDrag = audioCollapsed || event.y < dp(52)
                         }
@@ -163,33 +163,34 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
                             val dx = event.rawX - downX; val dy = event.rawY - downY
                             if (canDrag && !dragging && (abs(dx) > slop || abs(dy) > slop)) {
                                 dragging = true
+                                audioDragging = true
                                 val cancel = MotionEvent.obtain(event)
                                 cancel.action = MotionEvent.ACTION_CANCEL
                                 super.onTouchEvent(cancel)
                                 cancel.recycle()
                             }
                             if (dragging) {
-                                if (collapsedDuringDrag) return true
                                 val nextX = startX + dx.toInt()
                                 val nextY = startY + dy.toInt()
-                                val metrics = activity.resources.displayMetrics
-                                val outside = nextX < 0 || nextY < 0 ||
-                                    nextX + params.width > metrics.widthPixels ||
-                                    nextY + params.height > metrics.heightPixels
                                 moveWindow(nextX, nextY, keepInside = false)
-                                if (outside) {
-                                    dockRight = nextX + params.width / 2 > metrics.widthPixels / 2
-                                    setAudioCollapsed(true)
-                                    // Consume the rest of this drag after resizing the touch surface.
-                                    collapsedDuringDrag = true
-                                }
                                 return true
                             }
                         }
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                             if (dragging) {
                                 dragging = false
-                                moveWindow(params.x, params.y)
+                                audioDragging = false
+                                val metrics = activity.resources.displayMetrics
+                                val outside = params.x < 0 || params.y < 0 ||
+                                    params.x + params.width > metrics.widthPixels ||
+                                    params.y + params.height > metrics.heightPixels
+                                // Crossing an edge is reversible until the user releases the drag.
+                                if (event.actionMasked == MotionEvent.ACTION_UP && outside) {
+                                    dockRight = params.x + params.width / 2 > metrics.widthPixels / 2
+                                    setAudioCollapsed(true)
+                                } else {
+                                    moveWindow(params.x, params.y)
+                                }
                                 return true
                             }
                         }
@@ -204,7 +205,7 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
                 FlutterInjector.instance().flutterLoader().findAppBundlePath(), "systemPlaybackMain"))
             renderer.lifecycleChannel.appIsResumed()
         } else {
-            moveWindow(params.x, params.y)
+            moveWindow(params.x, params.y, keepInside = !audioDragging)
             if (ready) viewChannel?.invokeMethod("state", state)
         }
     }
@@ -251,6 +252,7 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
         engine = null
         state = emptyMap<Any, Any>()
         audioCollapsed = false
+        audioDragging = false
     }
 
     fun dispose() {
