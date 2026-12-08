@@ -149,7 +149,10 @@ class VideoDetailController extends GetxController
     if (!isOffline ||
         queueBusy.value ||
         _offlineSwitching ||
-        offlineQueue.mode == mode) return;
+        offlineQueue.mode == mode) {
+      return;
+    }
+    final wasPlaying = plPlayerController.playerStatus.playing;
     queueBusy.value = true;
     try {
       if (offlinePlaylistId != null) {
@@ -162,7 +165,17 @@ class VideoDetailController extends GetxController
     } catch (_) {
       SmartDialog.showToast('播放顺序保存失败，已保留原设置，请重试');
     } finally {
-      if (!isClosed) queueBusy.value = false;
+      if (!isClosed) {
+        queueBusy.value = false;
+        // Completion while persistence held the queue lock was deferred.
+        if (wasPlaying &&
+            plPlayerController.playerStatus.completed &&
+            PlaybackSession.instance.owns(heroTag)) {
+          unawaited(handlePlaybackCompleted().catchError((Object _) {
+            SmartDialog.showToast('自动续播失败，请重试下一首');
+          }));
+        }
+      }
     }
   }
 
