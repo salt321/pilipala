@@ -151,6 +151,53 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  testWidgets('系统视频展示复用页面会话，渲染恢复事件不误关小窗', (tester) async {
+    final player = _Player(withTexture: false);
+    session.attach(lease(player));
+    await tester.runAsync(() => session.setMode(PlaybackExitMode.video));
+    final overlay = AndroidPlaybackOverlay.instance;
+    await tester.pumpWidget(GetMaterialApp(
+      builder: (_, child) => FloatingPlaybackHost(child: child!),
+      home: const Scaffold(body: Text('原播放页面')),
+    ));
+    await tester.runAsync(() => overlay.setEnabled(true));
+    overlay.setBackground(true);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect((systemCalls.last.arguments as Map)['mode'], 'video');
+    const codec = StandardMethodCodec();
+    Future<void> presentation(bool visible) async {
+      final completed = Completer<void>();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+              'pilipala/system_playback',
+              codec.encodeMethodCall(MethodCall('videoPresentation',
+                  {'visible': visible, 'foreground': !visible})),
+              (_) => completed.complete());
+      await tester.pump();
+      await completed.future;
+      await tester.pump();
+    }
+
+    await presentation(true);
+    expect(find.text('原播放页面'), findsNothing);
+    expect(find.byIcon(Icons.open_in_full), findsOneWidget);
+    expect(systemCalls.any((call) => call.method == 'videoReady'), true);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(overlay.videoPresented.value, true);
+    expect(
+        (systemCalls.lastWhere((call) => call.method == 'update').arguments
+            as Map)['visible'],
+        true);
+    await presentation(false);
+    expect(find.text('原播放页面'), findsOneWidget);
+    expect(session.active.value?.player, same(player));
+    expect(player.disposals, 0);
+    await tester.runAsync(() => overlay.setEnabled(false));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
   test('离页保留同一播放器，恢复不释放，关闭只释放一次', () async {
     final player = _Player();
     var releases = 0;

@@ -47,7 +47,7 @@ class PlaybackExitSetting extends StatelessWidget {
             dense: menuStyle,
             secondary:
                 menuStyle ? const Icon(Icons.layers_outlined, size: 20) : null,
-            title: Text('系统悬浮播放条',
+              title: Text('系统悬浮播放',
                 style: menuStyle ? const TextStyle(fontSize: 14) : null),
             value: overlay.enabled.value,
             onChanged: overlay.saving.value ? null : overlay.setEnabled,
