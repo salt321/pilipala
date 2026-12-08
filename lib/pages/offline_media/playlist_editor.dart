@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:pilipala/common/widgets/playlist_item_actions.dart';
 import 'package:pilipala/models/offline_media.dart';
 import 'package:pilipala/models/offline_playlist.dart';
 import 'package:pilipala/pages/offline_media/media_selector.dart';
@@ -55,6 +56,42 @@ class _OfflinePlaylistEditorSheetState
       Theme.of(context).platform == TargetPlatform.iOS;
   bool _awaitingRetry = false;
   late OfflinePlayMode _playMode = widget.playlist.playMode;
+  Worker? _playlistChanges;
+
+  @override
+  void initState() {
+    super.initState();
+    _playlistChanges = ever(
+        OfflinePlaylistService.instance.revision, (_) => _syncRemovedItems());
+  }
+
+  Future<void> _syncRemovedItems() async {
+    if (_saving) return;
+    try {
+      final lists = await OfflinePlaylistService.instance.listPlaylists();
+      if (!mounted || _saving) return;
+      final matches = lists.where((p) => p.id == widget.playlist.id);
+      if (matches.isEmpty) return;
+      final keys = matches.first.cacheKeys.toSet();
+      final current = _items.isEmpty ? null : _items[_startIndex].cacheKey;
+      setState(() {
+        _items.removeWhere((item) => !keys.contains(item.cacheKey));
+        final index = _items.indexWhere((item) => item.cacheKey == current);
+        _startIndex = index < 0 ? 0 : index;
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('列表更新失败，请重新打开')));
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _playlistChanges?.dispose();
+    super.dispose();
+  }
 
   Future<void> _changePlayMode(OfflinePlayMode? mode) async {
     if (mode == null || mode == _playMode || _saving) return;
@@ -209,22 +246,10 @@ class _OfflinePlaylistEditorSheetState
     setState(() => _choosing = true);
     String? choice;
     try {
-      final impact = hasCache
-          ? await (widget.readCacheRemovalImpact ??
-              OfflinePlaylistService
-                  .instance.cacheRemovalImpact)([item.cacheKey])
-          : '';
-      if (!mounted) return;
-      choice = await _showPlaylistChoice<String>(
-        title: '移除视频',
-        firstLabel: '仅移除',
-        firstValue: 'remove',
-        secondLabel: hasCache ? '删除缓存' : null,
-        secondValue: 'delete',
-        warning: hasCache
-            ? '删除缓存会同时移除项目、停止播放${impact.isNotEmpty ? '，并影响其他引用列表' : ''}。'
-            : null,
-      );
+      choice = await showPlaylistRemovalChoice(context,
+          cacheKey: item.cacheKey,
+          hasCache: hasCache,
+          readImpact: widget.readCacheRemovalImpact);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

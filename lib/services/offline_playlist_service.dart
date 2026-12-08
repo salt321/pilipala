@@ -131,6 +131,17 @@ class OfflinePlaylistService {
     await _mutate<void>((next) => next.removeWhere((item) => item.id == id));
   }
 
+  Future<void> removeItem(String id, String cacheKey) async {
+    await _mutate<void>((next) {
+      final index = next.indexWhere((item) => item.id == id);
+      if (index < 0) throw StateError('Playlist no longer exists');
+      final item = next[index];
+      next[index] = item.copyWith(
+          cacheKeys: item.cacheKeys.where((key) => key != cacheKey).toList(),
+          updatedAt: DateTime.now());
+    });
+  }
+
   Future<void> addVideo(String id, PlaylistVideo video) async {
     // Validate before writing; persisted metadata must be safe to reload.
     final valid = PlaylistVideo.fromJson(video.toJson());
