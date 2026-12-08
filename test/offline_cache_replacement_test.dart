@@ -63,6 +63,7 @@ void main() {
     expect((await cache.listMedia()).single.audioOnly, false);
     expect(await download(audio: true), true);
     final updated = (await cache.listMedia()).single;
+    expect((await cache.findCachedMedia(updated.cacheKey))!.audioOnly, true);
     expect(updated.audioOnly, true);
     expect(updated.audioPath, isEmpty);
     expect(await File(updated.videoPath).readAsString(), 'audio');

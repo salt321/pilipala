@@ -24,6 +24,7 @@ import 'package:pilipala/plugin/pl_player/index.dart';
 import 'package:pilipala/utils/storage.dart';
 import 'package:pilipala/services/playlist_progress.dart';
 import 'package:pilipala/common/widgets/offline_download_options.dart';
+import 'package:pilipala/services/offline_cache_service.dart';
 import 'package:pilipala/utils/utils.dart';
 import 'package:pilipala/utils/video_utils.dart';
 import 'package:screen_brightness/screen_brightness.dart';
@@ -680,9 +681,13 @@ class VideoDetailController extends GetxController
 
   Future<Map<String, dynamic>> _initializeOfflineSource(
       {bool forceFromStart = false}) async {
-    final OfflineMediaItem? item = offlineCurrentItem.value;
+    OfflineMediaItem? item = offlineCurrentItem.value;
     if (item == null) throw StateError('离线媒体信息不存在');
     offlineSourceReady.value = false;
+    item = await OfflineCacheService.instance.findCachedMedia(item.cacheKey) ??
+        item;
+    if (isClosed) throw StateError('Player closed');
+    offlineCurrentItem.value = item;
     if (Get.isRegistered<VideoReplyController>(tag: heroTag) &&
         Get.find<VideoReplyController>(tag: heroTag).aid !=
             IdUtils.bv2av(item.bvid)) {

@@ -274,6 +274,16 @@ class OfflineCacheService {
         }
       }
 
+      if (coverPath.isEmpty) {
+        final previousCover =
+            File('${finalDirectory.path}${Platform.pathSeparator}cover.cache');
+        if (await previousCover.exists()) {
+          await previousCover.copy(
+              '${temporaryDirectory.path}${Platform.pathSeparator}cover.cache');
+          coverPath = previousCover.path;
+        }
+      }
+
       final int videoBytes = await temporaryVideo.length();
       final int audioBytes =
           temporaryAudio == null ? 0 : await temporaryAudio.length();
@@ -400,6 +410,22 @@ class OfflineCacheService {
     }
     items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return items;
+  }
+
+  /// Resolve the latest committed variant without scanning the entire library.
+  Future<OfflineMediaItem?> findCachedMedia(String cacheKey) async {
+    await ensureInitialized();
+    if (!completedKeys.contains(cacheKey)) return null;
+    if (!RegExp(r'^BV[0-9A-Za-z]+_[0-9]+$').hasMatch(cacheKey)) {
+      throw ArgumentError('无效的缓存标识');
+    }
+    final root = await _getRootDirectory();
+    final manifest = File('${root.path}/$cacheKey/$_manifestName');
+    if (!await manifest.exists()) return null;
+    final item = OfflineMediaItem.fromJson(
+        jsonDecode(await manifest.readAsString()) as Map<String, dynamic>);
+    if (item.cacheKey != cacheKey) throw StateError('缓存清单标识不一致');
+    return item;
   }
 
   Future<void> updateMetadata({
