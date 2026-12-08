@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:hive/hive.dart';
 import 'package:lottie/lottie.dart';
 import 'package:pilipala/common/widgets/network_img_layer.dart';
+import 'package:pilipala/common/widgets/transition_aware_tab.dart';
 import 'package:pilipala/http/user.dart';
 import 'package:pilipala/models/common/search_type.dart';
 import 'package:pilipala/models/video/play/quality.dart';
@@ -700,7 +701,10 @@ class _VideoDetailPageState extends State<VideoDetailPage>
                     : TabBarView(
                         controller: vdCtr.tabCtr,
                         children: <Widget>[
-                          Builder(
+                          TransitionAwareTab(
+                            key: ValueKey('intro-${vdCtr.bvid}'),
+                            controller: vdCtr.tabCtr,
+                            index: 0,
                             builder: (BuildContext context) {
                               return CustomScrollView(
                                 key: const PageStorageKey<String>('简介'),
@@ -747,13 +751,17 @@ class _VideoDetailPageState extends State<VideoDetailPage>
                               );
                             },
                           ),
-                          Obx(
-                            () => VideoReplyPanel(
-                              key: ValueKey(vdCtr.bvid),
-                              bvid: vdCtr.bvid,
-                              oid: vdCtr.oid.value,
-                              onControllerCreated: vdCtr.onControllerCreated,
-                            ),
+                          TransitionAwareTab(
+                            key: ValueKey('reply-${vdCtr.bvid}'),
+                            controller: vdCtr.tabCtr,
+                            index: 1,
+                            builder: (_) => Obx(() => VideoReplyPanel(
+                                  key: ValueKey(vdCtr.bvid),
+                                  bvid: vdCtr.bvid,
+                                  oid: vdCtr.oid.value,
+                                  onControllerCreated:
+                                      vdCtr.onControllerCreated,
+                                )),
                           )
                         ],
                       ),
