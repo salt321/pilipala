@@ -6,7 +6,7 @@ import 'package:pilipala/services/playback_session.dart';
 import 'package:pilipala/services/android_playback_overlay.dart';
 import 'package:pilipala/utils/storage.dart';
 import 'playback_exit_setting.dart';
-import 'overflow_scrolling_title.dart';
+import 'playback_bar.dart';
 
 /// App-owned presentation of the existing player; never initializes a source.
 class FloatingPlaybackHost extends StatefulWidget {
@@ -97,6 +97,24 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
   @override
   Widget build(BuildContext context) => widget.child;
 
+  Future<void> _showSettings() async {
+    _menuOpen = true;
+    _entry?.markNeedsBuild();
+    try {
+      await showModalBottomSheet<void>(
+        context: Get.overlayContext!,
+        builder: (_) => const SafeArea(
+            child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [PlaybackExitSetting()],
+        )),
+      );
+    } finally {
+      _menuOpen = false;
+      if (mounted) _scheduleOverlay();
+    }
+  }
+
   Widget _buildTransport(PlaybackLease lease, {bool overVideo = false}) {
     final session = PlaybackSession.instance;
     return Obx(() {
@@ -104,29 +122,12 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
       final previous = !busy && lease.canSkip?.call(-1) == true;
       final next = !busy && lease.canSkip?.call(1) == true;
       final playing = lease.player.playerStatus.playing;
-      return SizedBox(
-          width: 144,
-          height: 48,
-          child: Row(children: [
-            IconButton(
-                tooltip: '上一首',
-                color: overVideo ? Colors.white : null,
-                disabledColor: overVideo ? Colors.white38 : null,
-                onPressed: previous ? () => session.skip(-1) : null,
-                icon: const Icon(Icons.skip_previous)),
-            IconButton(
-                tooltip: playing ? '暂停' : '继续播放',
-                color: overVideo ? Colors.white : null,
-                onPressed: () =>
-                    playing ? lease.player.pause() : lease.player.play(),
-                icon: Icon(playing ? Icons.pause : Icons.play_arrow)),
-            IconButton(
-                tooltip: '下一首',
-                color: overVideo ? Colors.white : null,
-                disabledColor: overVideo ? Colors.white38 : null,
-                onPressed: next ? () => session.skip(1) : null,
-                icon: const Icon(Icons.skip_next)),
-          ]));
+      return PlaybackTransport(
+          playing: playing,
+          overVideo: overVideo,
+          onPrevious: previous ? () => session.skip(-1) : null,
+          onNext: next ? () => session.skip(1) : null,
+          onToggle: () => playing ? lease.player.pause() : lease.player.play());
     });
   }
 
@@ -229,163 +230,125 @@ class _FloatingPlaybackHostState extends State<FloatingPlaybackHost>
                     _dragWindowStart = null;
                     _gesturePointers = 0;
                   },
-                  child: Material(
-                    elevation: 3,
-                    color: Theme.of(context).colorScheme.surface,
-                    surfaceTintColor: Colors.transparent,
-                    shadowColor: Theme.of(context)
-                        .colorScheme
-                        .shadow
-                        .withValues(alpha: .18),
-                    textStyle: Theme.of(context).textTheme.bodyMedium,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(
-                          color: Theme.of(context)
+                  child: audio
+                      ? Obx(() => PlaybackBar(
+                            title: lease.title(),
+                            playing: lease.player.playerStatus.playing,
+                            isLive: lease.isLive,
+                            position: lease.player.positionSeconds.value,
+                            duration: lease.player.durationSeconds.value,
+                            onOpen: session.restore,
+                            onClose: session.close,
+                            onSettings: _showSettings,
+                            onToggle: () => lease.player.playerStatus.playing
+                                ? lease.player.pause()
+                                : lease.player.play(),
+                            onPrevious: !session.skipping.value &&
+                                    lease.canSkip?.call(-1) == true
+                                ? () => session.skip(-1)
+                                : null,
+                            onNext: !session.skipping.value &&
+                                    lease.canSkip?.call(1) == true
+                                ? () => session.skip(1)
+                                : null,
+                            onSeek: (value) => lease.player.seekTo(
+                                Duration(seconds: value.round()),
+                                type: 'slider'),
+                          ))
+                      : Material(
+                          elevation: 3,
+                          color: Theme.of(context).colorScheme.surface,
+                          surfaceTintColor: Colors.transparent,
+                          shadowColor: Theme.of(context)
                               .colorScheme
-                              .outlineVariant
-                              .withValues(alpha: .5)),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      if (!audio)
-                        AspectRatio(
-                            aspectRatio: 16 / 9,
-                            child: Stack(fit: StackFit.expand, children: [
-                              lease.player.videoController == null
-                                  ? const ColoredBox(color: Colors.black)
-                                  : Video(
-                                      key: ObjectKey(lease.player),
-                                      controller: lease.player.videoController!,
-                                      controls: NoVideoControls,
-                                      pauseUponEnteringBackgroundMode: false,
-                                      fit: BoxFit.contain,
-                                    ),
-                              Positioned(
-                                left: 8,
-                                right: 8,
-                                bottom: 8,
-                                child: Center(
-                                    child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                        color:
-                                            Colors.black.withValues(alpha: .55),
-                                        borderRadius:
-                                            BorderRadius.circular(24)),
-                                    child:
-                                        _buildTransport(lease, overVideo: true),
-                                  ),
-                                )),
-                              ),
-                            ])),
-                      // Keep return taps separate from controls. The ancestor
-                      // scale recognizer cancels taps once moving/resizing starts.
-                      SizedBox(
-                          height: 48,
-                          child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: SizedBox(
-                                  width: math.max(width, 144),
-                                  child: Row(children: [
-                                    if (audio)
-                                      Expanded(
-                                        child: Tooltip(
-                                          message: '返回播放页',
-                                          child: InkWell(
-                                            key: const ValueKey(
-                                                'floating-playback-open'),
-                                            onTap: session.restore,
-                                            child: SizedBox(
-                                              height: 48,
-                                              child: Row(children: [
-                                                SizedBox(
-                                                    width: 48,
-                                                    child: Icon(
-                                                      audio
-                                                          ? Icons.headphones
-                                                          : Icons.open_in_full,
-                                                      size: 20,
-                                                    )),
-                                                Expanded(
-                                                    child: Obx(() =>
-                                                        OverflowScrollingTitle(
-                                                            lease.title()))),
-                                                const SizedBox(width: 8),
-                                              ]),
-                                            ),
+                              .shadow
+                              .withValues(alpha: .18),
+                          textStyle: Theme.of(context).textTheme.bodyMedium,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .outlineVariant
+                                    .withValues(alpha: .5)),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child:
+                              Column(mainAxisSize: MainAxisSize.min, children: [
+                            if (!audio)
+                              AspectRatio(
+                                  aspectRatio: 16 / 9,
+                                  child: Stack(fit: StackFit.expand, children: [
+                                    lease.player.videoController == null
+                                        ? const ColoredBox(color: Colors.black)
+                                        : Video(
+                                            key: ObjectKey(lease.player),
+                                            controller:
+                                                lease.player.videoController!,
+                                            controls: NoVideoControls,
+                                            pauseUponEnteringBackgroundMode:
+                                                false,
+                                            fit: BoxFit.contain,
                                           ),
+                                    Positioned(
+                                      left: 8,
+                                      right: 8,
+                                      bottom: 8,
+                                      child: Center(
+                                          child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                              color: Colors.black
+                                                  .withValues(alpha: .55),
+                                              borderRadius:
+                                                  BorderRadius.circular(24)),
+                                          child: _buildTransport(lease,
+                                              overVideo: true),
                                         ),
-                                      ),
-                                    if (!audio) ...[
-                                      IconButton(
-                                          tooltip: '返回播放页',
-                                          onPressed: session.restore,
-                                          icon: const Icon(Icons.open_in_full,
-                                              size: 20)),
-                                      if (width >= 260)
-                                        Expanded(
-                                            child: Obx(() => Text(lease.title(),
-                                                maxLines: 1,
-                                                overflow:
-                                                    TextOverflow.ellipsis)))
-                                      else
-                                        const Spacer(),
-                                    ],
-                                    if (audio) _buildTransport(lease),
-                                    if ((audio && width >= 320) ||
-                                        (!audio && width >= 240))
-                                      IconButton(
-                                        tooltip: '播放设置',
-                                        icon: const Icon(Icons.more_vert),
-                                        onPressed: () async {
-                                          _menuOpen = true;
-                                          _entry?.markNeedsBuild();
-                                          try {
-                                            await showModalBottomSheet<void>(
-                                              context: Get.overlayContext!,
-                                              builder: (sheetContext) =>
-                                                  SafeArea(
-                                                      child: Column(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  const PlaybackExitSetting(),
-                                                ],
-                                              )),
-                                            );
-                                          } finally {
-                                            _menuOpen = false;
-                                            if (mounted) _scheduleOverlay();
-                                          }
-                                        },
-                                      ),
-                                    IconButton(
-                                      tooltip: '关闭播放',
-                                      onPressed: session.close,
-                                      icon: const Icon(Icons.close),
+                                      )),
                                     ),
-                                  ])))),
-                      if (audio && !lease.isLive)
-                        Obx(() {
-                          final duration = lease.player.durationSeconds.value;
-                          final position = lease.player.positionSeconds.value;
-                          return SizedBox(
-                              height: 32,
-                              child: Slider(
-                                max: math.max(1, duration).toDouble(),
-                                value: position
-                                    .clamp(0, math.max(1, duration))
-                                    .toDouble(),
-                                onChanged: duration <= 0
-                                    ? null
-                                    : (value) => lease.player.seekTo(
-                                        Duration(seconds: value.round()),
-                                        type: 'slider'),
-                              ));
-                        }),
-                    ]),
-                  ),
+                                  ])),
+                            // Keep return taps separate from controls. The ancestor
+                            // scale recognizer cancels taps once moving/resizing starts.
+                            SizedBox(
+                                height: 48,
+                                child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: SizedBox(
+                                        width: math.max(width, 144),
+                                        child: Row(children: [
+                                          if (!audio) ...[
+                                            IconButton(
+                                                tooltip: '返回播放页',
+                                                onPressed: session.restore,
+                                                icon: const Icon(
+                                                    Icons.open_in_full,
+                                                    size: 20)),
+                                            if (width >= 260)
+                                              Expanded(
+                                                  child: Obx(() => Text(
+                                                      lease.title(),
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow
+                                                          .ellipsis)))
+                                            else
+                                              const Spacer(),
+                                          ],
+                                          if (width >= 240)
+                                            IconButton(
+                                              tooltip: '播放设置',
+                                              icon: const Icon(Icons.more_vert),
+                                              onPressed: _showSettings,
+                                            ),
+                                          IconButton(
+                                            tooltip: '关闭播放',
+                                            onPressed: session.close,
+                                            icon: const Icon(Icons.close),
+                                          ),
+                                        ])))),
+                          ]),
+                        ),
                 ),
               )
             ]);
