@@ -32,6 +32,8 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
     private var state: Map<*, *> = emptyMap<Any, Any>()
     private var ready = false
     private var foreground = true
+    private var audioCollapsed = false
+    private var dockRight = false
     private val params = WindowManager.LayoutParams(
         0, 0,
         if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -103,9 +105,8 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
 
     private fun show(data: Map<*, *>) {
-        state = data
-        params.width = minOf(dp(448), activity.resources.displayMetrics.widthPixels - dp(16))
-        params.height = dp(if (data["live"] == true) 56 else 88)
+        state = data.toMutableMap().apply { put("collapsed", audioCollapsed) }
+        resizeAudioWindow()
         if (root == null) {
             // UI only: do not register plugins or initialize media/Hive again.
             val renderer = FlutterEngine(activity.applicationContext, null, false)
@@ -117,6 +118,11 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
                         if (call.method == "ready") {
                             ready = true
                             result.success(state)
+                        } else if (call.method == "expand") {
+                            val args = call.arguments as? Map<*, *>
+                            require(args?.get("id") == state["id"]) { "Stale session" }
+                            setAudioCollapsed(false)
+                            result.success(null)
                         } else if (call.method in setOf("previous", "next", "toggle", "close", "restore", "settings", "seek")) {
                             val args = call.arguments as? Map<*, *>
                             if (args?.get("id") != state["id"]) {
@@ -148,7 +154,7 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
                             startX = params.x; startY = params.y
                             dragging = false
                             // The progress slider retains its horizontal gesture.
-                            canDrag = event.y < dp(52)
+                            canDrag = audioCollapsed || event.y < dp(52)
                         }
                         MotionEvent.ACTION_MOVE -> {
                             val dx = event.rawX - downX; val dy = event.rawY - downY
@@ -165,7 +171,18 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
                             }
                         }
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                            if (dragging) { dragging = false; return true }
+                            if (dragging) {
+                                dragging = false
+                                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                                    val remaining = activity.resources.displayMetrics.widthPixels - params.width - params.x
+                                    // Only a completed drag may dock; taps and state updates never do.
+                                    if (params.x <= dp(20) || remaining <= dp(20)) {
+                                        dockRight = remaining < params.x
+                                        setAudioCollapsed(true)
+                                    }
+                                }
+                                return true
+                            }
                         }
                     }
                     return super.onTouchEvent(event)
@@ -181,6 +198,22 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
             moveWindow(params.x, params.y)
             if (ready) viewChannel?.invokeMethod("state", state)
         }
+    }
+
+    private fun resizeAudioWindow() {
+        params.width = if (audioCollapsed) dp(56)
+            else minOf(dp(448), activity.resources.displayMetrics.widthPixels - dp(16))
+        params.height = dp(if (audioCollapsed || state["live"] == true) 56 else 88)
+    }
+
+    private fun setAudioCollapsed(value: Boolean) {
+        val centerY = params.y + params.height / 2
+        audioCollapsed = value
+        state = state.toMutableMap().apply { put("collapsed", value) }
+        resizeAudioWindow()
+        val x = if (dockRight) activity.resources.displayMetrics.widthPixels - params.width else 0
+        moveWindow(x, centerY - params.height / 2)
+        if (ready) viewChannel?.invokeMethod("state", state)
     }
 
     private fun moveWindow(x: Int, y: Int) {
@@ -208,6 +241,7 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
         engine?.destroy()
         engine = null
         state = emptyMap<Any, Any>()
+        audioCollapsed = false
     }
 
     fun dispose() {

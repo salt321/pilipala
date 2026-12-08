@@ -174,25 +174,49 @@ class _SystemPlaybackViewState extends State<SystemPlaybackView> {
                                   height: 48,
                                   child:
                                       Center(child: Text(_error ?? '正在连接播放…'))))
-                          : PlaybackBar(
-                              title:
-                                  _error ?? (_state['title'] as String? ?? ''),
-                              playing: _state['playing'] == true,
-                              isLive: _state['live'] == true,
-                              position: seconds('position'),
-                              duration: seconds('duration'),
-                              onToggle: () => _send('toggle'),
-                              onOpen: () => _send('restore'),
-                              onClose: () => _send('close'),
-                              onSettings: () => _send('settings'),
-                              onPrevious: _state['previous'] == true
-                                  ? () => _send('previous')
-                                  : null,
-                              onNext: _state['next'] == true
-                                  ? () => _send('next')
-                                  : null,
-                              onSeek: (value) => _send('seek', value),
-                            ),
+                          : _state['collapsed'] == true
+                              ? Material(
+                                  color: theme.colorScheme.surface,
+                                  elevation: 3,
+                                  shape: CircleBorder(
+                                    side: BorderSide(
+                                      color: theme.colorScheme.outlineVariant,
+                                    ),
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: IconButton(
+                                    key: const ValueKey('expand-playback-bar'),
+                                    tooltip: _error ?? '展开播放条',
+                                    constraints: const BoxConstraints.tightFor(
+                                        width: 48, height: 48),
+                                    onPressed: () => _send('expand'),
+                                    icon: Icon(
+                                      _error != null
+                                          ? Icons.error_outline
+                                          : Icons.headphones_rounded,
+                                      color: theme.colorScheme.primary,
+                                    ),
+                                  ),
+                                )
+                              : PlaybackBar(
+                                  title: _error ??
+                                      (_state['title'] as String? ?? ''),
+                                  playing: _state['playing'] == true,
+                                  isLive: _state['live'] == true,
+                                  position: seconds('position'),
+                                  duration: seconds('duration'),
+                                  onToggle: () => _send('toggle'),
+                                  onOpen: () => _send('restore'),
+                                  onClose: () => _send('close'),
+                                  onSettings: () => _send('settings'),
+                                  onPrevious: _state['previous'] == true
+                                      ? () => _send('previous')
+                                      : null,
+                                  onNext: _state['next'] == true
+                                      ? () => _send('next')
+                                      : null,
+                                  onSeek: (value) => _send('seek', value),
+                                ),
                     )),
               )),
     );
