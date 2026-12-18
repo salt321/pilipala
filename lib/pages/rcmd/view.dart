@@ -133,7 +133,8 @@ class _RcmdPageState extends State<RcmdPage>
         child: CustomScrollView(
           cacheExtent: _deferCovers ? 0 : null,
           controller: _rcmdController.scrollController,
-          physics: const AlwaysScrollableScrollPhysics(),
+          physics:
+              const FeedScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
           slivers: [
             if (_isDesktop)
               SliverToBoxAdapter(

@@ -8,6 +8,7 @@ import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:pilipala/common/skeleton/dynamic_card.dart';
 import 'package:pilipala/common/widgets/http_error.dart';
+import 'package:pilipala/common/widgets/network_img_layer.dart';
 import 'package:pilipala/common/widgets/no_data.dart';
 import 'package:pilipala/models/dynamics/result.dart';
 import 'package:pilipala/utils/feed_back.dart';
@@ -204,6 +205,7 @@ class _DynamicsPageState extends State<DynamicsPage>
   Widget _buildFeed(Widget? header) => RefreshIndicator(
         onRefresh: () => _dynamicsController.onRefresh(),
         child: CustomScrollView(
+          physics: const FeedScrollPhysics(),
           controller: _dynamicsController.scrollController,
           slivers: [
             if (header != null) header,

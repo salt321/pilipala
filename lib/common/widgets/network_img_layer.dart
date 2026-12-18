@@ -8,6 +8,24 @@ import '../constants.dart';
 
 Box<dynamic> setting = GStrorage.setting;
 
+/// Feed-only loading hint. Image's ScrollAwareImageProvider still serves
+/// cached entries immediately and retries uncached ones after deceleration.
+class FeedScrollPhysics extends ScrollPhysics {
+  const FeedScrollPhysics({super.parent});
+
+  @override
+  FeedScrollPhysics applyTo(ScrollPhysics? ancestor) =>
+      FeedScrollPhysics(parent: buildParent(ancestor));
+
+  @override
+  bool recommendDeferredLoading(
+      double velocity, ScrollMetrics metrics, BuildContext context) {
+    final viewport = metrics.viewportDimension;
+    return (viewport > 0 && velocity.abs() > viewport * 2) ||
+        super.recommendDeferredLoading(velocity, metrics, context);
+  }
+}
+
 class NetworkImgLayer extends StatelessWidget {
   const NetworkImgLayer({
     super.key,
@@ -40,15 +58,81 @@ class NetworkImgLayer extends StatelessWidget {
         : '$normalizedUrl@${quality ?? GlobalDataCache().imgQuality}q.webp';
   }
 
-  // Landscape cards resize by height. Both paths must resolve the same key.
+  // Round up so small layout changes reuse a decoded image. Only the
+  // thumbnail is bounded; the gallery continues to request the original.
+  static int _decodeExtent(int pixels, int limit) =>
+      (((pixels + 31) ~/ 32) * 32).clamp(32, limit).toInt();
+
+  // The grid preloader and the visible cover must resolve the same key.
   static ImageProvider coverProvider(String src, int pixelHeight) =>
-      ResizeImage.resizeIfNeeded(
-          null, pixelHeight, CachedNetworkImageProvider(_imageUrl(src)));
+      ResizeImage(
+        CachedNetworkImageProvider(_imageUrl(src)),
+        width: 2 * _decodeExtent(pixelHeight, 720),
+        height: _decodeExtent(pixelHeight, 720),
+        policy: ResizeImagePolicy.fit,
+      );
+
+  Widget _feedImage(BuildContext context) {
+    final scale = MediaQuery.devicePixelRatioOf(context);
+    final h = (height * scale).round();
+    final isCover = type == null &&
+        quality == null &&
+        origAspectRatio == null &&
+        (width / height - StyleString.aspectRatio).abs() < 0.001;
+    final ImageProvider provider;
+    if (isCover) {
+      provider = coverProvider(src!, h);
+    } else {
+      final w = _decodeExtent((width * scale).round(), 1024);
+      final targetH = _decodeExtent(h, 1280);
+      final ratio = origAspectRatio;
+      // Leave room for BoxFit.cover to crop, but bound extreme panoramas.
+      final known = ratio != null && ratio.isFinite && ratio > 0;
+      provider = ResizeImage(
+        CachedNetworkImageProvider(
+            _imageUrl(src!, type: type, quality: quality)),
+        width: known ? (targetH * ratio).clamp(w, w * 2).ceil() : w,
+        height:
+            known ? (w / ratio).clamp(targetH, targetH * 2).ceil() : targetH,
+        policy: ResizeImagePolicy.fit,
+      );
+    }
+    final color = Theme.of(context).colorScheme.onInverseSurface;
+    return ClipRRect(
+      borderRadius: type == 'avatar'
+          ? BorderRadius.circular(50)
+          : const BorderRadius.all(StyleString.imgRadius),
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: Image(
+          image: provider,
+          fit: BoxFit.cover,
+          filterQuality:
+              type == 'avatar' ? FilterQuality.medium : FilterQuality.low,
+          frameBuilder: (_, child, frame, sync) =>
+              frame == null ? ColoredBox(color: color) : child,
+          errorBuilder: (context, error, stack) => placeholder(context),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     if (src == '' || src == null) {
       return placeholder(context);
+    }
+    if (type != 'emote' &&
+        fadeInDuration == null &&
+        fadeOutDuration == null &&
+        width.isFinite &&
+        height.isFinite &&
+        width > 0 &&
+        height > 0 &&
+        Scrollable.maybeOf(context, axis: Axis.vertical)?.position.physics
+            is FeedScrollPhysics) {
+      return _feedImage(context);
     }
     final imageUrl = _imageUrl(src!, type: type, quality: quality);
     int? memCacheWidth, memCacheHeight;
