@@ -159,7 +159,7 @@ class VideoCardV extends StatelessWidget {
                           height: cardWidth / StyleString.aspectRatio,
                         ),
                       ),
-                    if (videoItem.duration > 0)
+                    if (!deferCover && videoItem.duration > 0)
                       if (crossAxisCount == 1) ...[
                         PBadge(
                           bottom: 10,
@@ -180,6 +180,7 @@ class VideoCardV extends StatelessWidget {
               ),
               VideoContent(
                 videoItem: videoItem,
+                deferStats: deferCover,
                 crossAxisCount: crossAxisCount,
                 blockUserCb: blockUserCb,
               )
@@ -191,12 +192,14 @@ class VideoCardV extends StatelessWidget {
 
 class VideoContent extends StatelessWidget {
   final dynamic videoItem;
+  final bool deferStats;
   final int crossAxisCount;
   final Function? blockUserCb;
 
   const VideoContent({
     Key? key,
     required this.videoItem,
+    this.deferStats = false,
     required this.crossAxisCount,
     this.blockUserCb,
   }) : super(key: key);
@@ -213,6 +216,10 @@ class VideoContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final stats = VideoStat(videoItem: videoItem, crossAxisCount: crossAxisCount);
+    // Keep the exact scaled line height and author position, but don't add
+    // secondary glyphs to the atlas while the cached cover is a placeholder.
+    final statLine = deferStats ? Opacity(opacity: 0, child: stats) : stats;
     return Padding(
       padding: crossAxisCount == 1
           ? const EdgeInsets.fromLTRB(9, 9, 9, 4)
@@ -227,7 +234,7 @@ class VideoContent extends StatelessWidget {
           ),
           if (crossAxisCount > 1) ...[
             const SizedBox(height: 2),
-            VideoStat(videoItem: videoItem, crossAxisCount: crossAxisCount),
+            statLine,
           ],
           if (crossAxisCount == 1) const SizedBox(height: 4),
           Row(
@@ -251,10 +258,7 @@ class VideoContent extends StatelessWidget {
               ),
               if (crossAxisCount == 1) ...[
                 const SizedBox(width: 10),
-                VideoStat(
-                  videoItem: videoItem,
-                  crossAxisCount: crossAxisCount,
-                ),
+                statLine,
                 const Spacer(),
               ],
               if (videoItem.goto == 'av')

@@ -130,6 +130,8 @@ class _MainAppState extends State<MainApp> with SingleTickerProviderStateMixin {
     final desktop = DesktopShell.supported;
     final statusBarHeight = MediaQuery.paddingOf(context).top;
     final size = MediaQuery.sizeOf(context);
+    final colors = Theme.of(context).colorScheme;
+    final backgroundAlpha = colors.brightness == Brightness.dark ? 0.3 : 0.6;
     final sheetHeight = size.height - statusBarHeight - size.width * 9 / 16;
     if (localCache.get('sheetHeight') != sheetHeight) {
       localCache.put('sheetHeight', sheetHeight);
@@ -149,31 +151,18 @@ class _MainAppState extends State<MainApp> with SingleTickerProviderStateMixin {
               child: Stack(
             children: [
               if (_mainController.enableGradientBg)
-                Align(
-                  alignment: Alignment.topLeft,
-                  child: Opacity(
-                    opacity: Theme.of(context).brightness == Brightness.dark
-                        ? 0.3
-                        : 0.6,
-                    child: Container(
-                      width: MediaQuery.of(context).size.width,
-                      height: MediaQuery.of(context).size.height,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                            colors: [
-                              Theme.of(context)
-                                  .colorScheme
-                                  .primary
-                                  .withOpacity(0.7),
-                              Theme.of(context).colorScheme.surface,
-                              Theme.of(context)
-                                  .colorScheme
-                                  .surface
-                                  .withOpacity(0.3),
-                            ],
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            stops: const [0.1, 0.3, 5]),
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          colors.primary.withValues(alpha: 0.7 * backgroundAlpha),
+                          colors.surface.withValues(alpha: backgroundAlpha),
+                          colors.surface.withValues(alpha: 0.3 * backgroundAlpha),
+                        ],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const [0.1, 0.3, 5],
                       ),
                     ),
                   ),
