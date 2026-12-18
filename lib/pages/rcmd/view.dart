@@ -218,8 +218,22 @@ class _RcmdPageState extends State<RcmdPage>
   }
 
   Widget contentGrid(ctr, videoList) {
+    // Sliver constraints also change on every scroll tick. Reuse the same
+    // reactive subtree until its geometry changes; Obx still observes data
+    // and column changes. A new feed build owns a fresh, single-entry cache.
+    (double, double, Size, TextScaler, double)? previous;
+    Widget? grid;
     return SliverLayoutBuilder(builder: (context, constraints) {
-      return Obx(() {
+      final geometry = (
+        constraints.crossAxisExtent,
+        constraints.remainingPaintExtent,
+        MediaQuery.sizeOf(context),
+        MediaQuery.textScalerOf(context),
+        MediaQuery.devicePixelRatioOf(context),
+      );
+      if (geometry == previous && grid != null) return grid!;
+      previous = geometry;
+      return grid = Obx(() {
         final int crossAxisCount = _isDesktop
             ? RcmdController.resolveDesktopColumns(
                 ctr.desktopColumns.value, constraints.crossAxisExtent,
