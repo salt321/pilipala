@@ -13,33 +13,25 @@ class GStrorage {
   static Future<void> init() async {
     final Directory dir = await getApplicationSupportDirectory();
     final String path = dir.path;
-    await Hive.initFlutter('$path/hive');
+    // The support directory is already absolute; initFlutter would also
+    // request the documents directory before joining this absolute path.
+    Hive.init('$path/hive');
     regAdapter();
-    // 登录用户信息
-    userInfo = await Hive.openBox(
-      'userInfo',
-      compactionStrategy: (int entries, int deletedEntries) {
-        return deletedEntries > 2;
-      },
-    );
-    // 本地缓存
-    localCache = await Hive.openBox(
-      'localCache',
-      compactionStrategy: (int entries, int deletedEntries) {
-        return deletedEntries > 4;
-      },
-    );
-    // 设置
-    setting = await Hive.openBox('setting');
-    // 搜索历史
-    historyword = await Hive.openBox(
-      'historyWord',
-      compactionStrategy: (int entries, int deletedEntries) {
-        return deletedEntries > 10;
-      },
-    );
-    // 视频设置
-    video = await Hive.openBox('video');
+    // Independent files; publish only after all opens have succeeded.
+    final boxes = await Future.wait<Box<dynamic>>([
+      Hive.openBox('userInfo', compactionStrategy: (_, deleted) => deleted > 2),
+      Hive.openBox('localCache',
+          compactionStrategy: (_, deleted) => deleted > 4),
+      Hive.openBox('setting'),
+      Hive.openBox('historyWord',
+          compactionStrategy: (_, deleted) => deleted > 10),
+      Hive.openBox('video'),
+    ]);
+    userInfo = boxes[0];
+    localCache = boxes[1];
+    setting = boxes[2];
+    historyword = boxes[3];
+    video = boxes[4];
   }
 
   static void regAdapter() {

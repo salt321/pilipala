@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:pilipala/http/init.dart';
 import 'package:pilipala/models/user/info.dart';
 import 'package:pilipala/utils/storage.dart';
@@ -22,11 +22,25 @@ void main() {
       await Hive.close();
       await dir.delete(recursive: true);
     });
-    Hive.init(dir.path);
-    Hive.registerAdapter(UserInfoDataAdapter());
-    GStrorage.setting = await Hive.openBox('settings');
-    GStrorage.localCache = await Hive.openBox('cache');
-    GStrorage.userInfo = await Hive.openBox('user');
+    // Seed all five files via the old path before the real cold-start open.
+    await Hive.initFlutter('${dir.path}/hive');
+    for (final name in [
+      'userInfo',
+      'localCache',
+      'setting',
+      'historyWord',
+      'video'
+    ]) {
+      final box = await Hive.openBox(name);
+      await box.put('origin', name);
+    }
+    await Hive.close();
+    await GStrorage.init();
+    expect(GStrorage.userInfo.get('origin'), 'userInfo');
+    expect(GStrorage.localCache.get('origin'), 'localCache');
+    expect(GStrorage.setting.get('origin'), 'setting');
+    expect(GStrorage.historyword.get('origin'), 'historyWord');
+    expect(GStrorage.video.get('origin'), 'video');
     await GStrorage.userInfo.put('userInfoCache', UserInfoData(mid: 123456));
     Request();
     final started = Completer<void>();
