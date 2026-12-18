@@ -30,6 +30,8 @@ class MainActivity: AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        (application as PiliPalaApplication)
+            .registerRendererChannel(flutterEngine.dartExecutor.binaryMessenger)
         systemPlaybackOverlay = SystemPlaybackOverlay(this,
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pilipala/system_playback"), flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pilipala/playlist")

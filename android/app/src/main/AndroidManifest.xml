@@ -37,7 +37,7 @@
 
     <application
         android:label="PiliPala"
-        android:name="${applicationName}"
+        android:name=".PiliPalaApplication"
         android:icon="@mipmap/ic_launcher"
         xmlns:tools="http://schemas.android.com/tools"
         android:enableOnBackInvokedCallback="true"
