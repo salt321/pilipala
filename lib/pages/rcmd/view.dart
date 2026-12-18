@@ -131,6 +131,12 @@ class _RcmdPageState extends State<RcmdPage>
           await Future.delayed(const Duration(milliseconds: 300));
         },
         child: CustomScrollView(
+          // Android's stretch effect filters the entire grid into an offscreen
+          // layer on a fling into the pagination boundary. Keep scroll physics
+          // and overscroll notifications for RefreshIndicator intact.
+          scrollBehavior: Platform.isAndroid
+              ? ScrollConfiguration.of(context).copyWith(overscroll: false)
+              : null,
           cacheExtent: _deferCovers ? 0 : null,
           controller: _rcmdController.scrollController,
           physics:
