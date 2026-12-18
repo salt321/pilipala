@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
@@ -24,6 +25,16 @@ class StyleSetting extends StatefulWidget {
 }
 
 class _StyleSettingState extends State<StyleSetting> {
+  static const _rendererChannel = MethodChannel('pilipala/renderer');
+  static const _renderers = {
+    'auto': '自动',
+    'impeller': 'Impeller',
+    'skia': 'Skia',
+  };
+  String? _savedRenderer;
+  String? _startupRenderer;
+  bool _rendererBusy = false;
+
   final SettingController settingController = Get.put(SettingController());
   final ColorSelectController colorSelectController =
       Get.put(ColorSelectController());
@@ -39,6 +50,56 @@ class _StyleSettingState extends State<StyleSetting> {
     picQuality = setting.get(SettingBoxKey.defaultPicQa, defaultValue: 10);
     _tempThemeValue = settingController.themeType.value;
     defaultCustomRows = setting.get(SettingBoxKey.customRows, defaultValue: 2);
+    if (Platform.isAndroid) _loadRenderer();
+  }
+
+  Future<void> _loadRenderer() async {
+    if (_rendererBusy) return;
+    setState(() => _rendererBusy = true);
+    try {
+      final modes =
+          await _rendererChannel.invokeMapMethod<String, String>('get');
+      if (!_renderers.containsKey(modes?['saved']) ||
+          !_renderers.containsKey(modes?['startup'])) {
+        throw const FormatException('Invalid renderer preference');
+      }
+      if (!mounted) return;
+      _savedRenderer = modes!['saved'];
+      _startupRenderer = modes['startup'];
+    } catch (_) {
+      if (mounted) SmartDialog.showToast('渲染引擎设置读取失败，请点击重试');
+    } finally {
+      if (mounted) setState(() => _rendererBusy = false);
+    }
+  }
+
+  Future<void> _selectRenderer() async {
+    final current = _savedRenderer;
+    if (current == null || _rendererBusy) return;
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (_) => SelectDialog<String>(
+        title: '渲染引擎',
+        value: current,
+        values: [
+          for (final entry in _renderers.entries)
+            {'title': entry.value, 'value': entry.key},
+        ],
+      ),
+    );
+    if (!mounted || selected == null || selected == current) return;
+    setState(() => _rendererBusy = true);
+    try {
+      await _rendererChannel.invokeMethod<void>('set', selected);
+      if (!mounted) return;
+      _savedRenderer = selected;
+      SmartDialog.showToast(
+          selected == _startupRenderer ? '已恢复本次启动设置' : '已保存，完全退出应用后重新打开生效');
+    } catch (_) {
+      if (mounted) SmartDialog.showToast('渲染引擎保存失败，请重试');
+    } finally {
+      if (mounted) setState(() => _rendererBusy = false);
+    }
   }
 
   @override
@@ -59,6 +120,23 @@ class _StyleSettingState extends State<StyleSetting> {
       ),
       body: ListView(
         children: [
+          if (Platform.isAndroid)
+            ListTile(
+              title: Text('渲染引擎', style: titleStyle),
+              subtitle: Text(
+                _savedRenderer == null
+                    ? (_rendererBusy ? '读取中…' : '读取失败，点击重试')
+                    : _savedRenderer == _startupRenderer
+                        ? _renderers[_savedRenderer]!
+                        : '${_renderers[_savedRenderer]} · 重启应用后生效',
+                style: subTitleStyle,
+              ),
+              onTap: _rendererBusy
+                  ? null
+                  : _savedRenderer == null
+                      ? _loadRenderer
+                      : _selectRenderer,
+            ),
           Obx(
             () => ListTile(
               enableFeedback: true,
