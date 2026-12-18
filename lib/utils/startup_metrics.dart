@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'cover_metrics.dart';
 
 /// Process-local milestones relative to Dart main, not Android process creation.
 class StartupMetrics {
@@ -7,8 +8,13 @@ class StartupMetrics {
   static bool _cardsScheduled = false;
   static bool _cacheScheduled = false;
   static bool _ready = false;
+  static CoverMetrics? _covers;
+  static late int _startMicros;
 
-  static void start() => _clock.start();
+  static void start() {
+    _startMicros = DateTime.now().microsecondsSinceEpoch;
+    _clock.start();
+  }
 
   static void _report(String stage, {int? since}) {
     final now = _clock.elapsedMilliseconds;
@@ -51,16 +57,21 @@ class StartupMetrics {
   }
 
   /// Marks Flutter frame submission, not image download or physical display.
-  static void trackCardsFrame({bool cached = false}) {
+  static void trackCardsFrame(
+      {bool cached = false, BuildContext? grid, int visible = 0}) {
     if (_requestStart == null || _cardsScheduled) return;
+    if (cached ? _cacheScheduled : !_ready) return;
+    _covers?.interrupt();
+    if (grid != null && visible > 0) {
+      _covers =
+          CoverMetrics(grid, visible, cached ? 'cache' : 'fresh', _startMicros);
+    }
     if (cached) {
-      if (_cacheScheduled) return;
       _cacheScheduled = true;
       WidgetsBinding.instance
           .addPostFrameCallback((_) => _report('cache_frame'));
       return;
     }
-    if (!_ready) return;
     _cardsScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) => _report('cards_frame'));
   }

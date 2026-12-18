@@ -187,6 +187,7 @@ class _RcmdPageState extends State<RcmdPage>
                 (crossAxisCount == 1
                     ? 68
                     : MediaQuery.textScalerOf(context).scale(86));
+        final gridContext = context;
         return SliverGrid(
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             // 行间距
@@ -200,7 +201,13 @@ class _RcmdPageState extends State<RcmdPage>
           delegate: SliverChildBuilderDelegate(
             (BuildContext context, int index) {
               if (index == 0 && videoList!.isNotEmpty) {
+                final rows = (constraints.remainingPaintExtent /
+                        (mainAxisExtent + StyleString.safeSpace))
+                    .ceil();
                 StartupMetrics.trackCardsFrame(
+                    grid: gridContext,
+                    visible: (rows * crossAxisCount)
+                        .clamp(0, videoList.length as int),
                     cached: _rcmdController.showingCache);
               }
               return videoList!.isNotEmpty
