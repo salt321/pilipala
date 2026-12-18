@@ -33,6 +33,12 @@ class FeedCache {
       RecommendFilter.update();
       for (final row in (snapshot['items'] as List).take(_limit)) {
         final json = Map<String, dynamic>.from(row as Map);
+        // Hive restores nested maps as Map<dynamic, dynamic> on disk reads.
+        if (mode == 'web') {
+          for (final field in ['owner', 'stat']) {
+            json[field] = Map<String, dynamic>.from(json[field] as Map);
+          }
+        }
         final dynamic item = mode == 'web'
             ? RecVideoItemModel.fromJson(json)
             : RecVideoItemAppModel.fromJson(json);

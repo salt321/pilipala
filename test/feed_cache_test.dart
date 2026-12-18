@@ -51,6 +51,20 @@ void main() {
     await FeedCache.save('web', 100, [video]);
     expect(FeedCache.read('web'), isEmpty);
   });
+  test('磁盘重读后嵌套作者和统计字段仍可解码', () async {
+    await FeedCache.save('web', 100, [video]);
+    final path = GStrorage.localCache.path!;
+    final copy = File(path).parent.uri.resolve('reopened.hive');
+    await GStrorage.localCache.flush();
+    await File(path).copy(copy.toFilePath());
+    final reopened = await Hive.openBox('reopened');
+    final snapshot = reopened.get('home.feed.v1');
+    await reopened.close();
+    await GStrorage.localCache.put('home.feed.v1', snapshot);
+    final item = FeedCache.read('web').single;
+    expect(item.owner.mid, 42);
+    expect(item.stat.view, 11);
+  });
   test('重新检查过滤设置和黑名单基线', () async {
     await FeedCache.save('web', 100, [video]);
     await GStrorage.setting.put(SettingBoxKey.minDurationForRcmd, 61);
