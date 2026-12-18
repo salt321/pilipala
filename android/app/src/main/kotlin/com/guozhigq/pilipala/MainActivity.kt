@@ -4,6 +4,11 @@ package com.guozhigq.pilipala
 import com.ryanheise.audioservice.AudioServiceActivity;
 import android.os.StatFs
 import android.app.Activity
+import android.content.Context
+import android.os.Build
+import android.os.Process
+import android.os.SystemClock
+import android.util.Log
 import android.view.View
 import android.content.Intent
 import android.provider.OpenableColumns
@@ -26,6 +31,22 @@ class MainActivity: AudioServiceActivity() {
         val transferred = systemPlaybackOverlay?.findTransferredVideoView(id)
         if (transferred != null) return transferred as T
         return super.findViewById(id)
+    }
+
+    override fun provideFlutterEngine(context: Context): FlutterEngine? {
+        if (!Log.isLoggable("PiliNative", Log.DEBUG)) return super.provideFlutterEngine(context)
+        val start = SystemClock.uptimeMillis()
+        val engine = super.provideFlutterEngine(context)
+        val end = SystemClock.uptimeMillis()
+        val app = application as PiliPalaApplication
+        // Process start is unavailable before API 24. The engine interval
+        // includes audio_service cache lookup, plugins and Dart dispatch.
+        val beforeApp = if (Build.VERSION.SDK_INT >= 24)
+            app.creationStartMs - Process.getStartUptimeMillis() else -1L
+        Log.d("PiliNative", "before_app_ms=$beforeApp app_ms=${app.creationEndMs - app.creationStartMs} " +
+            "activity_ms=${start - app.creationEndMs} provide_ms=${end - start} " +
+            "app_to_engine_ms=${end - app.creationStartMs}")
+        return engine
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

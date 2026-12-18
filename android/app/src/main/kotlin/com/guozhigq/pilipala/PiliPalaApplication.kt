@@ -1,6 +1,7 @@
 package com.guozhigq.pilipala
 
 import android.app.Application
+import android.os.SystemClock
 import android.util.Log
 import io.flutter.FlutterInjector
 import io.flutter.plugin.common.BinaryMessenger
@@ -8,12 +9,25 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMethodCodec
 
 class PiliPalaApplication : Application() {
+    internal var creationStartMs = 0L
+        private set
+    internal var creationEndMs = 0L
+        private set
     private val preferences by lazy { getSharedPreferences("rendering", MODE_PRIVATE) }
     private val modes = setOf("auto", "impeller", "skia")
     private var startupMode = "auto"
 
     override fun onCreate() {
+        creationStartMs = SystemClock.uptimeMillis()
         super.onCreate()
+        try {
+            configureRenderer()
+        } finally {
+            creationEndMs = SystemClock.uptimeMillis()
+        }
+    }
+
+    private fun configureRenderer() {
         // audio_service may create the first engine before the Activity.
         // Auto must leave the SDK defaults and initialization order untouched.
         val mode = try {
