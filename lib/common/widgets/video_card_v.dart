@@ -21,12 +21,14 @@ import 'network_img_layer.dart';
 // 视频卡片 - 垂直布局
 class VideoCardV extends StatelessWidget {
   final dynamic videoItem;
+  final bool deferCover;
   final int crossAxisCount;
   final Function? blockUserCb;
 
   const VideoCardV({
     Key? key,
     required this.videoItem,
+    this.deferCover = false,
     required this.crossAxisCount,
     this.blockUserCb,
   }) : super(key: key);
@@ -137,14 +139,27 @@ class VideoCardV extends StatelessWidget {
                   double maxHeight = boxConstraints.maxHeight;
                   return Stack(
                     children: [
-                      Hero(
-                        tag: heroTag,
-                        child: NetworkImgLayer(
-                          src: videoItem.pic,
-                          width: maxWidth,
-                          height: maxHeight,
+                      if (deferCover)
+                        Positioned.fill(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onInverseSurface,
+                              borderRadius:
+                                  const BorderRadius.all(StyleString.imgRadius),
+                            ),
+                          ),
+                        )
+                      else
+                        Hero(
+                          tag: heroTag,
+                          child: NetworkImgLayer(
+                            src: videoItem.pic,
+                            width: maxWidth,
+                            height: maxHeight,
+                          ),
                         ),
-                      ),
                       if (videoItem.duration > 0)
                         if (crossAxisCount == 1) ...[
                           PBadge(

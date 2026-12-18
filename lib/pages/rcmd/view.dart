@@ -24,6 +24,7 @@ class _RcmdPageState extends State<RcmdPage>
     with AutomaticKeepAliveClientMixin {
   final RcmdController _rcmdController = Get.put(RcmdController());
   late Future _futureBuilderFuture;
+  bool _deferCovers = false;
   bool get _isDesktop =>
       Platform.isMacOS || Platform.isWindows || Platform.isLinux;
 
@@ -35,6 +36,15 @@ class _RcmdPageState extends State<RcmdPage>
     super.initState();
     _futureBuilderFuture =
         StartupMetrics.measureFeed(() => _rcmdController.queryRcmdFeed('init'));
+    final binding = WidgetsBinding.instance;
+    // Keep cached titles interactive without decoding images offscreen
+    // or competing with the first raster pass.
+    if (_rcmdController.showingCache && !binding.firstFrameRasterized) {
+      _deferCovers = true;
+      binding.waitUntilFirstFrameRasterized.then((_) {
+        if (mounted) setState(() => _deferCovers = false);
+      });
+    }
     ScrollController scrollController = _rcmdController.scrollController;
     scrollController.addListener(
       () {
@@ -73,6 +83,7 @@ class _RcmdPageState extends State<RcmdPage>
           await Future.delayed(const Duration(milliseconds: 300));
         },
         child: CustomScrollView(
+          cacheExtent: _deferCovers ? 0 : null,
           controller: _rcmdController.scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
@@ -194,6 +205,7 @@ class _RcmdPageState extends State<RcmdPage>
               }
               return videoList!.isNotEmpty
                   ? VideoCardV(
+                      deferCover: _deferCovers,
                       videoItem: videoList[index],
                       crossAxisCount: crossAxisCount,
                       blockUserCb: (mid) => ctr.blockUserCb(mid),
