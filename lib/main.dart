@@ -39,21 +39,22 @@ void main() async {
   StartupMetrics.start();
   WidgetsFlutterBinding.ensureInitialized();
   StartupMetrics.trackFirstFrame();
-  MediaKit.ensureInitialized();
-  if (Platform.isAndroid || Platform.isIOS) {
-    await SystemChrome.setPreferredOrientations(
-        [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
-  }
-  await StartupMetrics.measureDatabase(GStrorage.init);
-  clearLogs();
-  Request();
-  await Request.setCookie(warmUp: false);
-  await GlobalDataCache().initialize();
+  if (!Platform.isAndroid) MediaKit.ensureInitialized();
+  // Orientation and log storage are independent of the account/Hive chain.
+  // Finish log cleanup before Catcher starts appending new errors.
+  final (_, logs, _) = await (
+    _prepareAppData(),
+    _prepareStartupLog(),
+    Platform.isAndroid || Platform.isIOS
+        ? SystemChrome.setPreferredOrientations(
+            [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown])
+        : Future<void>.value(),
+  ).wait;
 
   // 异常捕获 logo记录
   final Catcher2Options releaseConfig = Catcher2Options(
     SilentReportMode(),
-    [FileHandler(await getLogsPath())],
+    [FileHandler(logs)],
   );
 
   Catcher2(
@@ -61,6 +62,13 @@ void main() async {
     runAppFunction: () {
       runApp(const MyApp());
       WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (Platform.isAndroid) {
+          await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+          if (GStrorage.setting.get(SettingBoxKey.enableBackgroundPlay,
+                  defaultValue: false) == true) {
+            setupServiceLocator();
+          }
+        }
         await Request.warmUpSession();
       });
     },
@@ -81,6 +89,19 @@ void main() async {
 
   // The existing scheme plugin only supplies mobile platform channels.
   if (Platform.isAndroid || Platform.isIOS) PiliSchame.init();
+}
+
+Future<void> _prepareAppData() async {
+  await StartupMetrics.measureDatabase(GStrorage.init);
+  Request();
+  await Request.setCookie(warmUp: false);
+  await GlobalDataCache().initialize();
+}
+
+Future<File> _prepareStartupLog() async {
+  final file = await getLogsPath();
+  await clearLogs(file);
+  return file;
 }
 
 class MyApp extends StatelessWidget {
@@ -285,7 +306,7 @@ class BuildMainApp extends StatelessWidget {
       onReady: () async {
         RecommendFilter();
         Data.init();
-        setupServiceLocator();
+        if (!Platform.isAndroid) setupServiceLocator();
       },
     );
   }

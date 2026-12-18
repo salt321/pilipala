@@ -362,6 +362,9 @@ class PlPlayerController {
     _instance ??= PlPlayerController._internal(videoType);
     _activeInstance.value = _instance;
     if (videoType != 'none') {
+      // Start notification and focus setup alongside the media request.
+      // A background playback warm-up may already own this initialization.
+      if (Platform.isAndroid) unawaited(setupServiceLocator());
       _instance!._playerCount.value += 1;
       _videoType.value = videoType;
     }
@@ -472,6 +475,9 @@ class PlPlayerController {
     // 初始化时清空弹幕，防止上次重叠
     if (danmakuController != null) {
       danmakuController!.clear();
+    }
+    if (Platform.isAndroid && _videoPlayerController == null) {
+      MediaKit.ensureInitialized();
     }
     Player player = _videoPlayerController ??
         Player(

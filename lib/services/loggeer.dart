@@ -42,10 +42,8 @@ Future<File> getLogsPath() async {
   return file;
 }
 
-Future<bool> clearLogs() async {
-  String dir = (await getApplicationDocumentsDirectory()).path;
-  final String filename = p.join(dir, ".pili_logs");
-  final file = File(filename);
+Future<bool> clearLogs([File? existing]) async {
+  final file = existing ?? await getLogsPath();
   try {
     await file.writeAsString('');
   } catch (e) {
