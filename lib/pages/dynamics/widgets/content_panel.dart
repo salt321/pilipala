@@ -25,7 +25,7 @@ class Content extends StatelessWidget {
     final nodes = data.desc?.richTextNodes?.isNotEmpty == true
         ? data.desc!.richTextNodes
         : data.major?.opus?.summary?.richTextNodes;
-    final plainText = _contentText(data);
+    final plainText = nodes?.isNotEmpty == true ? '' : _contentText(data);
     final images = _opusImages(data);
 
     return Container(
@@ -118,24 +118,23 @@ class Content extends StatelessWidget {
         }
         final columns = images.length < 3 ? 2 : 3;
         final tileSize = (width - (columns - 1) * 4) / columns;
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: images.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: 4,
-            mainAxisSpacing: 4,
-          ),
-          itemBuilder: (context, index) => GestureDetector(
-            onTap: () => _preview(context, urls, index),
-            child: NetworkImgLayer(
-              src: images[index].url,
-              width: tileSize,
-              height: tileSize,
-              origAspectRatio: _ratio(images[index]),
-            ),
-          ),
+        // The outer feed owns scrolling. These tiles are already fully
+        // measured, so an inner shrink-wrapped viewport adds no laziness.
+        return Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          children: [
+            for (var index = 0; index < images.length; index++)
+              GestureDetector(
+                onTap: () => _preview(context, urls, index),
+                child: NetworkImgLayer(
+                  src: images[index].url,
+                  width: tileSize,
+                  height: tileSize,
+                  origAspectRatio: _ratio(images[index]),
+                ),
+              ),
+          ],
         );
       },
     );

@@ -1,5 +1,4 @@
 // 操作栏
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -9,7 +8,6 @@ import 'package:pilipala/http/dynamics.dart';
 import 'package:pilipala/models/dynamics/result.dart';
 import 'package:pilipala/pages/dynamics/index.dart';
 import 'package:pilipala/utils/feed_back.dart';
-import 'package:status_bar_control/status_bar_control.dart';
 import 'rich_node_panel.dart';
 
 class ActionPanel extends StatefulWidget {
@@ -24,17 +22,13 @@ class ActionPanel extends StatefulWidget {
   State<ActionPanel> createState() => _ActionPanelState();
 }
 
-class _ActionPanelState extends State<ActionPanel>
-    with TickerProviderStateMixin {
-  final DynamicsController _dynamicsController = Get.put(DynamicsController());
-  late ModuleStatModel stat;
+class _ActionPanelState extends State<ActionPanel> {
+  late final DynamicsController _dynamicsController =
+      Get.isRegistered<DynamicsController>()
+          ? Get.find<DynamicsController>()
+          : Get.put(DynamicsController());
   bool isProcessing = false;
-  double defaultHeight = 260;
-  RxDouble height = 0.0.obs;
-  RxBool isExpand = false.obs;
-  late double statusHeight;
-  TextEditingController _inputController = TextEditingController();
-  FocusNode myFocusNode = FocusNode();
+  late final RxBool isExpand = false.obs;
   String _inputText = '';
 
   void Function()? handleState(Future Function() action) {
@@ -47,23 +41,10 @@ class _ActionPanelState extends State<ActionPanel>
           };
   }
 
-  @override
-  void initState() {
-    super.initState();
-    stat = widget.item.modules!.moduleStat!;
-    onInit();
-  }
-
-  onInit() async {
-    statusHeight = Platform.isAndroid || Platform.isIOS
-        ? await StatusBarControl.getHeight
-        : 0;
-  }
-
   // 动态点赞
   Future onLikeDynamic() async {
     feedBack();
-    var item = widget.item!;
+    final item = widget.item;
     String dynamicId = item.idStr!;
     // 1 已点赞 2 不喜欢 0 未操作
     Like like = item.modules!.moduleStat!.like!;
@@ -84,7 +65,7 @@ class _ActionPanelState extends State<ActionPanel>
         }
         item.modules!.moduleStat!.like!.status = false;
       }
-      setState(() {});
+      if (mounted && identical(item, widget.item)) setState(() {});
     } else {
       SmartDialog.showToast(res['msg']);
     }
@@ -226,6 +207,9 @@ class _ActionPanelState extends State<ActionPanel>
 
   // 动态转发
   void forwardHandler() async {
+    final statusHeight = MediaQuery.viewPaddingOf(context).top;
+    isExpand.value = false;
+    _inputText = '';
     showModalBottomSheet(
       context: context,
       enableDrag: false,
@@ -235,13 +219,9 @@ class _ActionPanelState extends State<ActionPanel>
         return Obx(
           () => AnimatedContainer(
             duration: Durations.medium1,
-            onEnd: () async {
-              if (isExpand.value) {
-                await Future.delayed(const Duration(milliseconds: 80));
-                myFocusNode.requestFocus();
-              }
-            },
-            height: height.value + MediaQuery.of(context).padding.bottom,
+            height:
+                (isExpand.value ? MediaQuery.sizeOf(context).height : 260.0) +
+                    MediaQuery.paddingOf(context).bottom,
             child: Column(
               children: [
                 AnimatedContainer(
@@ -309,13 +289,8 @@ class _ActionPanelState extends State<ActionPanel>
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                     child: TextField(
                       maxLines: 5,
-                      focusNode: myFocusNode,
-                      controller: _inputController,
-                      onChanged: (value) {
-                        setState(() {
-                          _inputText = value;
-                        });
-                      },
+                      autofocus: true,
+                      onChanged: (value) => _inputText = value,
                       decoration: const InputDecoration(
                         border: InputBorder.none,
                         hintText: '说点什么吧',
@@ -349,13 +324,9 @@ class _ActionPanelState extends State<ActionPanel>
   togglePanelState(status) {
     if (!status) {
       Get.back();
-      height.value = defaultHeight;
       _inputText = '';
-      _inputController.clear();
-    } else {
-      height.value = Get.size.height;
     }
-    isExpand.value = !(isExpand.value);
+    isExpand.value = status;
   }
 
   dynamicForward(String type) async {
@@ -373,17 +344,10 @@ class _ActionPanelState extends State<ActionPanel>
   }
 
   @override
-  void dispose() {
-    myFocusNode.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     var color = Theme.of(context).colorScheme.outline;
     var primary = Theme.of(context).colorScheme.primary;
-    height.value = defaultHeight;
-    print('height.value: ${height.value}');
+    final stat = widget.item.modules!.moduleStat!;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [

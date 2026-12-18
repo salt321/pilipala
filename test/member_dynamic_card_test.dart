@@ -1,12 +1,28 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:hive/hive.dart';
 import 'package:pilipala/common/widgets/network_img_layer.dart';
 import 'package:pilipala/models/dynamics/result.dart';
 import 'package:pilipala/pages/dynamics/widgets/dynamic_panel.dart';
 import 'package:pilipala/utils/global_data_cache.dart';
+import 'package:pilipala/utils/storage.dart';
 
 void main() {
+  late Directory directory;
+  setUpAll(() async {
+    directory = await Directory.systemTemp.createTemp('member-dynamic-');
+    Hive.init(directory.path);
+    GStrorage.userInfo = await Hive.openBox('user');
+    GStrorage.setting = await Hive.openBox('settings');
+  });
+  tearDownAll(() async {
+    await Hive.close();
+    await directory.delete(recursive: true);
+  });
+
   setUp(() {
     Get.testMode = true;
     GlobalDataCache().imgQuality = 10;
@@ -79,6 +95,13 @@ void main() {
     expect(find.text('测试用户'), findsOneWidget);
     expect(find.text('这是一条新版动态'), findsOneWidget);
     expect(find.byType(NetworkImgLayer), findsNWidgets(2));
+    expect(find.byType(GridView), findsNothing);
+    final images = find.byType(NetworkImgLayer);
+    expect(
+        tester.getTopLeft(images.first).dy, tester.getTopLeft(images.last).dy);
+    expect(
+        tester.getTopLeft(images.last).dx - tester.getTopRight(images.first).dx,
+        closeTo(4, 0.01));
     expect(find.text('DRAW'), findsNothing);
   });
 
