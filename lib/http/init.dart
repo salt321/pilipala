@@ -258,10 +258,15 @@ class Request {
       Api.seeYouLater,
     }.contains(path);
     final accountId = filterContent ? BlackHttp.account : 0;
-    if (filterContent && !await BlackHttp.ensureSynced()) {
+    if (filterContent && !await BlackHttp.prepareContentFilter()) {
       return Response(
           requestOptions: RequestOptions(path: url.toString()),
           data: {'code': -1, 'message': '黑名单同步失败，请检查登录或网络后刷新'});
+    }
+    if (filterContent && BlackHttp.account != accountId) {
+      return Response(
+          requestOptions: RequestOptions(path: url.toString()),
+          data: {'code': -1, 'message': '账号已切换，请刷新内容'});
     }
     Response response;
     final Options options = Options();

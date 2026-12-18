@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:developer' show log;
 import '../models/user/black.dart';
 import 'index.dart';
 import 'package:get/get.dart';
@@ -9,6 +11,7 @@ class BlackHttp {
   static final Map<int, Set<int>> _cache = {};
   static final Map<int, Future<bool>> _pending = {};
   static final Map<int, DateTime> _synced = {};
+  static final Map<int, DateTime> _retryAfter = {};
   static final Map<int, int> _versions = {};
   static final Map<int, Set<int>> _local = {};
   static Future<void> _localTail = Future.value();
@@ -68,6 +71,29 @@ class BlackHttp {
     return serverIds.contains(uid) || localIds.contains(uid);
   }
 
+  /// An empty cached list is valid. Without a baseline, wait for the first
+  /// complete sync so a new account never briefly shows blocked content.
+  static Future<bool> prepareContentFilter(
+      {Future<Map<String, dynamic>> Function(int)? pageLoader}) async {
+    final id = account;
+    if (id <= 0) return true;
+    if (GStrorage.setting.get('blacklist.v2.$id') is! List) {
+      return ensureSynced(pageLoader: pageLoader);
+    }
+    final retry = _retryAfter[id];
+    if (!_pending.containsKey(id) &&
+        (retry == null || !DateTime.now().isBefore(retry))) {
+      final version = _versions[id];
+      unawaited(ensureSynced(pageLoader: pageLoader).then((ok) {
+        if (!ok && account == id && _versions[id] == version) {
+          _retryAfter[id] = DateTime.now().add(const Duration(seconds: 15));
+          log('Blacklist refresh failed; keeping cached filters');
+        }
+      }));
+    }
+    return true;
+  }
+
   static Future<bool> ensureSynced(
       {bool force = false,
       Future<Map<String, dynamic>> Function(int)? pageLoader}) async {
@@ -75,13 +101,19 @@ class BlackHttp {
     if (id <= 0) return true;
     if (!force &&
         _synced[id] != null &&
-        DateTime.now().difference(_synced[id]!) < const Duration(minutes: 1))
+        DateTime.now().difference(_synced[id]!) < const Duration(minutes: 1)) {
       return true;
+    }
     if (_pending[id] != null) return _pending[id]!;
     final task = _sync(id, pageLoader);
     _pending[id] = task;
     try {
-      return await task;
+      final success = await task;
+      if (success) _retryAfter.remove(id);
+      return success;
+    } catch (error) {
+      log('Blacklist sync failed: ${error.runtimeType}');
+      return false;
     } finally {
       _pending.remove(id);
     }
@@ -142,6 +174,7 @@ class BlackHttp {
     _versions[accountId] = (_versions[accountId] ?? 0) + 1;
     _cache[accountId] = next;
     _synced.remove(accountId);
+    _retryAfter.remove(accountId);
     revision.value++;
     await GStrorage.setting.put('blacklist.v2.$accountId', next.toList());
   }

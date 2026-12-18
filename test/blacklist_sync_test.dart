@@ -30,6 +30,77 @@ void main() {
     await Hive.close();
     await directory.delete(recursive: true);
   });
+  test('缓存命中不等待联网，并发请求共用同步，完成后更新过滤', () async {
+    await GStrorage.setting.put('blacklist.v2.$account', [8]);
+    await BlackHttp.setLocal(9, true);
+    final pending = Completer<Map<String, dynamic>>();
+    var calls = 0;
+    final revision = BlackHttp.revision.value;
+    for (var i = 0; i < 3; i++) {
+      expect(
+          await BlackHttp.prepareContentFilter(pageLoader: (_) {
+            calls++;
+            return pending.future;
+          }).timeout(const Duration(seconds: 1)),
+          true);
+    }
+    expect(calls, 1);
+    expect(BlackHttp.blockedIds, {8, 9});
+    final sync = BlackHttp.ensureSynced();
+    pending.complete(page([10], 1));
+    expect(await sync, true);
+    expect(BlackHttp.blockedIds, {9, 10});
+    expect(BlackHttp.revision.value, greaterThan(revision));
+    await BlackHttp.prepareContentFilter(pageLoader: (_) async {
+      calls++;
+      return page([], 0);
+    });
+    expect(calls, 1);
+  });
+
+  test('空缓存可直接使用，失败后限频，手动刷新不受限', () async {
+    await GStrorage.setting.put('blacklist.v2.$account', <int>[]);
+    final pending = Completer<Map<String, dynamic>>();
+    expect(
+        await BlackHttp.prepareContentFilter(pageLoader: (_) => pending.future)
+            .timeout(const Duration(seconds: 1)),
+        true);
+    final sync = BlackHttp.ensureSynced();
+    pending.complete({'status': false});
+    expect(await sync, false);
+    var calls = 0;
+    await BlackHttp.prepareContentFilter(pageLoader: (_) async {
+      calls++;
+      return page([], 0);
+    });
+    expect(calls, 0);
+    expect(
+        await BlackHttp.ensureSynced(
+            force: true, pageLoader: (_) async => page([7], 1)),
+        true);
+    expect(BlackHttp.blockedIds, {7});
+  });
+
+  test('未缓存账号不沿用旧账号名单，首次同步失败不放行', () async {
+    await GStrorage.setting.put('blacklist.v2.$account', [8]);
+    final pending = Completer<Map<String, dynamic>>();
+    await BlackHttp.prepareContentFilter(pageLoader: (_) => pending.future);
+    final sync = BlackHttp.ensureSynced();
+    await GStrorage.userInfo.put('userInfoCache', UserInfoData(mid: ++account));
+    pending.complete(page([10], 1));
+    expect(await sync, false);
+    expect(BlackHttp.blockedIds, isEmpty);
+    expect(
+        await BlackHttp.prepareContentFilter(
+            pageLoader: (_) async => {'status': false}),
+        false);
+    expect(
+        await BlackHttp.prepareContentFilter(
+            pageLoader: (_) async => page([11], 1)),
+        true);
+    expect(BlackHttp.blockedIds, {11});
+  });
+
   test('完整分页合并，未拉到末页不发布', () async {
     expect(
         await BlackHttp.ensureSynced(
