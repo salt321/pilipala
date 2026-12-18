@@ -1,3 +1,5 @@
+import 'dart:developer' show log;
+
 import 'package:audio_session/audio_session.dart';
 import 'package:pilipala/plugin/pl_player/index.dart';
 
@@ -5,20 +7,35 @@ class AudioSessionHandler {
   late AudioSession session;
   bool _playInterrupted = false;
 
-  setActive(bool active) {
-    session.setActive(active);
+  Future<void>? _setup;
+  int _focusRequest = 0;
+
+  Future<void> setActive(bool active) async {
+    final request = ++_focusRequest;
+    await initSession();
+    if (request != _focusRequest || _setup == null) return;
+    try {
+      await session.setActive(active);
+    } catch (error) {
+      log('Audio focus request failed: ${error.runtimeType}');
+    }
   }
 
-  AudioSessionHandler() {
-    initSession();
-  }
+  Future<void> initSession() => _setup ??= _configureSession();
 
-  Future<void> initSession() async {
-    session = await AudioSession.instance;
-    session.configure(const AudioSessionConfiguration.music());
+  Future<void> _configureSession() async {
+    try {
+      session = await AudioSession.instance;
+      await session.configure(const AudioSessionConfiguration.music());
+    } catch (error) {
+      _setup = null;
+      log('Audio session setup failed: ${error.runtimeType}');
+      return;
+    }
 
     session.interruptionEventStream.listen((event) {
-      final player = PlPlayerController(videoType: 'none');
+      final player = PlPlayerController.activePlayer;
+      if (player == null) return;
       if (event.begin) {
         if (!player.playerStatus.playing) return;
         switch (event.type) {
@@ -51,8 +68,8 @@ class AudioSessionHandler {
 
     // 耳机拔出暂停
     session.becomingNoisyEventStream.listen((_) {
-      final player = PlPlayerController(videoType: 'none');
-      if (player.playerStatus.playing) {
+      final player = PlPlayerController.activePlayer;
+      if (player != null && player.playerStatus.playing) {
         player.pause();
       }
     });

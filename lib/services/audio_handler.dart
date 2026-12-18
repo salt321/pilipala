@@ -6,9 +6,10 @@ import 'package:get/get.dart';
 import 'package:pilipala/plugin/pl_player/index.dart';
 import 'package:pilipala/utils/storage.dart';
 
-Future<VideoPlayerServiceHandler> initAudioService() async {
+Future<VideoPlayerServiceHandler> initAudioService(
+    {VideoPlayerServiceHandler? handler}) async {
   return await AudioService.init(
-    builder: () => VideoPlayerServiceHandler(),
+    builder: () => handler ?? VideoPlayerServiceHandler(),
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'com.guozhigq.pilipala.audio',
       androidNotificationChannelName: 'Audio Service Pilipala',
