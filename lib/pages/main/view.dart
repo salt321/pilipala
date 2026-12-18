@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:pilipala/common/widgets/desktop_shell.dart';
 import 'package:get/get.dart';
@@ -25,8 +23,6 @@ class MainApp extends StatefulWidget {
 class _MainAppState extends State<MainApp> with SingleTickerProviderStateMixin {
   final MainController _mainController = Get.put(MainController());
   late HomeController _homeController;
-  RankController? _rankController;
-  DynamicsController? _dynamicController;
   MediaController? _mediaController;
 
   int? _lastSelectTime; //上次点击时间
@@ -62,6 +58,7 @@ class _MainAppState extends State<MainApp> with SingleTickerProviderStateMixin {
       return;
     }
     feedBack();
+    final reselected = value == _mainController.selectedIndex;
     _mainController.pageController.jumpToPage(value);
     var currentPage = _mainController.pages[value];
     if (currentPage is HomePage) {
@@ -79,35 +76,32 @@ class _MainAppState extends State<MainApp> with SingleTickerProviderStateMixin {
       _homeController.flag = false;
     }
 
-    if (currentPage is RankPage) {
-      if (_rankController!.flag) {
-        // 单击返回顶部 双击并刷新
-        if (DateTime.now().millisecondsSinceEpoch - _lastSelectTime! < 500) {
-          _rankController!.onRefresh();
-        } else {
-          _rankController!.animateToTop();
-        }
-        _lastSelectTime = DateTime.now().millisecondsSinceEpoch;
+    // Let each page register its controller on first mount. Rapid repeat taps
+    // may arrive before PageView has built the newly selected page.
+    if (reselected &&
+        currentPage is RankPage &&
+        Get.isRegistered<RankController>()) {
+      final rank = Get.find<RankController>();
+      if (DateTime.now().millisecondsSinceEpoch - _lastSelectTime! < 500) {
+        rank.onRefresh();
+      } else {
+        rank.animateToTop();
       }
-      _rankController!.flag = true;
-    } else {
-      _rankController?.flag = false;
+      _lastSelectTime = DateTime.now().millisecondsSinceEpoch;
     }
 
     if (currentPage is DynamicsPage) {
-      if (_dynamicController!.flag) {
+      if (reselected && Get.isRegistered<DynamicsController>()) {
+        final dynamics = Get.find<DynamicsController>();
         // 单击返回顶部 双击并刷新
         if (DateTime.now().millisecondsSinceEpoch - _lastSelectTime! < 500) {
-          _dynamicController!.onRefresh();
+          dynamics.onRefresh();
         } else {
-          _dynamicController!.animateToTop();
+          dynamics.animateToTop();
         }
         _lastSelectTime = DateTime.now().millisecondsSinceEpoch;
       }
-      _dynamicController!.flag = true;
       _mainController.clearUnread();
-    } else {
-      _dynamicController?.flag = false;
     }
 
     if (currentPage is MediaPage) {
@@ -117,12 +111,6 @@ class _MainAppState extends State<MainApp> with SingleTickerProviderStateMixin {
 
   void controllerInit() {
     _homeController = Get.put(HomeController());
-    if (_mainController.pagesIds.contains(1)) {
-      _rankController = Get.put(RankController());
-    }
-    if (_mainController.pagesIds.contains(2)) {
-      _dynamicController = Get.put(DynamicsController());
-    }
     if (_mainController.pagesIds.contains(3)) {
       _mediaController = Get.put(MediaController());
     }
@@ -140,12 +128,15 @@ class _MainAppState extends State<MainApp> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     Box localCache = GStrorage.localCache;
     final desktop = DesktopShell.supported;
-    double statusBarHeight = MediaQuery.of(context).padding.top;
-    double sheetHeight = MediaQuery.sizeOf(context).height -
-        MediaQuery.of(context).padding.top -
-        MediaQuery.sizeOf(context).width * 9 / 16;
-    localCache.put('sheetHeight', sheetHeight);
-    localCache.put('statusBarHeight', statusBarHeight);
+    final statusBarHeight = MediaQuery.paddingOf(context).top;
+    final size = MediaQuery.sizeOf(context);
+    final sheetHeight = size.height - statusBarHeight - size.width * 9 / 16;
+    if (localCache.get('sheetHeight') != sheetHeight) {
+      localCache.put('sheetHeight', sheetHeight);
+    }
+    if (localCache.get('statusBarHeight') != statusBarHeight) {
+      localCache.put('statusBarHeight', statusBarHeight);
+    }
     return PopScope(
       canPop: false,
       onPopInvoked: (bool didPop) async {
@@ -212,7 +203,7 @@ class _MainAppState extends State<MainApp> with SingleTickerProviderStateMixin {
             ? StreamBuilder(
                 stream: _mainController.hideTabBar
                     ? _mainController.bottomBarStream.stream.distinct()
-                    : StreamController<bool>.broadcast().stream,
+                    : null,
                 initialData: true,
                 builder: (context, AsyncSnapshot snapshot) {
                   return AnimatedSlide(

@@ -8,11 +8,9 @@ import 'package:pilipala/pages/rank/zone/index.dart';
 import 'package:pilipala/utils/storage.dart';
 
 class RankController extends GetxController with GetTickerProviderStateMixin {
-  bool flag = false;
   late RxList tabs = [].obs;
   RxInt initialIndex = 0.obs;
   late TabController tabController;
-  late List tabsCtrList;
   late List<Widget> tabsPageList;
   Box setting = GStrorage.setting;
   late final StreamController<bool> searchBarStream =
@@ -25,24 +23,24 @@ class RankController extends GetxController with GetTickerProviderStateMixin {
     setTabConfig();
   }
 
+  ZoneController? get _currentZone {
+    final tag = (tabsPageList[tabController.index] as ZonePage).rid.toString();
+    return Get.isRegistered<ZoneController>(tag: tag)
+        ? Get.find<ZoneController>(tag: tag)
+        : null;
+  }
+
   void onRefresh() {
-    int index = tabController.index;
-    final ZoneController ctr = tabsCtrList[index];
-    ctr.onRefresh();
+    _currentZone?.onRefresh();
   }
 
   void animateToTop() {
-    int index = tabController.index;
-    final ZoneController ctr = tabsCtrList[index];
-    ctr.animateToTop();
+    _currentZone?.animateToTop();
   }
 
   void setTabConfig() async {
     tabs.value = tabsConfig;
     initialIndex.value = 0;
-    tabsCtrList = tabs
-        .map((e) => Get.put(ZoneController(), tag: e['rid'].toString()))
-        .toList();
     tabsPageList = tabs.map<Widget>((e) => e['page']).toList();
 
     tabController = TabController(
