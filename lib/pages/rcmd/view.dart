@@ -125,15 +125,18 @@ class _RcmdPageState extends State<RcmdPage>
               sliver: FutureBuilder(
                 future: _futureBuilderFuture,
                 builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.done) {
-                    Map data = snapshot.data as Map;
-                    if (data['status']) {
+                  final waiting =
+                      snapshot.connectionState != ConnectionState.done;
+                  if (_rcmdController.videoList.isNotEmpty || !waiting) {
+                    final data = snapshot.data;
+                    if (_rcmdController.videoList.isNotEmpty ||
+                        (data is Map && data['status'] == true)) {
                       // The grid observes both its list and column preference.
                       return contentGrid(
                           _rcmdController, _rcmdController.videoList);
                     } else {
                       return HttpError(
-                        errMsg: data['msg'],
+                        errMsg: data is Map ? data['msg'] : '推荐加载失败，请重试',
                         fn: () {
                           setState(() {
                             _rcmdController.isLoadingMore = true;
@@ -186,7 +189,8 @@ class _RcmdPageState extends State<RcmdPage>
           delegate: SliverChildBuilderDelegate(
             (BuildContext context, int index) {
               if (index == 0 && videoList!.isNotEmpty) {
-                StartupMetrics.trackCardsFrame();
+                StartupMetrics.trackCardsFrame(
+                    cached: _rcmdController.showingCache);
               }
               return videoList!.isNotEmpty
                   ? VideoCardV(

@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
+import 'package:pilipala/http/black.dart';
 import 'package:pilipala/http/video.dart';
 import 'package:pilipala/models/home/rcmd/result.dart';
 import 'package:pilipala/models/model_rec_video_item.dart';
 import 'package:pilipala/utils/storage.dart';
+
+import 'feed_cache.dart';
 
 class RcmdController extends GetxController {
   final ScrollController scrollController = ScrollController();
@@ -64,54 +69,74 @@ class RcmdController extends GetxController {
     }
   }
 
-  // 获取推荐
+  int _generation = 0;
+  bool _loading = false;
+  bool showingCache = false;
+  int? _owner;
+
   Future queryRcmdFeed(type) async {
-    if (isLoadingMore == false) {
-      return;
-    }
-    if (type == 'onRefresh') {
+    final account = BlackHttp.account;
+    if (_owner != account) {
+      _owner = account;
+      showingCache = false;
+      videoList.clear();
       _currentPage = 0;
+      type = 'init';
     }
-    late final Map<String, dynamic> res;
-    switch (defaultRcmdType) {
-      case 'app':
-      case 'notLogin':
-        res = await VideoHttp.rcmdVideoListApp(
-          loginStatus: defaultRcmdType != 'notLogin',
-          freshIdx: _currentPage,
-        );
-        break;
-      default: //'web'
-        res = await VideoHttp.rcmdVideoList(
-          freshIdx: _currentPage,
-          ps: 20,
-        );
-    }
-    if (res['status']) {
-      if (type == 'init') {
-        if (videoList.isNotEmpty) {
-          videoList.addAll(res['data']);
-        } else {
-          videoList.value = res['data'];
-        }
-      } else if (type == 'onRefresh') {
-        if (enableSaveLastData) {
-          videoList.insertAll(0, res['data']);
-        } else {
-          videoList.value = res['data'];
-        }
-      } else if (type == 'onLoad') {
-        videoList.addAll(res['data']);
-      }
-      _currentPage += 1;
-      // 若videoList数量太小，可能会影响翻页，此时再次请求
-      // 为避免请求到的数据太少时还在反复请求，要求本次返回数据大于1条才触发
-      if (res['data'].length > 1 && videoList.length < 10) {
-        queryRcmdFeed('onLoad');
+    final paging = type == 'onLoad';
+    if (paging && _loading) return;
+    final generation = ++_generation;
+    _loading = true;
+    if (type == 'init' && videoList.isEmpty) {
+      final cached = FeedCache.read(defaultRcmdType);
+      if (cached.isNotEmpty) {
+        showingCache = true;
+        videoList.value = cached;
+        _currentPage = 1;
       }
     }
-    isLoadingMore = false;
-    return res;
+    final page = paging ? _currentPage : 0;
+    try {
+      final Map<String, dynamic> res = defaultRcmdType == 'web'
+          ? await VideoHttp.rcmdVideoList(freshIdx: page, ps: 20)
+          : await VideoHttp.rcmdVideoListApp(
+              loginStatus: defaultRcmdType != 'notLogin', freshIdx: page);
+      if (isClosed ||
+          generation != _generation ||
+          account != BlackHttp.account) {
+        if (!isClosed && generation == _generation) videoList.clear();
+        return {'status': false, 'msg': '推荐请求已失效'};
+      }
+      if (res['status'] == true && (res['data'] as List).isNotEmpty) {
+        final List items = res['data'];
+        if (paging) {
+          videoList.addAll(items);
+        } else {
+          showingCache = false;
+          unawaited(FeedCache.save(defaultRcmdType, account, items));
+          if (type == 'onRefresh' && enableSaveLastData) {
+            videoList.insertAll(0, items);
+          } else {
+            videoList.value = items;
+          }
+        }
+        _currentPage = page + 1;
+        if (items.length > 1 && videoList.length < 10) {
+          _loading = false;
+          unawaited(queryRcmdFeed('onLoad'));
+        }
+      } else if (res['status'] == true) {
+        return {'status': false, 'msg': '暂无推荐视频，请刷新重试'};
+      }
+      return res;
+    } catch (_) {
+      return {'status': false, 'msg': '推荐加载失败，请刷新重试'};
+    } finally {
+      if (generation == _generation) {
+        _loading = false;
+        isLoadingMore = false;
+      }
+    }
   }
 
   // 下拉刷新

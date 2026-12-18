@@ -5,6 +5,7 @@ class StartupMetrics {
   static final _clock = Stopwatch();
   static int? _requestStart;
   static bool _cardsScheduled = false;
+  static bool _cacheScheduled = false;
   static bool _ready = false;
 
   static void start() => _clock.start();
@@ -50,8 +51,16 @@ class StartupMetrics {
   }
 
   /// Marks Flutter frame submission, not image download or physical display.
-  static void trackCardsFrame() {
-    if (!_ready || _cardsScheduled) return;
+  static void trackCardsFrame({bool cached = false}) {
+    if (_requestStart == null || _cardsScheduled) return;
+    if (cached) {
+      if (_cacheScheduled) return;
+      _cacheScheduled = true;
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _report('cache_frame'));
+      return;
+    }
+    if (!_ready) return;
     _cardsScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) => _report('cards_frame'));
   }
