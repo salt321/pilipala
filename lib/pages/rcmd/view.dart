@@ -9,6 +9,7 @@ import 'package:pilipala/common/skeleton/video_card_v.dart';
 import 'package:pilipala/common/widgets/http_error.dart';
 import 'package:pilipala/common/widgets/video_card_v.dart';
 import 'package:pilipala/utils/main_stream.dart';
+import 'package:pilipala/utils/startup_metrics.dart';
 
 import 'controller.dart';
 
@@ -32,7 +33,8 @@ class _RcmdPageState extends State<RcmdPage>
   @override
   void initState() {
     super.initState();
-    _futureBuilderFuture = _rcmdController.queryRcmdFeed('init');
+    _futureBuilderFuture =
+        StartupMetrics.measureFeed(() => _rcmdController.queryRcmdFeed('init'));
     ScrollController scrollController = _rcmdController.scrollController;
     scrollController.addListener(
       () {
@@ -183,6 +185,9 @@ class _RcmdPageState extends State<RcmdPage>
           ),
           delegate: SliverChildBuilderDelegate(
             (BuildContext context, int index) {
+              if (index == 0 && videoList!.isNotEmpty) {
+                StartupMetrics.trackCardsFrame();
+              }
               return videoList!.isNotEmpty
                   ? VideoCardV(
                       videoItem: videoList[index],

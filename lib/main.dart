@@ -25,6 +25,7 @@ import 'package:pilipala/utils/app_scheme.dart';
 import 'package:pilipala/utils/data.dart';
 import 'package:pilipala/utils/global_data_cache.dart';
 import 'package:pilipala/utils/storage.dart';
+import 'package:pilipala/utils/startup_metrics.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:pilipala/utils/recommend_filter.dart';
 import 'package:catcher_2/catcher_2.dart';
@@ -35,13 +36,15 @@ import './services/loggeer.dart';
 void systemPlaybackMain() => runSystemPlaybackView();
 
 void main() async {
+  StartupMetrics.start();
   WidgetsFlutterBinding.ensureInitialized();
+  StartupMetrics.trackFirstFrame();
   MediaKit.ensureInitialized();
   if (Platform.isAndroid || Platform.isIOS) {
     await SystemChrome.setPreferredOrientations(
         [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
   }
-  await GStrorage.init();
+  await StartupMetrics.measureDatabase(GStrorage.init);
   clearLogs();
   Request();
   await Request.setCookie(warmUp: false);
