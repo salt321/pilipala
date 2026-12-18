@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' show log;
 import 'dart:io';
 
 import 'package:easy_debounce/easy_throttle.dart';
@@ -7,6 +8,8 @@ import 'package:get/get.dart';
 import 'package:pilipala/common/constants.dart';
 import 'package:pilipala/common/skeleton/video_card_v.dart';
 import 'package:pilipala/common/widgets/http_error.dart';
+import 'package:pilipala/common/widgets/network_img_layer.dart';
+import 'package:pilipala/utils/extension.dart';
 import 'package:pilipala/common/widgets/video_card_v.dart';
 import 'package:pilipala/utils/main_stream.dart';
 import 'package:pilipala/utils/startup_metrics.dart';
@@ -25,6 +28,9 @@ class _RcmdPageState extends State<RcmdPage>
   final RcmdController _rcmdController = Get.put(RcmdController());
   late Future _futureBuilderFuture;
   bool _deferCovers = false;
+  bool _interacted = false;
+  int _visibleSlots = 0;
+  int _pixelHeight = 0;
   bool get _isDesktop =>
       Platform.isMacOS || Platform.isWindows || Platform.isLinux;
 
@@ -34,8 +40,8 @@ class _RcmdPageState extends State<RcmdPage>
   @override
   void initState() {
     super.initState();
-    _futureBuilderFuture =
-        StartupMetrics.measureFeed(() => _rcmdController.queryRcmdFeed('init'));
+    _futureBuilderFuture = StartupMetrics.measureFeed(() =>
+        _rcmdController.queryRcmdFeed('init', prepareCovers: _prepareCovers));
     final binding = WidgetsBinding.instance;
     // Keep cached titles interactive without decoding images offscreen
     // or competing with the first raster pass.
@@ -45,31 +51,73 @@ class _RcmdPageState extends State<RcmdPage>
         if (mounted) setState(() => _deferCovers = false);
       });
     }
-    ScrollController scrollController = _rcmdController.scrollController;
-    scrollController.addListener(
-      () {
-        if (scrollController.position.pixels >=
-            scrollController.position.maxScrollExtent - 200) {
-          EasyThrottle.throttle(
-              'my-throttler', const Duration(milliseconds: 200), () {
-            _rcmdController.isLoadingMore = true;
-            _rcmdController.onLoad();
-          });
-        }
-        handleScrollEvent(scrollController);
-      },
-    );
+    _rcmdController.scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    _interacted = true;
+    final scrollController = _rcmdController.scrollController;
+    if (scrollController.position.pixels >=
+        scrollController.position.maxScrollExtent - 200) {
+      EasyThrottle.throttle('my-throttler', const Duration(milliseconds: 200),
+          () {
+        _rcmdController.isLoadingMore = true;
+        _rcmdController.onLoad();
+      });
+    }
+    handleScrollEvent(scrollController);
+  }
+
+  Future<bool> _prepareCovers(List<dynamic> items) async {
+    if (!mounted || _interacted || _visibleSlots == 0 || _pixelHeight <= 0) {
+      return false;
+    }
+    final slots = _visibleSlots;
+    final height = _pixelHeight;
+    final pending = <Future<void>>[];
+    bool failed = false;
+    for (final item in items.take(slots)) {
+      final String? src = item.pic;
+      if (src == null || src.isEmpty) {
+        log('Missing recommendation cover; keeping current feed');
+        return false;
+      }
+      pending.add(
+          precacheImage(NetworkImgLayer.coverProvider(src, height), context,
+              onError: (_, __) {
+        failed = true;
+        log('Recommendation cover unavailable; keeping current feed');
+      }));
+    }
+    try {
+      await Future.wait(pending).timeout(const Duration(seconds: 2));
+    } on TimeoutException {
+      log('Recommendation cover timeout; keeping current feed');
+      return false;
+    }
+    return mounted &&
+        !_interacted &&
+        !failed &&
+        slots == _visibleSlots &&
+        height == _pixelHeight;
   }
 
   @override
   void dispose() {
-    _rcmdController.scrollController.removeListener(() {});
+    _rcmdController.scrollController.removeListener(_onScroll);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    return Listener(
+      onPointerDown: (_) => _interacted = true,
+      child: _buildFeed(context),
+    );
+  }
+
+  Widget _buildFeed(BuildContext context) {
     return Container(
       clipBehavior: Clip.hardEdge,
       margin: const EdgeInsets.only(
@@ -188,6 +236,14 @@ class _RcmdPageState extends State<RcmdPage>
                     ? 68
                     : MediaQuery.textScalerOf(context).scale(86));
         final gridContext = context;
+        final rows = (constraints.remainingPaintExtent /
+                (mainAxisExtent + StyleString.safeSpace))
+            .ceil();
+        _visibleSlots = rows * crossAxisCount;
+        final cardWidth = (constraints.crossAxisExtent -
+                (crossAxisCount - 1) * StyleString.safeSpace) /
+            crossAxisCount;
+        _pixelHeight = (cardWidth / StyleString.aspectRatio).cacheSize(context);
         return SliverGrid(
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             // 行间距
@@ -201,9 +257,6 @@ class _RcmdPageState extends State<RcmdPage>
           delegate: SliverChildBuilderDelegate(
             (BuildContext context, int index) {
               if (index == 0 && videoList!.isNotEmpty) {
-                final rows = (constraints.remainingPaintExtent /
-                        (mainAxisExtent + StyleString.safeSpace))
-                    .ceil();
                 StartupMetrics.trackCardsFrame(
                     grid: gridContext,
                     visible: (rows * crossAxisCount)

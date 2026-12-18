@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' show log;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -74,7 +75,8 @@ class RcmdController extends GetxController {
   bool showingCache = false;
   int? _owner;
 
-  Future queryRcmdFeed(type) async {
+  Future queryRcmdFeed(type,
+      {Future<bool> Function(List<dynamic>)? prepareCovers}) async {
     final account = BlackHttp.account;
     if (_owner != account) {
       _owner = account;
@@ -112,8 +114,17 @@ class RcmdController extends GetxController {
         if (paging) {
           videoList.addAll(items);
         } else {
-          showingCache = false;
           unawaited(FeedCache.save(defaultRcmdType, account, items));
+          if (type == 'init' &&
+              showingCache &&
+              prepareCovers != null &&
+              videoList.isNotEmpty) {
+            // Paging and explicit refresh can supersede the background swap.
+            unawaited(
+                _publishWhenReady(items, generation, account, prepareCovers));
+            return res;
+          }
+          showingCache = false;
           if (type == 'onRefresh' && enableSaveLastData) {
             videoList.insertAll(0, items);
           } else {
@@ -136,6 +147,27 @@ class RcmdController extends GetxController {
         _loading = false;
         isLoadingMore = false;
       }
+    }
+  }
+
+  Future<void> _publishWhenReady(List<dynamic> items, int generation,
+      int account, Future<bool> Function(List<dynamic>) prepare) async {
+    try {
+      if (!await prepare(items) ||
+          isClosed ||
+          generation != _generation ||
+          !showingCache ||
+          account != BlackHttp.account) {
+        return;
+      }
+      showingCache = false;
+      videoList.value = items;
+      _currentPage = 1;
+      if (items.length > 1 && items.length < 10) {
+        unawaited(queryRcmdFeed('onLoad'));
+      }
+    } catch (_) {
+      log('Recommendation cover preparation failed; retaining current feed');
     }
   }
 

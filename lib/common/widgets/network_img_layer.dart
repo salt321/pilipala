@@ -31,18 +31,26 @@ class NetworkImgLayer extends StatelessWidget {
   final int? quality;
   final double? origAspectRatio;
 
+  static String _imageUrl(String src, {String? type, int? quality}) {
+    final normalizedUrl = src.startsWith('//') ? 'https:$src' : src;
+    // 头像不再强制转成低质量 WebP。低质量 CDN 转码与低质量缩放叠加时，
+    // 部分设备会显示白块或混色；原图仍会通过 memCacheWidth/Height 降采样。
+    return type == 'avatar' || normalizedUrl.contains('@')
+        ? normalizedUrl
+        : '$normalizedUrl@${quality ?? GlobalDataCache().imgQuality}q.webp';
+  }
+
+  // Landscape cards resize by height. Both paths must resolve the same key.
+  static ImageProvider coverProvider(String src, int pixelHeight) =>
+      ResizeImage.resizeIfNeeded(
+          null, pixelHeight, CachedNetworkImageProvider(_imageUrl(src)));
+
   @override
   Widget build(BuildContext context) {
-    final int defaultImgQuality = GlobalDataCache().imgQuality;
     if (src == '' || src == null) {
       return placeholder(context);
     }
-    final String normalizedUrl = src!.startsWith('//') ? 'https:${src!}' : src!;
-    // 头像不再强制转成低质量 WebP。低质量 CDN 转码与低质量缩放叠加时，
-    // 部分设备会显示白块或混色；原图仍会通过 memCacheWidth/Height 降采样。
-    final String imageUrl = type == 'avatar' || normalizedUrl.contains('@')
-        ? normalizedUrl
-        : '$normalizedUrl@${quality ?? defaultImgQuality}q.webp';
+    final imageUrl = _imageUrl(src!, type: type, quality: quality);
     int? memCacheWidth, memCacheHeight;
     double aspectRatio = (width / height).toDouble();
 
