@@ -117,7 +117,8 @@ class RcmdOwner {
         : json['desc_button'] != null
             ? json['desc_button']['text']
             : '';
-    mid = json['args']['up_id'] ?? -1;
+    mid = int.tryParse('${json['args']['up_mid'] ?? json['args']['up_id']}') ??
+        -1;
   }
 }
 
