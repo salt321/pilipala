@@ -23,9 +23,14 @@ import kotlin.math.abs
 /** Native window ownership only. All controls are the shared Flutter PlaybackBar. */
 class SystemPlaybackOverlay(private val activity: Activity, private val channel: MethodChannel,
     mainEngine: FlutterEngine) {
-    private val videoWindow = SystemVideoWindow(activity, mainEngine, channel)
+    // Foreground lifecycle callbacks can hide the overlay before it ever opens.
+    private val videoWindow = lazy(LazyThreadSafetyMode.NONE) {
+        SystemVideoWindow(activity, mainEngine, channel)
+    }
     private var pendingOpen: MethodChannel.Result? = null
-    private val manager = activity.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val manager by lazy(LazyThreadSafetyMode.NONE) {
+        activity.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    }
     private var root: FlutterView? = null
     private var engine: FlutterEngine? = null
     private var viewChannel: MethodChannel? = null
@@ -35,22 +40,27 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
     private var audioCollapsed = false
     private var audioDragging = false
     private var dockRight = false
-    private val params = WindowManager.LayoutParams(
-        0, 0,
-        if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
-        // Texture-backed Flutter rendering requires an accelerated overlay window.
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-        PixelFormat.TRANSLUCENT
-    ).apply { gravity = Gravity.TOP or Gravity.LEFT; x = 16; y = 180 }
+    private val params by lazy(LazyThreadSafetyMode.NONE) {
+        WindowManager.LayoutParams(
+            0, 0,
+            if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
+            // Texture-backed Flutter rendering requires an accelerated overlay window.
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.LEFT; x = 16; y = 180 }
+    }
 
     init {
         channel.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
-                    "videoReady" -> { videoWindow.reveal(); result.success(null) }
+                    "videoReady" -> {
+                        if (videoWindow.isInitialized()) videoWindow.value.reveal()
+                        result.success(null)
+                    }
                     "openApp" -> {
                         if (foreground) result.success(null)
                         else if (pendingOpen != null) result.error("busy", "正在返回应用", null)
@@ -76,9 +86,9 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
                             require(data["id"] is String)
                             if (data["mode"] == "video") {
                                 hideAudio()
-                                videoWindow.show()
+                                videoWindow.value.show()
                             } else {
-                                videoWindow.hide(false)
+                                if (videoWindow.isInitialized()) videoWindow.value.hide(false)
                                 show(data)
                             }
                         }
@@ -96,7 +106,8 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
 
     private fun hasPermission() = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(activity)
 
-    fun findTransferredVideoView(id: Int) = videoWindow.findTransferredView(id)
+    fun findTransferredVideoView(id: Int) =
+        if (videoWindow.isInitialized()) videoWindow.value.findTransferredView(id) else null
 
     fun setForeground(value: Boolean) {
         foreground = value
@@ -235,7 +246,7 @@ class SystemPlaybackOverlay(private val activity: Activity, private val channel:
     }
 
     private fun hide() {
-        videoWindow.hide(foreground)
+        if (videoWindow.isInitialized()) videoWindow.value.hide(foreground)
         hideAudio()
     }
 

@@ -6,6 +6,7 @@ import android.os.StatFs
 import android.app.Activity
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
@@ -20,8 +21,15 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity: AudioServiceActivity() {
     private var systemPlaybackOverlay: SystemPlaybackOverlay? = null
     private var playlistResult: MethodChannel.Result? = null
-    private val playlistReader = Executors.newSingleThreadExecutor()
+    private val playlistReader = lazy(LazyThreadSafetyMode.NONE) {
+        Executors.newSingleThreadExecutor()
+    }
     private val playlistRequest = 5147
+
+    // FlutterActivity checks the same manifest for theme, route and deep links.
+    // Keep the result local to this Activity, never cache an Intent or a route.
+    private val manifestData by lazy(LazyThreadSafetyMode.NONE) { super.getMetaData() }
+    override fun getMetaData(): Bundle? = manifestData
 
     @Suppress("UNCHECKED_CAST")
     override fun <T : View?> findViewById(id: Int): T? {
@@ -100,7 +108,7 @@ class MainActivity: AudioServiceActivity() {
             callback.success(null)
             return
         }
-        playlistReader.execute {
+        playlistReader.value.execute {
             try {
                 val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
                     if (it.moveToFirst()) it.getString(0) else null
@@ -139,7 +147,7 @@ class MainActivity: AudioServiceActivity() {
         systemPlaybackOverlay = null
         playlistResult?.error("activity_closed", "文件选择已结束", null)
         playlistResult = null
-        playlistReader.shutdownNow()
+        if (playlistReader.isInitialized()) playlistReader.value.shutdownNow()
         super.onDestroy()
     }
 
