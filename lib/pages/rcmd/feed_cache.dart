@@ -26,8 +26,9 @@ class FeedCache {
       }
       final age =
           DateTime.now().millisecondsSinceEpoch - (snapshot['time'] as int);
-      if (age < 0 || age >= const Duration(days: 1).inMilliseconds)
+      if (age < 0 || age >= const Duration(days: 1).inMilliseconds) {
         return items;
+      }
       // GetMaterialApp.onReady can run after the first grid build.
       RecommendFilter.update();
       for (final row in (snapshot['items'] as List).take(_limit)) {
