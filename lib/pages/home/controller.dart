@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -129,8 +130,12 @@ class HomeController extends GetxController with GetTickerProviderStateMixin {
   }
 
   void searchDefault() async {
+    if (Platform.isAndroid && !WidgetsBinding.instance.firstFrameRasterized) {
+      await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+    }
+    if (isClosed) return;
     var res = await Request().get(Api.searchDefault);
-    if (res.data['code'] == 0) {
+    if (!isClosed && res.data['code'] == 0) {
       defaultSearch.value = res.data['data']['name'];
     }
   }

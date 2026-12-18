@@ -86,13 +86,30 @@ class MainController extends GetxController {
     SystemNavigator.pop(); // 退出应用
   }
 
+  int _unreadRevision = 0;
+
   void getUnreadDynamic() async {
     if (!userLogin.value) {
+      return;
+    }
+    final revision = ++_unreadRevision;
+    final mid = userInfoCache.get('userInfoCache')?.mid;
+    if (Platform.isAndroid && !WidgetsBinding.instance.firstFrameRasterized) {
+      await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+    }
+    if (isClosed ||
+        revision != _unreadRevision ||
+        mid != userInfoCache.get('userInfoCache')?.mid) {
       return;
     }
     int dynamicItemIndex =
         navigationBars.indexWhere((item) => item['label'] == "动态");
     var res = await CommonHttp.unReadDynamic();
+    if (isClosed ||
+        revision != _unreadRevision ||
+        mid != userInfoCache.get('userInfoCache')?.mid) {
+      return;
+    }
     var data = res['data'];
     if (dynamicItemIndex != -1) {
       navigationBars[dynamicItemIndex]['count'] =
@@ -102,6 +119,7 @@ class MainController extends GetxController {
   }
 
   void clearUnread() async {
+    _unreadRevision++;
     int dynamicItemIndex =
         navigationBars.indexWhere((item) => item['label'] == "动态");
     if (dynamicItemIndex != -1) {

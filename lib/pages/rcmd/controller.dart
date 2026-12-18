@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:developer' show log;
+import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -99,6 +100,20 @@ class RcmdController extends GetxController {
     }
     final page = paging ? _currentPage : 0;
     try {
+      // Only the automatic refresh can wait. A cache miss, user refresh or
+      // pagination must not depend on a frame that might need its response.
+      if (Platform.isAndroid &&
+          type == 'init' &&
+          showingCache &&
+          !WidgetsBinding.instance.firstFrameRasterized) {
+        await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+        if (isClosed ||
+            generation != _generation ||
+            account != BlackHttp.account) {
+          if (!isClosed && generation == _generation) videoList.clear();
+          return {'status': false, 'msg': '推荐请求已失效'};
+        }
+      }
       final Map<String, dynamic> res = defaultRcmdType == 'web'
           ? await VideoHttp.rcmdVideoList(freshIdx: page, ps: 20)
           : await VideoHttp.rcmdVideoListApp(
