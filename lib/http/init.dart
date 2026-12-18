@@ -36,7 +36,7 @@ class Request {
   static String? buvid;
 
   /// 设置cookie
-  static setCookie() async {
+  static Future<void> setCookie({bool warmUp = true}) async {
     Box userInfoCache = GStrorage.userInfo;
     Box setting = GStrorage.setting;
     final String cookiePath = await Utils.getCookiePath();
@@ -49,34 +49,43 @@ class Request {
     final List<Cookie> cookie = await cookieManager.cookieJar
         .loadForRequest(Uri.parse(HttpString.baseUrl));
     final userInfo = userInfoCache.get('userInfoCache');
-    if (userInfo != null && userInfo.mid != null) {
-      final List<Cookie> cookie2 = await cookieManager.cookieJar
-          .loadForRequest(Uri.parse(HttpString.tUrl));
-      if (cookie2.isEmpty) {
-        try {
-          await Request().get(HttpString.tUrl);
-        } catch (e) {
-          log("setCookie, ${e.toString()}");
-        }
-      }
-    }
     setOptionsHeaders(userInfo, userInfo != null && userInfo.mid != null);
     String baseUrlType = 'default';
     if (setting.get(SettingBoxKey.enableGATMode, defaultValue: false)) {
       baseUrlType = 'bangumi';
     }
     setBaseUrl(type: baseUrlType);
-    try {
-      await buvidActivate();
-    } catch (e) {
-      log("setCookie, ${e.toString()}");
-    }
 
     final String cookieString = cookie
         .map((Cookie cookie) => '${cookie.name}=${cookie.value}')
         .join('; ');
 
     dio.options.headers['cookie'] = cookieString;
+    if (warmUp) await warmUpSession();
+  }
+
+  /// Optional network work must not gate the first frame or restore stale headers.
+  static Future<void> warmUpSession() async {
+    final users = GStrorage.userInfo;
+    final mid = users.get('userInfoCache')?.mid;
+    if (mid != null) {
+      try {
+        final cookies = await cookieManager.cookieJar
+            .loadForRequest(Uri.parse(HttpString.tUrl));
+        if (cookies.isEmpty && users.get('userInfoCache')?.mid == mid) {
+          await Request().get(HttpString.tUrl);
+        }
+      } catch (error) {
+        log('Session cookie warm-up failed: ${error.runtimeType}');
+      }
+    }
+    try {
+      if (users.isOpen && users.get('userInfoCache')?.mid == mid) {
+        await buvidActivate();
+      }
+    } catch (error) {
+      log('Device warm-up failed: ${error.runtimeType}');
+    }
   }
 
   // 从cookie中获取 csrf token

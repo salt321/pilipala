@@ -44,7 +44,8 @@ void main() async {
   await GStrorage.init();
   clearLogs();
   Request();
-  await Request.setCookie();
+  await Request.setCookie(warmUp: false);
+  await GlobalDataCache().initialize();
 
   // 异常捕获 logo记录
   final Catcher2Options releaseConfig = Catcher2Options(
@@ -56,6 +57,9 @@ void main() async {
     releaseConfig: releaseConfig,
     runAppFunction: () {
       runApp(const MyApp());
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await Request.warmUpSession();
+      });
     },
   );
 
@@ -74,7 +78,6 @@ void main() async {
 
   // The existing scheme plugin only supplies mobile platform channels.
   if (Platform.isAndroid || Platform.isIOS) PiliSchame.init();
-  await GlobalDataCache().initialize();
 }
 
 class MyApp extends StatelessWidget {
