@@ -22,12 +22,14 @@ import 'network_img_layer.dart';
 class VideoCardV extends StatelessWidget {
   final dynamic videoItem;
   final bool deferCover;
+  final double cardWidth;
   final int crossAxisCount;
   final Function? blockUserCb;
 
   const VideoCardV({
     Key? key,
     required this.videoItem,
+    required this.cardWidth,
     this.deferCover = false,
     required this.crossAxisCount,
     this.blockUserCb,
@@ -132,53 +134,49 @@ class VideoCardV extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           child: Column(
             children: [
-              AspectRatio(
-                aspectRatio: StyleString.aspectRatio,
-                child: LayoutBuilder(builder: (context, boxConstraints) {
-                  double maxWidth = boxConstraints.maxWidth;
-                  double maxHeight = boxConstraints.maxHeight;
-                  return Stack(
-                    children: [
-                      if (deferCover)
-                        Positioned.fill(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onInverseSurface,
-                              borderRadius:
-                                  const BorderRadius.all(StyleString.imgRadius),
-                            ),
-                          ),
-                        )
-                      else
-                        Hero(
-                          tag: heroTag,
-                          child: NetworkImgLayer(
-                            src: videoItem.pic,
-                            width: maxWidth,
-                            height: maxHeight,
+              SizedBox(
+                width: cardWidth,
+                height: cardWidth / StyleString.aspectRatio,
+                child: Stack(
+                  children: [
+                    if (deferCover)
+                      Positioned.fill(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color:
+                                Theme.of(context).colorScheme.onInverseSurface,
+                            borderRadius:
+                                const BorderRadius.all(StyleString.imgRadius),
                           ),
                         ),
-                      if (videoItem.duration > 0)
-                        if (crossAxisCount == 1) ...[
-                          PBadge(
-                            bottom: 10,
-                            right: 10,
-                            text: Utils.timeFormat(videoItem.duration),
-                          )
-                        ] else ...[
-                          PBadge(
-                            bottom: 6,
-                            right: 7,
-                            size: 'small',
-                            type: 'gray',
-                            text: Utils.timeFormat(videoItem.duration),
-                          )
-                        ],
-                    ],
-                  );
-                }),
+                      )
+                    else
+                      Hero(
+                        tag: heroTag,
+                        child: NetworkImgLayer(
+                          src: videoItem.pic,
+                          width: cardWidth,
+                          height: cardWidth / StyleString.aspectRatio,
+                        ),
+                      ),
+                    if (videoItem.duration > 0)
+                      if (crossAxisCount == 1) ...[
+                        PBadge(
+                          bottom: 10,
+                          right: 10,
+                          text: Utils.timeFormat(videoItem.duration),
+                        )
+                      ] else ...[
+                        PBadge(
+                          bottom: 6,
+                          right: 7,
+                          size: 'small',
+                          type: 'gray',
+                          text: Utils.timeFormat(videoItem.duration),
+                        )
+                      ],
+                  ],
+                ),
               ),
               VideoContent(
                 videoItem: videoItem,

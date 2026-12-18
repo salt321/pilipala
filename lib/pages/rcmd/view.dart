@@ -265,6 +265,7 @@ class _RcmdPageState extends State<RcmdPage>
               }
               return videoList!.isNotEmpty
                   ? VideoCardV(
+                      cardWidth: cardWidth,
                       deferCover: _deferCovers,
                       videoItem: videoList[index],
                       crossAxisCount: crossAxisCount,

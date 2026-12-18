@@ -20,7 +20,9 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage>
     with AutomaticKeepAliveClientMixin, TickerProviderStateMixin {
-  final HomeController _homeController = Get.put(HomeController());
+  final HomeController _homeController = Get.isRegistered<HomeController>()
+      ? Get.find<HomeController>()
+      : Get.put(HomeController());
   List videoList = [];
   late Stream<bool> stream;
 
@@ -30,7 +32,7 @@ class _HomePageState extends State<HomePage>
   @override
   void initState() {
     super.initState();
-    stream = _homeController.searchBarStream.stream;
+    stream = _homeController.searchBarStream.stream.distinct();
   }
 
   showUserBottomSheet() {
@@ -73,7 +75,7 @@ class _HomePageState extends State<HomePage>
           CustomAppBar(
             stream: _homeController.hideSearchBar && !DesktopShell.supported
                 ? stream
-                : const Stream<bool>.empty(),
+                : null,
             ctr: _homeController,
             callback: showUserBottomSheet,
           ),
@@ -143,11 +145,11 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder(
-      stream: stream!.distinct(),
+      stream: stream,
       initialData: true,
       builder: (BuildContext context, AsyncSnapshot snapshot) {
         final RxBool isUserLoggedIn = ctr!.userLogin;
-        final double top = MediaQuery.of(context).padding.top;
+        final double top = MediaQuery.paddingOf(context).top;
         return AnimatedOpacity(
           opacity: snapshot.data ? 1 : 0,
           duration: const Duration(milliseconds: 300),
@@ -290,7 +292,7 @@ class CustomTabs extends StatefulWidget {
 }
 
 class _CustomTabsState extends State<CustomTabs> {
-  final HomeController _homeController = Get.put(HomeController());
+  final HomeController _homeController = Get.find<HomeController>();
 
   void onTap(int index) {
     feedBack();
